@@ -4,6 +4,7 @@
 const { pool } = require('./db');
 const { uuidv4 } = require('./id');
 const logger = require('./logger');
+const { DEFAULT_TENANT } = require('../middleware/tenantContext');
 
 function recurringDedupeKey(jobType, periodMs, now = Date.now()) {
   return `${jobType}:${Math.floor(now / periodMs)}`;
@@ -12,7 +13,8 @@ function recurringDedupeKey(jobType, periodMs, now = Date.now()) {
 function createJobQueue(db = pool) {
   async function enqueue(jobType, payload, {
     runAt = null,
-    tenantId = 'mahad',
+    // The institute's id, as every other row has it: a job saved as 'mahad' was missing from the monitoring screen (architecture check F-06).
+    tenantId = DEFAULT_TENANT,
     maxAttempts = 5,
     dedupeKey = null,
   } = {}) {

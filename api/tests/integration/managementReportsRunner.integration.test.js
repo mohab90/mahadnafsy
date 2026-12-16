@@ -22,7 +22,7 @@ const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 
-// The reports are one of the routes still held to the original institute (middleware/legacyTenantContainment.js), so the ledger is its own, in the file's throwaway database.
+// The one institute this site serves; the ledger is its own, in the file's throwaway database.
 const T = 'tenant-default';
 const OTHER = 'tenant-report-run-it-other';
 const RANGE = 'from=2026-03-01&to=2026-03-31';

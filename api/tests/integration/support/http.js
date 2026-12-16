@@ -10,6 +10,8 @@ const os = require('node:os');
 const bcrypt = require('bcryptjs');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-test-jwt-secret-0123456789';
+// Each file's rows under a tenant id of its own, chosen by X-Tenant-Id: test-only (middleware/tenantContext.js testTenant).
+process.env.MAHAD_TEST_TENANT_HEADER = '1';
 
 async function startApp(pool) {
   const { createHttpApp } = require('../../../lib/httpApp');

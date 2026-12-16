@@ -1,79 +1,62 @@
 'use strict';
+// One institute (16 Dec 2026, the owner: «خليه مركز علي معهد واحد»): every request is the institute's, whatever its host or X-Tenant-Id
+// header says (architecture check F-01); a signed token of another institute is refused; an old token without a tenant claim is the institute's.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const jwt = require('jsonwebtoken');
-const { DEFAULT_TENANT, extractCandidate, extractSignedTenant, resolveTenant } = require('../middleware/tenantContext');
+const { DEFAULT_TENANT, extractSignedTenant, resolveTenant } = require('../middleware/tenantContext');
 
 const req = (over = {}) => ({ headers: {}, ...over });
-
-test('subdomain slug is used as the tenant candidate', () => {
-  const c = extractCandidate(req({ headers: { host: 'acme.mahad.app' } }));
-  assert.deepEqual(c, { value: 'acme', source: 'subdomain' });
-});
-
-test('reserved sub-domains (www/app/api/admin) are NOT tenants', () => {
-  for (const h of ['www.mahad.app', 'app.mahad.app', 'api.mahad.app', 'admin.mahad.app']) {
-    assert.equal(extractCandidate(req({ headers: { host: h } })), null, h);
-  }
-});
-
-test('configured SaaS apex yields no candidate while a custom domain is explicit', () => {
-  assert.equal(extractCandidate(req({ headers: { host: 'mahad.app' } })), null);
-  assert.deepEqual(
-    extractCandidate(req({ headers: { host: 'academy.example.com' } })),
-    { value: 'academy.example.com', source: 'domain' }
-  );
-  assert.equal(extractCandidate(req({ headers: { host: 'localhost:3001' } })), null);
-});
-
-test('X-Tenant-Id header overrides the sub-domain', () => {
-  const c = extractCandidate(req({ headers: { host: 'acme.mahad.app', 'x-tenant-id': 'beta' } }));
-  assert.deepEqual(c, { value: 'beta', source: 'header' });
-});
-
-test('JWT tenant claim wins over both header and sub-domain', () => {
-  const c = extractCandidate(req({ headers: { host: 'acme.mahad.app', 'x-tenant-id': 'beta' }, user: { tid: 'gamma' } }));
-  assert.deepEqual(c, { value: 'gamma', source: 'jwt' });
-});
-
-test('tenant_id user claim is accepted as a canonical JWT candidate', () => {
-  const c = extractCandidate(req({ headers: {}, user: { tenant_id: 'tenant-acme' } }));
-  assert.deepEqual(c, { value: 'tenant-acme', source: 'jwt' });
-});
-
-test('a valid legacy token without tenant claim is confined to default tenant', () => {
+const withSecret = async fn => {
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'unit-test-secret-for-tenant-context';
-  try {
-    const token = jwt.sign({ uid: 'legacy-user' }, process.env.JWT_SECRET);
-    assert.equal(extractSignedTenant(req({ headers: { authorization: `Bearer ${token}` } })), DEFAULT_TENANT);
-  } finally {
+  try { await fn(); } finally {
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
   }
-});
+};
+const run = request => {
+  let continued = false; let status = null;
+  const res = { status(code) { status = code; return { json: () => {} }; } };
+  resolveTenant(request, res, () => { continued = true; });
+  return { continued, status };
+};
 
-test('legacy token resolves default without requiring the tenants table', async () => {
-  const previousSecret = process.env.JWT_SECRET;
-  process.env.JWT_SECRET = 'unit-test-secret-for-tenant-context';
-  try {
-    const token = jwt.sign({ uid: 'legacy-user' }, process.env.JWT_SECRET);
-    const request = req({ headers: { authorization: `Bearer ${token}`, 'x-tenant-id': 'tenant-attacker' } });
-    let continued = false;
-    await resolveTenant(request, {}, () => { continued = true; });
-    assert.equal(continued, true);
+test('the host and the X-Tenant-Id header never choose the institute', () => {
+  for (const headers of [{ host: 'acme.mahad.app' }, { host: 'academy.example.com' }, { 'x-tenant-id': 'tenant-attacker' }, { host: 'mahadnafsy.com', 'x-tenant-id': 'beta' }]) {
+    const request = req({ headers });
+    assert.deepEqual(run(request), { continued: true, status: null }, JSON.stringify(headers));
     assert.equal(request.tenantId, DEFAULT_TENANT);
-  } finally {
-    if (previousSecret === undefined) delete process.env.JWT_SECRET;
-    else process.env.JWT_SECRET = previousSecret;
   }
 });
 
-test('port in host is ignored when reading the sub-domain', () => {
-  const c = extractCandidate(req({ headers: { host: 'acme.mahad.app:65002' } }));
-  assert.deepEqual(c, { value: 'acme', source: 'subdomain' });
-});
+test('a valid old token without a tenant claim is the institute\'s, header or not', () => withSecret(() => {
+  const token = jwt.sign({ uid: 'legacy-user' }, process.env.JWT_SECRET);
+  assert.equal(extractSignedTenant(req({ headers: { authorization: `Bearer ${token}` } })), DEFAULT_TENANT);
+  const request = req({ headers: { authorization: `Bearer ${token}`, 'x-tenant-id': 'tenant-attacker' } });
+  assert.equal(run(request).continued, true);
+  assert.equal(request.tenantId, DEFAULT_TENANT);
+  assert.equal(request.signedUid, 'legacy-user');
+}));
 
-test('IPv4 localhost is not treated as a tenant sub-domain', () => {
-  assert.equal(extractCandidate(req({ headers: { host: '127.0.0.1:3001' } })), null);
+test('a signed token of another institute is refused', () => withSecret(() => {
+  const token = jwt.sign({ uid: 'u', tid: 'tenant-other' }, process.env.JWT_SECRET);
+  assert.deepEqual(run(req({ headers: { authorization: `Bearer ${token}` } })), { continued: false, status: 400 });
+}));
+
+test('the tests\' own tenant header works only with the test flag, never in production', () => {
+  const previous = { flag: process.env.MAHAD_TEST_TENANT_HEADER, env: process.env.NODE_ENV };
+  try {
+    process.env.MAHAD_TEST_TENANT_HEADER = '1';
+    const inTests = req({ headers: { 'x-tenant-id': 'tenant-it-file' } });
+    run(inTests);
+    assert.equal(inTests.tenantId, 'tenant-it-file');
+    process.env.NODE_ENV = 'production';
+    const live = req({ headers: { 'x-tenant-id': 'tenant-it-file' } });
+    run(live);
+    assert.equal(live.tenantId, DEFAULT_TENANT);
+  } finally {
+    if (previous.flag === undefined) delete process.env.MAHAD_TEST_TENANT_HEADER; else process.env.MAHAD_TEST_TENANT_HEADER = previous.flag;
+    if (previous.env === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous.env;
+  }
 });

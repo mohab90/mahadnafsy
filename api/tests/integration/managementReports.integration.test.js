@@ -27,7 +27,7 @@ for (const key of ['HOST', 'PORT', 'USER', 'PASSWORD', 'NAME']) {
 const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-test-jwt-secret-0123456789';
 const skip = !ENABLED && 'no DB_* configured';
-// The default tenant: every /api/admin/reports path is closed to the others (middleware/legacyTenantContainment.js). The runner gives this file its own database.
+// The one institute this site serves. The runner gives this file its own database.
 const T = 'tenant-default';
 const PERIOD = { period: 'custom', from: '2026-03-09', to: '2026-03-15' };
 let pool; let reports; let app; let who;

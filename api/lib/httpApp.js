@@ -17,7 +17,6 @@ const { registerRoutes } = require('./registerRoutes');
 const { createAdminAuditMiddleware } = require('../middleware/adminAudit');
 const { sanitizeBody, sanitizeQuery, securityHeaders } = require('../middleware/sanitize');
 const { resolveTenant } = require('../middleware/tenantContext');
-const { legacyTenantContainment } = require('../middleware/legacyTenantContainment');
 const { enforceAdminIpWhitelist } = require('../middleware/ipWhitelist');
 const { adminLimiter } = require('../middleware/rateLimits');
 const { adminFeatureGate, isPublicAdminPath } = require('./adminFeatureGate');
@@ -299,7 +298,6 @@ function createHttpApp({ pool, brandAssetRoot }) {
     next();
   });
   app.use(resolveTenant);
-  app.use(legacyTenantContainment);
   app.use((req, res, next) => {
     if (req.path === '/api/health/live' || req.path === '/api/health') return next();
     const started = Date.now();

@@ -13,7 +13,7 @@ const { createNotification } = require('./notification');
 const { cairoToday, addDaysToDateOnly, cairoDayBoundsUtc, cairoDayStartUtc, msUntilCairoTime } = require('./dates');
 const { paymentEgpSql } = require('./paymentEgp');
 
-const { forEachActiveTenant } = require('./scheduledTenants');
+const { runScheduled } = require('./scheduledJob');
 const { DEFAULT_SITE_URL } = require('./siteUrl');
 
 async function logLogin(userId, email, req, status, failureReason = null) {
@@ -34,7 +34,7 @@ function dailyAtCairo(hour, label, run, minute = 0) {
   const arm = lookAheadMs => {
     const ms = msUntilCairoTime(hour, minute, new Date(Date.now() + lookAheadMs)) + lookAheadMs;
     setTimeout(() => {
-      forEachActiveTenant(run);
+      runScheduled(run);
       arm(60 * 1000);
     }, ms).unref?.();
     logger.info(`[${label}] scheduled — next run at ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} Cairo, in ${Math.round(ms / 3600000)}h`);
@@ -240,8 +240,8 @@ function scheduleSlaBreachSweep() {
   // Hourly: a first-response window is measured in hours, so a daily check
   // would report a breach up to a day after it mattered.
   setTimeout(() => {
-    forEachActiveTenant(runSlaBreachSweep);
-    setInterval(() => forEachActiveTenant(runSlaBreachSweep), 60 * 60 * 1000).unref?.();
+    runScheduled(runSlaBreachSweep);
+    setInterval(() => runScheduled(runSlaBreachSweep), 60 * 60 * 1000).unref?.();
   }, 5 * 60 * 1000).unref?.();
   logger.info('[sla-sweep] scheduled — hourly, first run in 5m');
 }
@@ -252,8 +252,8 @@ function scheduleAccountLinking() {
   const { autoLinkAccounts } = require('./autoLinkAccounts');
   const sweep = tenantId => autoLinkAccounts(pool, { tenantId });
   setTimeout(() => {
-    forEachActiveTenant(sweep);
-    setInterval(() => forEachActiveTenant(sweep), 60 * 60 * 1000).unref?.();
+    runScheduled(sweep);
+    setInterval(() => runScheduled(sweep), 60 * 60 * 1000).unref?.();
   }, 3 * 60 * 1000).unref?.();
   logger.info('[auto-link-accounts] scheduled — hourly, first run in 3m');
 }
@@ -270,8 +270,8 @@ function scheduleAutoCertificateSweep() {
   const sweep = tenantId => runAutoCertificateSweep(tenantId).then(() => sweepInstituteCertificates(tenantId))
     .then(() => fillAutoEnglishNames(pool, { tenantId })).catch(error => logger.warn('[auto-certificate] sweep failed', error.message));
   setTimeout(() => {
-    forEachActiveTenant(sweep);
-    setInterval(() => forEachActiveTenant(sweep), 60 * 60 * 1000).unref?.();
+    runScheduled(sweep);
+    setInterval(() => runScheduled(sweep), 60 * 60 * 1000).unref?.();
   }, 7 * 60 * 1000).unref?.();
   logger.info('[auto-certificate] scheduled — hourly, first run in 7m');
 }
@@ -283,8 +283,8 @@ function scheduleConsultationReminders() {
   const tick = tenantId => sendDueConsultationReminders(pool, { tenantId })
     .catch(error => logger.warn('[consultation-reminders]', error.message));
   setTimeout(() => {
-    forEachActiveTenant(tick);
-    setInterval(() => forEachActiveTenant(tick), 10 * 60 * 1000);
+    runScheduled(tick);
+    setInterval(() => runScheduled(tick), 10 * 60 * 1000);
   }, 3 * 60 * 1000);
   logger.info('[consultation-reminders] scheduled — every 10m, first run in 3m');
 }
@@ -306,8 +306,8 @@ function scheduleDokkiAutomation() {
     require('./installmentLateAlert').alertLateInstalments(pool, { tenantId }).catch(error => logger.warn('[installment-late-alert]', error.message)),
   ]);
   setTimeout(() => {
-    forEachActiveTenant(tick);
-    setInterval(() => forEachActiveTenant(tick), 60 * 60 * 1000).unref?.();
+    runScheduled(tick);
+    setInterval(() => runScheduled(tick), 60 * 60 * 1000).unref?.();
   }, 11 * 60 * 1000).unref?.();
 }
 
@@ -318,8 +318,8 @@ function scheduleWeeklyBranchReport() {
   const tick = tenantId => sendDueWeeklyBranchReports(pool, { tenantId })
     .catch(error => logger.warn('[weekly-branch-report]', error.message));
   setTimeout(() => {
-    forEachActiveTenant(tick);
-    setInterval(() => forEachActiveTenant(tick), 60 * 60 * 1000).unref?.();
+    runScheduled(tick);
+    setInterval(() => runScheduled(tick), 60 * 60 * 1000).unref?.();
   }, 13 * 60 * 1000).unref?.();
 }
 
@@ -365,8 +365,8 @@ async function runPaymentReviewSweep(tenantId = DEFAULT_TENANT) {
 
 function schedulePaymentReviewSweep() {
   setTimeout(() => {
-    forEachActiveTenant(runPaymentReviewSweep);
-    setInterval(() => forEachActiveTenant(runPaymentReviewSweep), 60 * 60 * 1000).unref?.();
+    runScheduled(runPaymentReviewSweep);
+    setInterval(() => runScheduled(runPaymentReviewSweep), 60 * 60 * 1000).unref?.();
   }, 9 * 60 * 1000).unref?.();
   logger.info('[payment-review] scheduled — hourly, first run in 9m');
 }

@@ -124,7 +124,7 @@ function startBackgroundScheduler({ pool, logger, port }) {
   }, 3 * 60 * 1000);
   // Paymob's settlements to the bank, recorded as transfers out of the Paymob box (lib/paymobSettlements.js), every six hours for the institutes that turned it on.
   later(() => {
-    const settle = () => require('./scheduledTenants').forEachActiveTenant(async function paymobSettlements(tenantId) {
+    const settle = () => require('./scheduledJob').runScheduled(async function paymobSettlements(tenantId) {
       const paymob = require('./paymobSettlements');
       const settings = await paymob.getSettings(tenantId);
       if (!settings.auto_pull || !settings.bank_box) return;

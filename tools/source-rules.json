@@ -4329,20 +4329,6 @@
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
-    "file": "api/middleware/tenantContext.js",
-    "must": {
-     "source": "FROM tenant_domains WHERE status='verified'",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/middleware/tenantContext.js",
-    "must": {
-     "source": "index\\.byDomain",
-     "flags": ""
-    }
-   },
-   {
     "file": "api/lib/brandSettings.js",
     "must": {
      "source": "tenant_domains WHERE tenant_id=\\? AND status='verified'",
@@ -16177,7 +16163,7 @@
     }
    },
    {
-    "file": "api/lib/scheduledTenants.js",
+    "file": "api/lib/scheduledJob.js",
     "must": {
      "source": "scopedLockName\\(`scheduled:\\$\\{job\\}`\\)",
      "flags": ""

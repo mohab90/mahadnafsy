@@ -11,9 +11,8 @@
  * number and one e-mail across the two tenants, so anything that matches by
  * phone or address without the tenant shows up too.
  *
- * Tenant A is the original institute: the legacy modules (reports, search) are
- * open only there (middleware/legacyTenantContainment.js), so A is the side
- * that can ask the widest questions.
+ * Tenant A is the original institute, the one the site serves; tenant B exists
+ * only in tests, to show that no row crosses over.
  */
 const bcrypt = require('bcryptjs');
 
