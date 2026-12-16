@@ -59,12 +59,15 @@ test('whoever approved a lecturer\'s fees cannot pay them out; someone else can'
   assert.equal((await call(payouts, 'post', '/api/admin/hr/payouts', { actor: 'lo-other', body })).statusCode, 200);
 });
 
-test('a bonus approved into a month whose run is approved says it will not be counted', { skip }, async () => {
+test('a bonus approved into a month whose run is approved moves to the next open month and says so (QA 43)', { skip }, async () => {
   await pool.query("INSERT INTO payroll_runs (id, tenant_id, branch_id, month, year, status) VALUES ('lo-run', ?, 'branch-all', 6, 2026, 'APPROVED')", [T]);
   await pool.query("INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, currency, status, for_month, for_year, created_by) VALUES ('lo-b1', ?, 'lo-emp', 'bonus', 200, 'EGP', 'PENDING', 6, 2026, 'lo-hr')", [T]);
   const done = await call(comp, 'put', '/api/admin/hr/bonuses/:id/status', { actor: 'lo-fin', params: { id: 'lo-b1' }, body: { status: 'APPROVED' } });
   assert.equal(done.statusCode, 200, JSON.stringify(done.body));
   assert.equal(done.body.code, 'PAYROLL_ALREADY_CLOSED');
+  assert.deepEqual(done.body.movedTo, { month: 7, year: 2026 });
+  const [[moved]] = await pool.query("SELECT for_month, for_year FROM employee_bonuses WHERE id='lo-b1'");
+  assert.deepEqual([moved.for_month, moved.for_year], [7, 2026]);
 });
 
 test('a payment whose fee a payroll run already holds is not voided until the run is cancelled', { skip }, async () => {

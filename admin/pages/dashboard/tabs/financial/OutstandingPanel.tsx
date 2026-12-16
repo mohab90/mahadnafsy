@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDownRight, CheckCircle2, Download, TrendingDown, Users } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { BulkStubPanel } from '../FinancialPanels';
-import { toDialable } from '../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import { downloadCsv } from '../../../../../shared/csv';
 import { sendRemindersInBatches, type ReminderResult } from './outstandingReminders';
 import { phoneShown } from '../../../../../shared/phoneDisplay';

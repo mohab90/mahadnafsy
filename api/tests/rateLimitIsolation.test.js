@@ -73,3 +73,12 @@ test('successful staff logins do not exhaust a shared branch IP limit', () => {
   
   
 });
+
+test('one phone written nine ways is one login bucket (QA 17)', () => {
+  const key = keyBy('account');
+  const login = name => key(request({ user: null, path: '/api/auth/login', body: { email: name } }));
+  const spellings = ['01012345678', '+201012345678', '00201012345678', '201012345678', '1012345678', '010 1234 5678', '٠١٠١٢٣٤٥٦٧٨', '010-1234-5678', ' 01012345678 '];
+  assert.equal(new Set(spellings.map(login)).size, 1);
+  assert.notEqual(login('01012345678'), login('01112345678'));
+  assert.notEqual(login('a@example.com'), login('01012345678'));
+});

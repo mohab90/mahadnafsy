@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { MessageCircle, Pencil, Save, Settings2, Tags, Trash2 } from 'lucide-react';
 import type { StaffMember } from '../../../types';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
-import { toDialable } from '../../../lib/whatsappLink';
+import { toDialable } from '../../../../shared/links/whatsappLink';
 import { ChangePasswordCard } from './ChangePasswordCard';
 import { ChangeEmailCard } from './ChangeEmailCard';
 import { compressImage } from '../../../../shared/imageCompress';

@@ -67,9 +67,8 @@ export default function AskAITab({ notify: _notify }: { notify: NotifyFn }) {
   const _todaySubs = people?.stats.createdToday ?? 0;
   const _branchStats = _aiBranchStats;
   const _todayPayments = _branchStats.reduce((sum, branch) => sum + branch.todayPayments, 0);
-  // today's money and the total: the books' (every paid payment); until they answer, the branches' sum
+  // today's money: the books' (every paid payment); until they answer, the branches' sum
   const _todayRev = books ? books.todayEgp : _branchStats.reduce((sum, branch) => sum + branch.todayRev, 0);
-  const _totalRevEGP = books ? books.totalEgp : _branchStats.reduce((sum, branch) => sum + branch.allRev, 0);
 
   // The assistant reads the system itself, through functions on the server (api/lib/adminAiTools.js) that check what this account may see: nothing is put into the prompt here.
   const handleAiSend = async () => {

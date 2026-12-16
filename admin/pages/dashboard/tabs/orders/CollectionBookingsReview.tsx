@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { askRejectionReason } from '../../../../lib/rejectionReason';
 import { CheckCircle2, Clock, RefreshCw, UserPlus, Wallet, XCircle } from 'lucide-react';
 import { cairoDay } from '../../../../../shared/cairoDate';
-import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useStaticData } from '../../../../context/siteDataSlices';
 import { LinkTransferDialog, type TransferLink } from './LinkTransferDialog';

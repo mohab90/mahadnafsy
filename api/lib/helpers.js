@@ -202,4 +202,10 @@ function sendRouteError(res, err) {
   res.status(status).json({ error: status === 503 ? 'Database unavailable' : 'Internal server error' });
 }
 
-module.exports = { duplicateEntryMessage, ymd, sanitize, personName, validate, EMAIL_RE, PHONE_RE, calcLeadScoreServer, tryJson, parseCrm, parseLimit, parseOffset, normalizePhone, sendRouteError };
+/** Log a route's failure under its own message and answer «Internal server error»: the one copy the routes share. */
+function failRoute(res, error, message = 'route failed') {
+  require('./logger').error(message, error);
+  return res.status(500).json({ error: 'Internal server error' });
+}
+
+module.exports = { failRoute, duplicateEntryMessage, ymd, sanitize, personName, validate, EMAIL_RE, PHONE_RE, calcLeadScoreServer, tryJson, parseCrm, parseLimit, parseOffset, normalizePhone, sendRouteError };

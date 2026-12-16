@@ -10,9 +10,8 @@ const {
   hrError,
 } = require('./_shared');
 const { writeAuditEvent } = require('../../lib/auditTrail');
-const { requireTenantQuota } = require('../../middleware/tenantQuota');
 const bcrypt = require('bcryptjs');
-const { toIdentity } = require('../../lib/phoneNumber');
+const { toIdentity, identitySpellings } = require('../../lib/phoneNumber');
 const { PERMISSIONS, ROLES } = require('../../constants/permissions');
 const { assertGrantable, heldByTarget } = require('../../lib/permissionGrant');
 const { ADMIN_EMAILS, holdsOwnerPowers } = require('../../middleware/auth');
@@ -20,6 +19,7 @@ const { sqlCairoToday } = require('../../lib/dates');
 const { requireRecruiting, joinUsInReach, outOfRecruitReach } = require('../../lib/branchHr');
 const { parseInterviewAt, webAddress } = require('../../lib/joinApplication');
 const { signerName } = require('../../lib/staffNames');
+const { existingApplicant, lockApplicant, releaseApplicant, alreadyApplied, cleanEmail } = require('../../lib/sameApplicant');
 
 // Lower-case permission keys, the form stored in staff.permissions_json.
 const ALL_PERMISSIONS = Object.values(PERMISSIONS).map(String);
@@ -146,8 +146,17 @@ async function convertJoinUs(j, { jobId, actorId, db, review = true } = {}) {
 
 async function createJoinApplication(data) {
   const conn = await pool.getConnection();
+  let lock = null;
   try {
+    // One person, one application to one opening (lib/sameApplicant.js): the person is locked first, so two presses of «قدّم» at
+    // the same moment cannot both find nothing and both insert.
+    lock = await lockApplicant(conn, data.tenant_id, data);
     await conn.beginTransaction();
+    data = { ...data, email: cleanEmail(data.email) || '' };
+    const jobId = data.job_id || await ensureTalentPoolJob(data.tenant_id, conn);
+    if (await existingApplicant(conn, { tenantId: data.tenant_id, jobId, type: data.type, phone: data.phone, email: data.email })) {
+      throw alreadyApplied();
+    }
     // status is written as NEW rather than left to the column default, and the
     // conversion below is told it is not a review — so «جديد» is what the desk
     // sees until somebody acts on the application.
@@ -165,13 +174,14 @@ async function createJoinApplication(data) {
         data.programs_other || null,
       ]
     );
-    const applicantId = await convertJoinUs(data, { jobId: data.job_id || undefined, db: conn, review: false });
+    const applicantId = await convertJoinUs(data, { jobId, db: conn, review: false });
     await conn.commit();
     return { id: data.id, applicantId };
   } catch (error) {
     await conn.rollback();
     throw error;
   } finally {
+    await releaseApplicant(conn, lock);
     conn.release();
   }
 }
@@ -306,7 +316,7 @@ router.post('/api/admin/hr/join-us/:id/to-interview',
 
 router.post(
   '/api/admin/hr/applicants/:appId/hire',
-  requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), requireTenantQuota('staff'),
+  requireAuth, requireAdminOrStaff, requirePermission('manage_hr'),
   async (req, res) => {
   const conn = await pool.getConnection();
   try {
@@ -389,6 +399,23 @@ router.post(
     if (existing) {
       await conn.rollback();
       return res.status(409).json({ error: 'A staff record already uses this email', code: 'STAFF_EMAIL_EXISTS', staffId: existing.id });
+    }
+    // One person, one staff record: hiring under another login email made a second employee for someone already on staff
+    // (journeys review, 13 Dec 2026, E2). Their number, in any spelling, finds them while their record is not deleted.
+    const hirePhone = toIdentity(req.body.phone || a.phone);
+    const phoneSpellings = hirePhone ? identitySpellings(hirePhone) : [];
+    if (phoneSpellings.length) {
+      const [[samePerson]] = await conn.query(
+        'SELECT id, name FROM staff WHERE tenant_id=? AND deleted_at IS NULL AND phone IN (?) LIMIT 1 FOR UPDATE',
+        [req.tenantId, phoneSpellings]
+      );
+      if (samePerson) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: `الرقم ده لموظف موجود بالفعل («${samePerson.name}») — مش هيتعمل له سجل تاني`,
+          code: 'STAFF_PHONE_EXISTS', staffId: samePerson.id,
+        });
+      }
     }
     const requestedBranch = req.body.branch_id || req.tenantBranchId || null;
     const [[branch]] = requestedBranch

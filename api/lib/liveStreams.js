@@ -20,9 +20,10 @@ const { uuidv4 } = require('./id');
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
 const { readSenders, senderFor } = require('./paymentConfirmedWhatsApp');
 const { composeFor, firstName } = require('./autoMessages');
+const { publicSiteUrl } = require('./siteUrl');
 
-const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
-const secret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-live';
+const SITE = () => publicSiteUrl('CLIENT_URL');
+const { linkSigningSecret: secret } = require('./linkSigningSecret');
 const tryJson = (value, fallback) => { try { return JSON.parse(value || ''); } catch { return fallback; } };
 
 /** A client's own link to a live: who joined is known without an account. */

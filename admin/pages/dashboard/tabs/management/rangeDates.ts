@@ -1,5 +1,5 @@
 import { cairoDay, cairoDaysAgo } from '../../../../../shared/cairoDate';
-import type { RangeKey } from '../ManagementHubTab';
+import type { RangeKey } from './hubKit';
 
 export type ReportRange = { range: RangeKey; from: string; to: string };
 

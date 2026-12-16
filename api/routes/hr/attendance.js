@@ -14,6 +14,7 @@ const { normalizePolicy, tierDays, toMinutes, monthDates, manualDayDeduction } =
 const { leaveBalanceOf, leaveDaysInYear } = require('../../lib/leaveBalance');
 const { repMoneySql } = require('../../lib/repRevenue');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
+const { HOLIDAY_KINDS, addHoliday, holidayDays, listHolidays, removeHoliday } = require('../../lib/officialHolidays');
 const dateOnly = value => value instanceof Date
   ? value.toISOString().slice(0, 10)
   : String(value || '').slice(0, 10);
@@ -71,6 +72,33 @@ router.put('/api/admin/hr/auto-absence', requireAuth, requireAdminOrStaff, requi
     await writeAuditEvent({ action: `hr.auto_absence.${enabled ? 'enabled' : 'disabled'}`, entityType: 'HR_POLICY', entityId: 'auto-absence', req });
     res.json({ ok: true, enabled });
   } catch (error) { logger.error('[hr/auto-absence]', error.message); hrError(res, error); }
+});
+
+// The official holidays (13 Dec 2026, the owner: Eid al-Fitr 3 days, Eid al-Adha 4, Sham el-Nessim, the first day of Ramadan, and Friday each week — nothing
+// else). HR enters each year's first day; nobody is absent on them (lib/officialHolidays.js).
+router.get('/api/admin/hr/official-holidays', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+  try {
+    const year = Number(req.query.year) || Number(cairoToday().slice(0, 4));
+    if (year < 2000 || year > 2100) return res.status(400).json({ error: 'السنة مش صحيحة', code: 'YEAR_INVALID' });
+    res.json({ year, kinds: Object.entries(HOLIDAY_KINDS).map(([key, kind]) => ({ key, ...kind })), holidays: await listHolidays(pool, { tenantId: req.tenantId, year }) });
+  } catch (error) { logger.error('[hr/official-holidays]', error.message); hrError(res, error); }
+});
+router.post('/api/admin/hr/official-holidays', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+  try {
+    const holiday = await addHoliday(pool, { tenantId: req.tenantId, kind: String(req.body?.kind || ''), firstDay: String(req.body?.firstDay || ''), actor: req.staffRecord?.name || req.user?.email || null });
+    await writeAuditEvent({ action: 'hr.official_holiday.added', entityType: 'HR_POLICY', entityId: holiday.id, req, metadata: { kind: holiday.kind, firstDay: holiday.first_day, absencesCleared: holiday.absencesCleared } });
+    res.json({ ok: true, holiday });
+  } catch (error) {
+    if (error.code && error.status) return res.status(error.status).json({ error: error.message, code: error.code });
+    logger.error('[hr/official-holidays]', error.message); hrError(res, error);
+  }
+});
+router.delete('/api/admin/hr/official-holidays/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+  try {
+    if (!(await removeHoliday(pool, { tenantId: req.tenantId, id: req.params.id }))) return res.status(404).json({ error: 'الإجازة مش موجودة', code: 'HOLIDAY_NOT_FOUND' });
+    await writeAuditEvent({ action: 'hr.official_holiday.removed', entityType: 'HR_POLICY', entityId: req.params.id, req });
+    res.json({ ok: true });
+  } catch (error) { logger.error('[hr/official-holidays]', error.message); hrError(res, error); }
 });
 
 router.get('/api/admin/hr/policies', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
@@ -460,12 +488,12 @@ router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePer
   const conn = await pool.getConnection();
   try {
     const { staff_id, base_salary, housing_allowance, transport_allowance, food_allowance, other_fixed,
-            deduction_social_insurance, deduction_tax, other_allowances_json, currency, effective_from } = req.body;
-    if (!staff_id || base_salary === undefined) return res.status(400).json({ error: 'staff_id and base_salary required' });
+            deduction_social_insurance, deduction_tax, is_insured, other_allowances_json, currency, effective_from } = req.body;
+    if (!staff_id) return res.status(400).json({ error: 'staff_id required' });
     if (isSelfMutation(req, staff_id)) {
       return res.status(409).json({ error: 'لا يجوز تعديل هيكل راتبك بنفسك', code: 'HR_SELF_MUTATION' });
     }
-    if (!Number.isFinite(Number(base_salary)) || Number(base_salary) < 0) {
+    if (base_salary !== undefined && base_salary !== null && base_salary !== '' && (!Number.isFinite(Number(base_salary)) || Number(base_salary) < 0)) {
       return res.status(400).json({ error: 'Invalid base salary' });
     }
     // A figure in a salary structure is a monthly amount: a typo («99,999,999» for a staff member paid nothing) would be paid at the next payroll run.
@@ -496,7 +524,7 @@ router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePer
       return res.status(404).json({ error: 'Staff record not found' });
     }
     const [[latest]] = await conn.query(
-      `SELECT effective_from FROM salary_structures
+      `SELECT * FROM salary_structures
         WHERE tenant_id=? AND staff_id=? AND status='APPROVED'
         ORDER BY effective_from DESC LIMIT 1 FOR UPDATE`,
       [req.tenantId, staff_id]
@@ -505,19 +533,45 @@ router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePer
       await conn.rollback();
       return res.status(409).json({ error: 'Salary effective date must follow the active approved structure' });
     }
+    // A figure the request leaves out is the one in the structure in force. The staff page sends the base salary alone, and every allowance, the insurance
+    // and the tax were saved as zero (14 Dec 2026).
+    const given = value => value !== undefined && value !== null && value !== '';
+    const kept = (value, column) => (given(value) ? value : (latest ? latest[column] : 0)) || 0;
+    const baseSalary = given(base_salary) ? base_salary : latest?.base_salary;
+    if (!given(baseSalary)) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'staff_id and base_salary required' });
+    }
+    // Insurance is entered by hand (the owner, 14 Dec 2026): an employee marked insured has the amount HR typed taken off; one who is not has none.
+    const insured = is_insured === undefined
+      ? (latest ? (latest.is_insured == null ? Number(latest.deduction_social_insurance) > 0 : Number(latest.is_insured) === 1) : Number(deduction_social_insurance) > 0)
+      : is_insured === true || is_insured === 1 || is_insured === '1' || is_insured === 'true';
+    const insuranceAmount = insured ? Number(kept(deduction_social_insurance, 'deduction_social_insurance')) : 0;
+    if (insured && !(insuranceAmount > 0)) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'اكتب مبلغ خصم التأمين الشهري للموظف المتأمّن عليه', code: 'SALARY_INSURANCE_AMOUNT_REQUIRED' });
+    }
+    const carriedCeiling = salaryCeilingRefusal({
+      base_salary: baseSalary, housing_allowance: kept(housing_allowance, 'housing_allowance'), transport_allowance: kept(transport_allowance, 'transport_allowance'),
+      food_allowance: kept(food_allowance, 'food_allowance'), other_fixed: kept(other_fixed, 'other_fixed'),
+    });
+    if (carriedCeiling) {
+      await conn.rollback();
+      return res.status(400).json(carriedCeiling);
+    }
     const id = uuidv4();
     // The owner's account too (it has no staff row): the approval then knows it was theirs (lib/hrLimits.js actorIdOf).
     const createdBy = actorIdOf(req);
     await conn.query(
       `INSERT INTO salary_structures
         (id,tenant_id,staff_id,base_salary,housing_allowance,transport_allowance,food_allowance,
-         other_fixed,deduction_social_insurance,deduction_tax,other_allowances_json,currency,
+         other_fixed,deduction_social_insurance,deduction_tax,is_insured,other_allowances_json,currency,
          effective_from,created_by,status)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING')`,
-      [id, req.tenantId, staff_id, base_salary, housing_allowance||0, transport_allowance||0,
-       food_allowance||0, other_fixed||0, deduction_social_insurance||0, deduction_tax||0,
-       other_allowances_json ? JSON.stringify(other_allowances_json) : null,
-       currency||'EGP', startsOn, createdBy]
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING')`,
+      [id, req.tenantId, staff_id, baseSalary, kept(housing_allowance, 'housing_allowance'), kept(transport_allowance, 'transport_allowance'),
+       kept(food_allowance, 'food_allowance'), kept(other_fixed, 'other_fixed'), insuranceAmount, kept(deduction_tax, 'deduction_tax'), insured ? 1 : 0,
+       other_allowances_json ? JSON.stringify(other_allowances_json) : (latest?.other_allowances_json ?? null),
+       currency || latest?.currency || 'EGP', startsOn, createdBy]
     );
     await writeAuditEvent({
       action: 'hr.salary_structure.created',
@@ -615,10 +669,14 @@ router.get('/api/admin/hr/attendance/:staffId', requireAuth, requireAdminOrStaff
     const dayOf = value => (value instanceof Date ? cairoDayOf(value) : String(value).slice(0, 10));
     const held = new Set(rows.map(row => dayOf(row.date)));
     const weekend = normalizePolicy(await getEffectiveHrPolicy(pool, req.tenantId, String(range.start).slice(0, 10))).weekend;
-    const offDays = monthDates(String(range.start).slice(0, 7))
-      .filter(day => weekend.has(day.weekday) && !held.has(day.date))
+    // An official holiday is shown the same way, by its name (lib/officialHolidays.js).
+    const dates = monthDates(String(range.start).slice(0, 7));
+    const holidays = await holidayDays(pool, { tenantId: req.tenantId, from: dates[0].date, to: dates[dates.length - 1].date });
+    const offDays = dates
+      .filter(day => (weekend.has(day.weekday) || holidays.has(day.date)) && !held.has(day.date))
       .map(day => ({ id: null, staff_id: staffId, date: day.date, check_in: null, check_out: null, total_hours: null, late_minutes: 0, early_leave_minutes: 0,
-        deduction_days: 0, permit_used: null, review_flag: null, leave_id: null, status: 'WEEKLY_OFF', notes: 'إجازة أسبوعية', source: 'POLICY', overtime_days: null }));
+        deduction_days: 0, permit_used: null, review_flag: null, leave_id: null, status: 'WEEKLY_OFF',
+        notes: holidays.has(day.date) ? `إجازة رسمية: ${holidays.get(day.date)}` : 'إجازة أسبوعية', source: 'POLICY', overtime_days: null }));
     const all = [...rows.map(row => toNumbers(row, ['total_hours', 'deduction_days', 'overtime_days'])), ...offDays]
       .sort((a, b) => dayOf(a.date).localeCompare(dayOf(b.date)));
     res.json(all);

@@ -15,8 +15,9 @@ const { toDialable } = require('./phoneNumber');
 const { uuidv4 } = require('./id');
 const { bookingRuleError, findSlot } = require('./consultationRequests');
 const { isDayBlocked } = require('./therapistAvailability');
+const { publicSiteUrl } = require('./siteUrl');
 
-const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
+const SITE = () => publicSiteUrl('CLIENT_URL');
 const secret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-consultation-reschedule';
 const mac = text => createHmac('sha256', secret()).update(text).digest('hex').slice(0, 32);
 const same = (a, b) => createHash('sha256').update(String(a || '')).digest().equals(createHash('sha256').update(String(b || '')).digest());

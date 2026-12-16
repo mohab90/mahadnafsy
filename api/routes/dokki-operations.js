@@ -6,9 +6,9 @@ const router = express.Router();
 const { pool } = require('../lib/db');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { uuidv4 } = require('../lib/id');
-const { sanitize } = require('../lib/helpers');
+const { sanitize, failRoute } = require('../lib/helpers');
 const logger = require('../lib/logger').child({ module: 'dokki-operations-route' });
-const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
+const { scopedTenantId } = require('../lib/tenantScope');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { requireDaqqiAccess, requireDaqqiManager } = require('../lib/daqqiAccess');
 const { verifyAttendanceQr } = require('../lib/attendanceQr');
@@ -21,6 +21,9 @@ const { requestedBranch, canTouchBranch, isPhysicalBranch } = require('../lib/ph
 // (lib/physicalBranches.js). An explicit branch_id must be one this account
 // may touch; with none, the requested branch (?branch= / body.branch) or the
 // account's own.
+// «شيل القاعة» sent 0 and only false was read as «off», so the room never left (QA 65): 0, '0' and 'false' mean off too.
+const switchedOff = value => [false, 0, '0', 'false'].includes(value);
+
 function operationBranchId(req) {
   const explicit = req.body?.branch_id || req.body?.branchId || null;
   if (explicit) {
@@ -34,14 +37,9 @@ function operationBranchId(req) {
   return branchIdForBranch(requestedBranch(req));
 }
 
-function scopedTenantId(req) {
-  return req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
-}
-
 function routeError(res, error, message = 'dokki operation failed') {
   if (error?.statusCode) return res.status(error.statusCode).json({ error: error.message });
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
+  return failRoute(res, error, message);
 }
 
 // «خلي مسار واحد اللى بيظهر تحت الكورسات … او اقدر اختار ايه المسار اللي
@@ -102,6 +100,7 @@ router.post('/api/admin/dokki/classrooms', requireAuth, requireAdminOrStaff, req
     const id = req.body?.id || uuidv4();
     const name = sanitize(req.body?.name || '', 200);
     const capacity = Number(req.body?.capacity);
+    const active = switchedOff(req.body?.is_active) ? 0 : 1;
     if (!name || !Number.isInteger(capacity) || capacity < 1 || capacity > 10000) {
       return res.status(400).json({ error: 'Valid name and capacity are required' });
     }
@@ -120,15 +119,14 @@ router.post('/api/admin/dokki/classrooms', requireAuth, requireAdminOrStaff, req
         `UPDATE physical_classrooms
          SET name=?, capacity=?, branch_id=?, is_active=?
          WHERE id=? AND tenant_id=?`,
-        [name, capacity, operationBranchId(req),
-         req.body?.is_active === false ? 0 : 1, id, tenantId]
+        [name, capacity, operationBranchId(req), active, id, tenantId]
       );
     } else {
       await conn.query(
         `INSERT INTO physical_classrooms (id, tenant_id, branch_id, name, capacity, is_active)
          VALUES (?, ?, ?, ?, ?, ?)`,
         [id, tenantId, operationBranchId(req),
-         name, capacity, req.body?.is_active === false ? 0 : 1]
+         name, capacity, active]
       );
     }
     await conn.commit();
@@ -344,7 +342,7 @@ router.post('/api/admin/dokki/inventory/items', requireAuth, requireAdminOrStaff
          SET name=?, sku=?, unit=?, branch_id=?, is_active=?
          WHERE id=? AND tenant_id=?`,
         [name, sanitize(req.body?.sku || '', 100) || null, sanitize(req.body?.unit || '', 40) || null,
-         operationBranchId(req), req.body?.is_active === false ? 0 : 1, id, tenantId]
+         operationBranchId(req), switchedOff(req.body?.is_active) ? 0 : 1, id, tenantId]
       );
     } else {
       await conn.query(
@@ -353,7 +351,7 @@ router.post('/api/admin/dokki/inventory/items', requireAuth, requireAdminOrStaff
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, tenantId, name, sanitize(req.body?.sku || '', 100) || null, stockQuantity,
          sanitize(req.body?.unit || '', 40) || null, operationBranchId(req),
-         req.body?.is_active === false ? 0 : 1]
+         switchedOff(req.body?.is_active) ? 0 : 1]
       );
     }
     await conn.commit();

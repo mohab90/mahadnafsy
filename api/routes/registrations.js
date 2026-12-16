@@ -1,5 +1,5 @@
 'use strict';
-const { isCollectionJob } = require('../constants/permissions');
+const { isCollectionJob, isSalesJob } = require('../constants/permissions');
 /**
  * "التسجيلات" (Registrations) — accounts created by self-service signup
  * (/api/user/signup) that staff haven't triaged yet.
@@ -20,7 +20,8 @@ const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { getNextClientCode } = require('../lib/mappers');
-const { phoneIdentityClause } = require('../lib/leadMatching');
+const { phoneIdentityClause, findLeadByContact } = require('../lib/leadMatching');
+const { transitionLead } = require('../lib/leadState');
 const { ensureLeadForUser } = require('../lib/registrationLead');
 const { branchIdForBranch } = require('../lib/branches');
 const { normalizeBranch, isBranch } = require('../constants/branches');
@@ -43,9 +44,18 @@ const { toIdentity } = require('../lib/phoneNumber');
  * can say so instead of writing it.
  */
 function requestedBranch(body) {
-  if (body?.branch === undefined || body?.branch === null || body?.branch === '') return 'ONLINE_EGYPT';
+  if (!namedBranch(body)) return 'ONLINE_EGYPT';
   const branch = normalizeBranch(body.branch);
   return branch && isBranch(branch) ? branch : null;
+}
+const namedBranch = body => !(body?.branch === undefined || body?.branch === null || body?.branch === '');
+
+/** The online branch a phone number points to when the desk named none (QA 58): an Egyptian mobile is ONLINE_EGYPT, a Saudi one ONLINE_SAUDI,
+ *  any other ONLINE_ABROAD. This was ONLINE_EGYPT for everyone, a Saudi client included, from «قاعدة العملاء»'s buttons. */
+function onlineBranchForPhone(phone) {
+  const origin = originForPhone(phone);
+  if (!origin || origin === 'محلي') return 'ONLINE_EGYPT';
+  return /^966/.test(toIdentity(phone)) ? 'ONLINE_SAUDI' : 'ONLINE_ABROAD';
 }
 
 const normEmail = (v) => (v || '').toString().trim().toLowerCase() || null;
@@ -185,9 +195,8 @@ router.post('/api/admin/registrations/:userId/convert-online', requireAuth, requ
   try {
     const tenantId = req.tenantId;
     const { userId } = req.params;
-    const branch = requestedBranch(req.body);
-    if (!branch) return res.status(400).json({ error: 'فرع غير معروف' });
-    if (await isBranchDisabled(branch, tenantId, conn)) return res.status(400).json({ error: DISABLED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
+    const asked = namedBranch(req.body) ? requestedBranch(req.body) : undefined;
+    if (asked === null) return res.status(400).json({ error: 'فرع غير معروف' });
     await conn.beginTransaction();
     const [[user]] = await conn.query(
       'SELECT id, email, phone, name FROM users WHERE id=? AND tenant_id=? AND is_active=1 LIMIT 1 FOR UPDATE',
@@ -211,7 +220,34 @@ router.post('/api/admin/registrations/:userId/convert-online', requireAuth, requ
     );
     if (existing) { await conn.rollback(); return res.status(409).json({ error: 'Already an online client' }); }
     const subscriberId = uuidv4();
-    const clientCode = await getNextClientCode(conn, tenantId);
+    // The person's lead, by their number (any spelling) or email: the client takes its code when no client holds it,
+    // is linked to it, and the lead is converted (as at the desk's conversion, routes/admin/leads/convert.js). This
+    // opened the client with a new code and left the lead open and unlinked (13 Dec 2026, the owner: one person, one
+    // code, linked across the system).
+    const theirLead = await findLeadByContact(conn, { tenantId, phone: user.phone, email: cleanEmail, includeHidden: true });
+    let clientCode = null;
+    let leadRow = null;
+    if (theirLead?.id) {
+      [[leadRow]] = await conn.query(
+        'SELECT client_code, branch, assigned_sales_id, assigned_sales_name, assigned_cs_id, assigned_cs_name FROM leads WHERE tenant_id=? AND id=?', [tenantId, theirLead.id]);
+      if (leadRow?.client_code) {
+        const [[taken]] = await conn.query('SELECT id FROM subscribers WHERE tenant_id=? AND client_code=? LIMIT 1', [tenantId, leadRow.client_code]);
+        if (!taken) clientCode = leadRow.client_code;
+      }
+    }
+    if (!clientCode) clientCode = await getNextClientCode(conn, tenantId);
+    // The branch the desk chose; else the lead's own; else the one the number points to (QA 58).
+    const leadBranch = leadRow?.branch ? normalizeBranch(leadRow.branch) : null;
+    const branch = asked || (leadBranch && isBranch(leadBranch) ? leadBranch : onlineBranchForPhone(user.phone));
+    if (await isBranchDisabled(branch, tenantId, conn)) {
+      await conn.rollback();
+      return res.status(400).json({ error: DISABLED_BRANCH_MESSAGE, code: 'BRANCH_DISABLED' });
+    }
+    // Its owner: the lead's rep (as at the desk's conversion, routes/admin/leads/convert.js); with none, the sales rep converting it. A client
+    // with no owner fell outside the rep's own list, so «تعذّر فتح العميل» and the client was gone from the rep who had just opened it (QA 58).
+    const converter = isSalesJob(req.staffRecord?.role) && req.staffRecord?.id ? req.staffRecord : null;
+    const salesId = leadRow?.assigned_sales_id || converter?.id || null;
+    const salesName = leadRow?.assigned_sales_id ? (leadRow.assigned_sales_name || null) : (converter?.name || null);
     // is_active=1. This used to insert 0, and the online-clients list drops
     // anything inactive (`if (s.isActive === false) return false`) — so the
     // conversion reported success and the customer then appeared nowhere.
@@ -223,16 +259,25 @@ router.post('/api/admin/registrations/:userId/convert-online', requireAuth, requ
     // every named tab. (A column since 5 Nov 2026, not a key of the blob.)
     await conn.query(
       `INSERT INTO subscribers
-         (id, firebase_uid, client_code, name, email, phone, branch, branch_id, is_active, tenant_id, created_at, client_status, crm_json, source)
-       VALUES (?,?,?,?,?,?,?,?,1,?,NOW(),'active',?,?)`,
+         (id, firebase_uid, client_code, lead_id, name, email, phone, branch, branch_id, is_active, tenant_id, created_at, client_status, crm_json, source,
+          assigned_sales_id, assigned_sales_name, assigned_cs_id, assigned_cs_name)
+       VALUES (?,?,?,?,?,?,?,?,?,1,?,NOW(),'active',?,?,?,?,?,?)`,
       // NULL, never '': uq_subs_tenant_phone lets any number of NULLs through
        // and exactly one ''. With one blank already stored, every registration
        // without a phone failed here — six times in the August logs.
-       [subscriberId, userId, clientCode, (user.name || '').trim() || null, user.email, toIdentity(user.phone) || null,
+       [subscriberId, userId, clientCode, theirLead?.id || null, (user.name || '').trim() || null, user.email, toIdentity(user.phone) || null,
        branch, branchIdForBranch(branch), tenantId,
        JSON.stringify({ convertedFromRegistrationId: userId, convertedAt: new Date().toISOString() }),
-       'تسجيل موقع']
+       'تسجيل موقع', salesId, salesName, leadRow?.assigned_cs_id || null, leadRow?.assigned_cs_name || null]
     );
+    if (theirLead?.id && theirLead.status !== 'converted') {
+      await transitionLead({
+        tenantId, leadId: theirLead.id, toStatus: 'converted', db: conn,
+        actor: req.user?.email || 'admin',
+        reason: `Site registration converted to online client: ${clientCode}`,
+        metadata: { subscriberId, fromRegistration: userId },
+      });
+    }
     await conn.commit();
     logger.info(`[registrations] converted ${userId} to online client ${subscriberId}`);
     res.json({ ok: true, subscriberId });

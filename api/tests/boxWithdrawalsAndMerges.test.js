@@ -39,7 +39,7 @@ function world({ payments = [], chart = [] } = {}) {
         return [{ affectedRows: 1 }];
       }
       if (/p\.status = 'refunded'/.test(text)) return [[]];
-      if (/^SELECT p\.payment_method AS method, p\.currency, SUM\(CASE WHEN p\.amount >= 0 THEN p\.amount ELSE 0 END\) AS total, SUM\(CASE WHEN p\.amount < 0 THEN p\.amount ELSE 0 END\) AS refunded FROM payments p/.test(text)) {
+      if (/^SELECT p\.payment_method AS method, p\.currency, SUM\(CASE WHEN p\.amount >= 0 THEN p\.amount ELSE 0 END\) AS total, SUM\(CASE WHEN p\.amount < 0 THEN p\.amount ELSE 0 END\) AS refunded(, [^]*?)? FROM payments p/.test(text)) {
         const since = /p\.created_at > \?/.test(text) ? params[1] : null;
         const sums = new Map();
         for (const payment of payments.filter(row => since === null || row.at > since)) {
@@ -76,6 +76,19 @@ function world({ payments = [], chart = [] } = {}) {
         return [row ? [{ ...row, voided_at: row.voided ? 'x' : null }] : []];
       }
       if (/^UPDATE box_withdrawals SET voided_at = NOW\(\)/.test(text)) { state.withdrawals.find(item => item.id === params[2]).voided = true; return [{ affectedRows: 1 }]; }
+      if (/^SELECT COALESCE\(SUM\(debit\), 0\) AS egp FROM journal_entry_lines WHERE entry_id = \?/.test(text)) {
+        const entry = posted[Number(String(params[0]).replace('je-', '')) - 1];
+        return [[{ egp: entry ? entry.lines.reduce((sum, line) => sum + (Number(line.debit) || 0), 0) : 0 }]];
+      }
+      if (/^SELECT partner, method, currency, SUM\(amount\) AS total, COUNT\(\*\) AS n FROM box_withdrawals/.test(text)) {
+        const groups = new Map();
+        for (const row of state.withdrawals.filter(item => !item.voided && item.kind === 'partner')) {
+          const k = [row.partner, row.method, row.currency].join('|');
+          const was = groups.get(k);
+          groups.set(k, { partner: row.partner, method: row.method, currency: row.currency, total: (was?.total || 0) + row.amount, n: (was?.n || 0) + 1 });
+        }
+        return [[...groups.values()]];
+      }
       if (/^SELECT id, method, currency, amount, kind, partner, to_method/.test(text)) {
         return [state.withdrawals.slice().reverse().map(row => ({ ...row, withdrawn_on: row.withdrawn_on, voided_at: row.voided ? 'x' : null, created_at: row.at }))];
       }
@@ -141,7 +154,8 @@ test('a withdrawal larger than the box is refused unless it is confirmed', async
   const db = world({ payments: [pay('كاش', 300, 1)] });
   await assert.rejects(take(db, { method: 'خزنة الدقي - كاش', currency: 'EGP', amount: 500, kind: 'partner', partner: 'walid' }), { code: 'BOX_INSUFFICIENT', statusCode: 409 });
   assert.equal(posted.length, 0);
-  const forced = await take(db, { method: 'خزنة الدقي - كاش', currency: 'EGP', amount: 500, kind: 'partner', partner: 'walid', force: true });
+  await assert.rejects(take(db, { method: 'خزنة الدقي - كاش', currency: 'EGP', amount: 500, kind: 'partner', partner: 'walid', force: true }), { code: 'BOX_OVERDRAW_REASON_REQUIRED' });
+  const forced = await take(db, { method: 'خزنة الدقي - كاش', currency: 'EGP', amount: 500, kind: 'partner', partner: 'walid', force: true, forceReason: 'سحب متفق عليه' });
   assert.deepEqual([forced.before, forced.after], [300, -200]);
 });
 

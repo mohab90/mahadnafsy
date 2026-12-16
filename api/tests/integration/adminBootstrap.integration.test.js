@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 5 Nov 2026: GET /api/admin/bootstrap answers in one request what the admin panel used to ask 22 routes for at start-up. Against a real MariaDB and the real routers:
  * for each account, every piece is what its own route answers to that same account, and a piece the account may not read is null exactly where the route itself
@@ -43,7 +44,7 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
        ('ab-s1', ?, 'ab-full', 'مدير', ?, '01011110001', 'ADMIN', 1, '2025-01-01', ?),
        ('ab-s2', ?, 'ab-acc', 'محاسب', ?, '01011110002', 'ACCOUNTANT', 1, '2025-01-01', ?)`,
     [T, accounts.full.email, JSON.stringify([]), T, accounts.accountant.email, JSON.stringify(['view_financial'])]);

@@ -104,7 +104,7 @@ test('every journey message names a kind the owner can switch', async () => {
 test('the drain passes each message\'s own kind, and every enqueuer gives one', () => {
   
   const kinds = {
-    'api/lib/crmSla.js': 'staff_alert',
+    'api/lib/staffDailyWhatsApp.js': 'staff_alert',
     'api/lib/leadInteractions.js': 'crm',
     'api/lib/whatsappCampaigns.js': 'broadcast',
     'api/routes/support.js': 'inbox_reply',
@@ -114,7 +114,7 @@ test('the drain passes each message\'s own kind, and every enqueuer gives one', 
     assert.ok(read(file).includes(`category: '${kind}'`), `${file} enqueues ${kind}`);
   }
   // A lead gone quiet is told to the team, never held behind the customer switch.
-  assert.equal(read('api/lib/crmSla.js').split("category: 'staff_alert'").length - 1, 2);
+  assert.equal(read('api/lib/staffDailyWhatsApp.js').split("category: 'staff_alert'").length - 1, 1);
 });
 
 test('the gate opens what the server allows, staff alerts, and what the owner switched on', async () => {
@@ -258,7 +258,7 @@ test('the owner names who brought a payment, the name rides on that payment only
   const attribution = read('admin/lib/paymentAttribution.ts');
   
   const api = mysqlapiSource();
-  assert.equal(api.split('const staffId = takePaymentAttribution();').length - 1, 2);
+  assert.equal(api.split('const staffId = takePaymentAttribution();').length - 1, 3, 'one payment, a lead\'s, and a whole receipt');
   // The name rides on the payment only when it carries none of its own (the pictures' links ride the same way).
   
   const modal = paymentModalSource();

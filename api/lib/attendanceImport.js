@@ -17,6 +17,7 @@ const { uuidv4 } = require('./id');
 const { cairoToday } = require('./dates');
 const { getEffectiveHrPolicy } = require('./hrPolicy');
 const { evaluateMonth, freeDaysFor } = require('./attendancePolicy');
+const { clearHolidayAbsences, holidayDays } = require('./officialHolidays');
 
 const foldName = value => String(value || '').trim().replace(/\s+/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
 const dateOnly = value => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value || '').slice(0, 10));
@@ -83,6 +84,8 @@ async function importAttendanceMonth(db, { tenantId, month, punches, actorId = n
     return last === today && !punchesByDate[today]?.length ? (monthEnd < yesterday ? monthEnd : yesterday) : last;
   };
   const staffById = new Map(staff.map(s => [s.id, s]));
+  // The month's official holidays: nobody is absent on them (lib/officialHolidays.js).
+  const holidays = await holidayDays(db, { tenantId, from: monthStart, to: monthEnd });
   const results = [];
   for (const [staffId, punchesByDate] of perStaff) {
     const who = staffById.get(staffId);
@@ -97,6 +100,7 @@ async function importAttendanceMonth(db, { tenantId, month, punches, actorId = n
         - decided.filter(d => d.staff_id === staffId && d.permit_used === 'free_day').length),
       firstDate: hired && hired > monthStart ? hired : monthStart,
       lastDate: lastDateOf(punchesByDate),
+      holidays,
     });
     results.push({ staffId, name: who.name, biometricNo: who.biometric_user_no || null, days, summary });
   }
@@ -115,6 +119,8 @@ async function importAttendanceMonth(db, { tenantId, month, punches, actorId = n
 
   const batchId = uuidv4();
   let written = 0;
+  // An absence marked earlier on what is now an official holiday (by the daily job, or by an upload before the holiday was entered) goes: no one is absent on it.
+  if (holidays.size && results.length) await clearHolidayAbsences(db, { tenantId, days: [...holidays.keys()], staffIds: results.map(r => r.staffId) });
   for (const r of results) {
     for (const d of r.days) {
       const hours = d.checkIn && d.checkOut

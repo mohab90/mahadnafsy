@@ -4,6 +4,7 @@ const rateLimit = require('express-rate-limit');
 const { distributedRateLimitStore } = require('../lib/rateLimitStore');
 const { pendingTokenIdentity } = require('../lib/pendingTokenIdentity');
 const { isKnownLogin } = require('../lib/knownLogin');
+const { toIdentity } = require('../lib/phoneNumber');
 
 const ipKeyGenerator = rateLimit.ipKeyGenerator || (ip => ip || 'unknown');
 const safe = value => String(value || 'anonymous').toLowerCase().replace(/[^a-z0-9@._:/-]/g, '').slice(0, 160) || 'anonymous';
@@ -15,8 +16,17 @@ const normalizedAction = req => {
   return safe(`${req.method}:${path}`);
 };
 const tenant = req => safe(req.tenantId || 'tenant-public');
+// A phone typed as the login name counts as one account however it is
+// written (010…, +2010…, 002010…, Arabic digits, spaces): the limit was
+// counted per spelling, so nine spellings gave nine times the tries (QA 17).
+const loginName = value => {
+  const text = String(value || '').trim();
+  if (!text || text.includes('@')) return text;
+  const phone = toIdentity(text);
+  return phone ? `phone:${phone}` : text;
+};
 const actor = req => safe(
-  req.user?.uid || req.signedUid || req.user?.email || req.body?.email
+  req.user?.uid || req.signedUid || req.user?.email || loginName(req.body?.email) || loginName(req.body?.phone)
   || pendingTokenIdentity(req.body?.pendingToken) || 'anonymous'
 );
 const ip = req => safe(ipKeyGenerator(req.ip));
@@ -148,6 +158,12 @@ const paymobLimiter = limiter('paymob', {
 // Keep mutations conservative while preventing successful office traffic from
 // exhausting the same per-action bucket used by public GET endpoints.
 const publicLimiter = limiter('public', { windowMs: minute, max: publicRequestMax, message: retryMinute });
+// The site's lead forms (QA 55): sixty a minute let one script fill the sales list and the ads with made-up leads. A person fills one a few times at
+// most; the hour's allowance is per network, wide enough for the phones of one carrier that share an address (LEAD_FORM_RATE_LIMIT_PER_HOUR).
+const leadFormLimiter = limiter('lead-form', {
+  windowMs: hour, max: () => positiveInt(process.env.LEAD_FORM_RATE_LIMIT_PER_HOUR, 20),
+  message: 'اتبعت طلبات كتير من نفس الشبكة، استنى شوية وجرّب تاني أو كلّمنا على واتساب',
+});
 // A visit sends about ten steps; the phones of one carrier share an address, so the allowance is per network and generous, and it is far below a flood.
 const funnelStepLimiter = limiter('funnel-step', { windowMs: minute, max: 120, message: retryMinute });
 const contactLimiter = limiter('contact', {
@@ -199,6 +215,7 @@ module.exports = {
   activationLimiter,
   paymobLimiter,
   publicLimiter,
+  leadFormLimiter,
   funnelStepLimiter,
   contactLimiter,
   whatsappSendLimiter,

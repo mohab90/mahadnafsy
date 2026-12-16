@@ -27,6 +27,13 @@
  *   add --with-different-numbers                                        # also the same name of four words or more on two numbers
  *   add --out=<file.json>                                               # the whole plan as JSON (the review list for the owner)
  *   node tools/merge-duplicate-clients.cjs --undo <backup.json>         # puts every merge of that run back
+ *   add --owner-groups=C1+C2,C3+C4+C5                                  # only these groups, by client code, as the owner named them one person
+ *                                                                       (16 Dec, the owner on the review list: «ادمجه»). Two site logins still stop a group.
+ *   add --keep-first                                                   # with --owner-groups only: the first code of each group is the file kept
+ *                                                                       (16 Dec, the owner: merge into the file whose owner signs in to the site)
+ *   add --old-money=larger                                             # with --owner-groups only: old money on a course both files hold becomes the larger
+ *                                                                       of the two, as the merge button does (lib/clientMerge.js joinSharedItems; the owner,
+ *                                                                       16 Dec, on سمر محمد محمود 2800 / 1300: «أسيب ٢٨٠٠ بس»). Without it such a group fails.
  */
 'use strict';
 
@@ -34,9 +41,11 @@ const fs = require('fs');
 const path = require('path');
 
 const ON_SERVER = fs.existsSync('/var/www/mahad-api/lib');
-const apiDir = ON_SERVER ? '/var/www/mahad-api' : path.join(__dirname, '..');
+// MAHAD_API_DIR runs the tool with another copy of the code (the server: this branch's clientMerge, whose merge joins a course both files hold instead of leaving it
+// behind on the closed file), with the live .env given by DOTENV_CONFIG_PATH.
+const apiDir = process.env.MAHAD_API_DIR || (ON_SERVER ? '/var/www/mahad-api' : path.join(__dirname, '..'));
 if (require.main === module) require('dotenv').config({ path: path.join(apiDir, '.env') });
-const { PAID_SQL, clientTables, moneyOf, mergeClient, undoClient, realNumber, samePerson } = require(path.join(apiDir, 'lib', 'clientMerge.js'));
+const { PAID_SQL, clientTables, moneyOf, mergeClient, undoClient, joinSharedItems, joinedItemsBack, realNumber, samePerson } = require(path.join(apiDir, 'lib', 'clientMerge.js'));
 const { TEST_NAME, sameName, arabicWords, latinWords } = require(path.join(apiDir, 'tools', 'merge-same-person-3dec.cjs'));
 const { toIdentity } = require(path.join(apiDir, 'lib', 'phoneNumber.js'));
 
@@ -183,8 +192,41 @@ function planGroup(group, options) {
   return out;
 }
 
+const OWNER_SAID = 'المالك قال إنهم نفس الشخص (16 ديسمبر)';
+
+/** "C1+C2,C3+C4" → [['C1','C2'], ['C3','C4']]. */
+const parseOwnerGroups = value => String(value || '').split(',').map(group => group.split('+').map(code => code.trim()).filter(Boolean)).filter(group => group.length);
+
+/**
+ * The groups the owner named one person, by client code: every file of a group merges into the kept one (the same ranking), whatever kind the review list gave it.
+ * A code not found among the live files, a file in two groups, or two files with a site login stop that group (kept apart, with why).
+ */
+function ownerPlans(clients, groups, options = {}) {
+  const byCode = new Map(clients.filter(client => client.code).map(client => [String(client.code), client]));
+  const seen = new Set();
+  return groups.map(codes => {
+    const files = codes.map(code => byCode.get(code));
+    const missing = codes.filter((code, index) => !files[index]);
+    // --keep-first: the first code of each group is the file kept (the owner, 16 Dec: the file whose owner signs in stays), else the ranking.
+    const ranked = options.keepFirst && files[0] ? [files[0], ...files.slice(1).filter(Boolean).sort(rank)] : files.filter(Boolean).sort(rank);
+    const keep = ranked[0];
+    const out = { keep: keep ? keep.id : null, merge: [], apart: [], notes: [], people: ranked.map(person), codes };
+    if (missing.length) return { ...out, skipped: `كود مش موجود أو الملف مقفول: ${missing.join(' ')}`, kind: 'missing' };
+    if (new Set(codes).size !== codes.length || codes.some(code => seen.has(code))) return { ...out, skipped: 'نفس الكود في أكتر من مجموعة', kind: 'twice' };
+    codes.forEach(code => seen.add(code));
+    if (ranked.length < 2) return { ...out, skipped: 'ملف واحد بس', kind: 'one' };
+    if (ranked.filter(client => client.login).length > 1) return { ...out, skipped: 'الملفين ليهم دخول على الموقع', kind: 'logins' };
+    out.merge = ranked.slice(1).map(client => ({ id: client.id, why: OWNER_SAID }));
+    const branches = [...new Set(ranked.map(client => client.branch || ''))];
+    if (branches.length > 1) out.notes.push(`فروع مختلفة (${branches.join(' / ')}) — الملف اللي اتساب فاضل على فرعه ${keep.branch}`);
+    if (ranked.filter(client => client.pays > 0).length > 1) out.notes.push('مدفوعات على أكتر من ملف — كلها هتتنقل للملف اللي هيتساب');
+    return out;
+  });
+}
+
 async function plan(db, tenantId, options = {}) {
   const clients = await loadClients(db, tenantId);
+  if (options.ownerGroups && options.ownerGroups.length) return { live: clients.length, plans: ownerPlans(clients, options.ownerGroups, options) };
   const plans = groupClients(clients).map(group => planGroup(group, options));
   return { live: clients.length, plans };
 }
@@ -224,7 +266,7 @@ async function rowsToTouch(db, tenantId, merges, tables) {
 }
 
 /** Merges one group in one transaction; returns the undo entries. Throws (and rolls back) when the money would not add up. */
-async function mergeGroup(pool, { tenantId, entry, tables, actor = ACTOR }) {
+async function mergeGroup(pool, { tenantId, entry, tables, actor = ACTOR, largerOldMoney = false }) {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -233,11 +275,18 @@ async function mergeGroup(pool, { tenantId, entry, tables, actor = ACTOR }) {
     if (live.length !== ids.length) throw new Error('a file of the group changed since the plan (closed or gone)');
     const before = await moneyOf(conn, tenantId, ids);
     const undo = [];
-    for (const item of entry.merge) undo.push(await mergeClient(conn, { tenantId, keepId: entry.keep, mergeId: item.id, tables, actor, reason: item.why }));
+    let drop = 0;
+    for (const item of entry.merge) {
+      // Old money on a course both files hold: the larger figure, only where the owner said so (--old-money=larger); else the check below stops the group.
+      const items = largerOldMoney ? await joinSharedItems(conn, { tenantId, keepId: entry.keep, mergeId: item.id }) : null;
+      const back = await mergeClient(conn, { tenantId, keepId: entry.keep, mergeId: item.id, tables, actor, reason: item.why });
+      if (items && items.keep.length) { back.items = { keep: items.keep, gone: items.gone }; drop += items.drop; }
+      undo.push(back);
+    }
     const gone = entry.merge.map(item => item.id);
     const left = await moneyOf(conn, tenantId, gone);
     const after = await moneyOf(conn, tenantId, [entry.keep]);
-    if (left.n || after.n !== before.n || after.total !== before.total || after.prior !== before.prior) {
+    if (left.n || left.prior || after.n !== before.n || after.total !== before.total || after.prior !== before.prior - drop) {
       throw new Error(`money would not add up (payments ${before.n}/${before.total / 100} → kept ${after.n}/${after.total / 100}, left ${left.n}; old money ${before.prior / 100} → ${after.prior / 100})`);
     }
     await conn.commit();
@@ -268,7 +317,7 @@ async function applyMerges(pool, { tenantId, options = {}, backupDir, actor = AC
   save();
   for (const entry of merges) {
     try {
-      backup.clients.push(...await mergeGroup(pool, { tenantId, entry, tables, actor }));
+      backup.clients.push(...await mergeGroup(pool, { tenantId, entry, tables, actor, largerOldMoney: Boolean(options.largerOldMoney && options.ownerGroups && options.ownerGroups.length) }));
     } catch (error) {
       backup.failed.push({ keep: entry.keep, merge: entry.merge, error: error.message });
       log(`  group of ${entry.keep} failed, left as it was: ${error.message}`);
@@ -283,18 +332,21 @@ async function undoMerges(pool, tenantId, backup) {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    for (const entry of [...(backup.clients || [])].reverse()) await undoClient(conn, tenantId, entry);
+    for (const entry of [...(backup.clients || [])].reverse()) {
+      await undoClient(conn, tenantId, entry);
+      if (entry.items) await joinedItemsBack(conn, tenantId, entry.items);
+    }
     await conn.commit();
   } catch (error) { await conn.rollback().catch(() => {}); throw error; } finally { conn.release(); }
   return (backup.clients || []).length;
 }
 
-module.exports = { loadClients, groupClients, planGroup, judge, nameRelation, phoneKey, plan, summary, rowsToTouch, mergeGroup, applyMerges, undoMerges };
+module.exports = { loadClients, groupClients, planGroup, ownerPlans, parseOwnerGroups, judge, nameRelation, phoneKey, plan, summary, rowsToTouch, mergeGroup, applyMerges, undoMerges };
 
 if (require.main === module) {
   const arg = name => (process.argv.find(value => value.startsWith(`${name}=`)) || '').slice(name.length + 1);
   const TENANT = process.env.DEFAULT_TENANT_ID || 'tenant-default';
-  const options = { differentNumbers: process.argv.includes('--with-different-numbers') };
+  const options = { differentNumbers: process.argv.includes('--with-different-numbers'), ownerGroups: parseOwnerGroups(arg('--owner-groups')), largerOldMoney: arg('--old-money') === 'larger', keepFirst: process.argv.includes('--keep-first') };
   (async () => {
     const { pool } = require(path.join(apiDir, 'lib', 'db.js'));
     try {

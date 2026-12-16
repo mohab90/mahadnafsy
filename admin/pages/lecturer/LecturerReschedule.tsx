@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Send, X } from 'lucide-react';
 import { cairoDateOnly } from '../../../shared/cairoDate';
-import { getWeekDayKeyFromDate } from '../../lib/consultations';
+import { getWeekDayKeyFromDate } from '../../../shared/consultations';
 import { errorText, lecturerApi, type Availability, type LecturerConsultation, type Notify } from './lecturerApi';
 import { field, primaryButton, quietButton } from './ui';
 

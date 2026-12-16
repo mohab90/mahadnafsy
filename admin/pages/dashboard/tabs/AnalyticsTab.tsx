@@ -8,9 +8,8 @@ import { useSiteData, useEnsureSiteLists } from '../../../context/SiteDataContex
 import { fxRates } from '../../../lib/money';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useAnalyticsSummary, type Money } from '../hooks/useAnalyticsSummary';
-import { namedSourceCounts } from '../../../../shared/leadSourceLabel';
 import { toCsv, downloadCsvText, type CsvValue } from '../../../../shared/csv';
-import { CAIRO_TIME_ZONE, cairoDateOnly, cairoDaysAgo, cairoDay } from '../../../../shared/cairoDate';
+import { cairoDay } from '../../../../shared/cairoDate';
 import { branchNameAr } from '../../../constants/branches';
 import { TIME_LABEL, exportBounds, inRangeOf, leadFigures, monthLabel, rangeDays, revenueFigures, type TimeRange } from './analytics/analyticsFigures';
 
@@ -66,8 +65,8 @@ const AnalyticsTab: React.FC<Props> = () => {
   // «مش متاح», never «0 ج.م» — zero would say the institute earned nothing (logic sweep, 26 Nov 2026).
   const moneyWithheld = !!summary && orderFigures === null;
   const egpOrWithheld = (amount: number) => (moneyWithheld ? 'مش متاح' : Math.round(amount).toLocaleString('ar-EG-u-nu-latn') + ' ج.م');
-  const { paidCount, totalRevEGP, avgOrderAmt, revByCourse, revByBundle, revByConsult } = revenueFigures(paidInRange, sumEgp);
-  const { filteredLeadCount, leadsWith, convRate, funnelStats, leadsBySource, maxSrc } = leadFigures(leadRows);
+  const { totalRevEGP, avgOrderAmt, revByCourse, revByBundle, revByConsult } = revenueFigures(paidInRange, sumEgp);
+  const { filteredLeadCount, convRate, funnelStats, leadsBySource, maxSrc } = leadFigures(leadRows);
 
   // ── Monthly revenue (6 months, always full) ──────────────────
   const monthlyRevenue = useMemo(

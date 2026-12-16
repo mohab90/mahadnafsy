@@ -14,7 +14,7 @@ import type { PaymentModalModel } from './usePaymentModalModel';
 
 export function PaymentPersonSection({ m }: { m: PaymentModalModel }) {
   const {
-    mode, nameLocked, subject, onClose, branchOptions, subjectOptions, subjectSearch, onSubjectChange, courses, bundles, d, set,
+    mode, nameLocked, subject, branchOptions, subjectOptions, subjectSearch, onSubjectChange, courses, bundles, d, set,
     housingOpen, setHousingOpen, personName, setPhoneNow, setPhone2Now, personPhone, personPhone2, tierBooking,
     housingRounds, canHouse, housingRound, noteField, egyptianId,
   } = m;

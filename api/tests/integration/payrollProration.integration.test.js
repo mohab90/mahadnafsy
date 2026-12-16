@@ -91,8 +91,8 @@ test('left on the 10th: in that month\'s run for his 10 days; a month later he i
   const july = await calculate(7, 2027);
   assert.equal(item(july, 'pj-left10'), undefined, 'left in June: not in July');
   assert.equal(item(july, 'pj-both'), undefined);
-  assert.equal(item(july, 'pj-leaves-next-month').base_salary, 3000 * 5 / 30, 'his last day is the 5th of July');
-  assert.equal(item(july, 'pj-not-yet').base_salary, 2900, 'hired on the 3rd of July: the 29 calendar days from the 3rd');
+  assert.equal(item(july, 'pj-leaves-next-month').base_salary, 400, 'his last day is the 5th of July: 26 of its 31 days not employed, 30 - 26 = 4 days');
+  assert.equal(item(july, 'pj-not-yet').base_salary, 2800, 'hired on the 3rd of July: 2 days not employed, 30 - 2 = 28 days');
 });
 
 test('joined before and left after: the full month; no hire date: the full month and named in the warnings', { skip }, async () => {
@@ -105,11 +105,11 @@ test('joined before and left after: the full month; no hire date: the full month
   assert.equal(details(item(june, 'pj-full')).proration, null);
 });
 
-test('February: a full month is the whole salary (28 days is a month), a joiner on the 16th is paid 13 days', { skip }, async () => {
+test('February: a full month is the whole salary (28 days is a month), a joiner on the 16th is paid 30 - 15 = 15 days', { skip }, async () => {
   const february = await calculate(2, 2027);
   assert.equal(item(february, 'pj-feb-first').base_salary, 3000, 'joined on the 1st: the whole month');
   assert.equal(item(february, 'pj-full').base_salary, 3000, 'February\'s 28 days are not 28/30 of the salary');
-  assert.equal(item(february, 'pj-feb-join').base_salary, 1300, '16th to 28th is 13 days');
+  assert.equal(item(february, 'pj-feb-join').base_salary, 1500, '15 days of February not employed: 30 - 15 = 15 days');
 });
 
 test('the month sheet reads the same days: the leaver is on it, the paid days are there for its estimate', { skip }, async () => {

@@ -15,6 +15,7 @@ const {
   claimWhatsAppIdentity,
 } = require('./_shared');
 const { staffOwnsEmail, STAFF_EMAIL_REFUSAL } = require('../../lib/staffEmailGuard');
+const { privilegedAccountRefusalByEmail } = require('../../lib/privilegedAccountGuard');
 
 // The logins a customer can hold; anything else (admin, staff, instructor…) is not changed here.
 const CUSTOMER_ROLES = new Set(['user', 'client', 'student']);
@@ -26,6 +27,9 @@ const router = Router();
 router.post('/api/admin/force-reset-password', requireAuth, requireSuperAdmin, async (req, res) => {
   const { email } = req.body || {};
   if (!email) return res.status(400).json({ error: 'Email required' });
+  // The owner's account and the administrators' are reset only by whoever holds the owner's powers (lib/privilegedAccountGuard.js).
+  const refusal = await privilegedAccountRefusalByEmail(pool, req, email);
+  if (refusal) return res.status(refusal.status).json(refusal.body);
   const newPassword = generateTemporaryPassword();
   const conn = await pool.getConnection();
   try {

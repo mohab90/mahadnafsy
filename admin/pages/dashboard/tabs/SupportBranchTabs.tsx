@@ -1,4 +1,3 @@
-import React from 'react';
 
 /**
  * «الفرع» on the customer-service screen: every problem, the central queue, or

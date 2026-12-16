@@ -17,6 +17,7 @@ const { buildDaqqiTeamReport, buildTagamoaTeamReport, buildOnlineTeamReport, bui
 const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
 const { leadSourceLabel } = require('./leadSourceLabels');
 const { BRANCH_LABELS_AR } = require('./branches');
+const { BOOKING_COUNT_SQL } = require('./managementReportsMoney');
 
 const num = value => Number(value) || 0;
 
@@ -80,7 +81,7 @@ async function buildManagementReport({ tenantId, from, to, today }, db = pool) {
   const [topCourses] = await db.query(
     `SELECT COALESCE(p.bundle_id, p.course_id) AS item,
             COALESCE(b.title, c.title_ar, c.title, p.item_title) AS title, IF(p.bundle_id IS NULL, 'course', 'bundle') AS kind,
-            SUM(p.is_installment=0 AND p.amount>0) AS bookings, COUNT(DISTINCT p.subscriber_id) AS clients, SUM(${MONEY_EGP}) AS moneyEgp
+            SUM(${BOOKING_COUNT_SQL}) AS bookings, COUNT(DISTINCT p.subscriber_id) AS clients, SUM(${MONEY_EGP}) AS moneyEgp
        FROM payments p
        LEFT JOIN courses c ON c.id=p.course_id AND c.tenant_id=p.tenant_id
        LEFT JOIN bundles b ON b.id=p.bundle_id AND b.tenant_id=p.tenant_id

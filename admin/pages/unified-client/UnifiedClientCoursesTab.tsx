@@ -1,7 +1,7 @@
 import { itemTitle } from '../../lib/itemTitle';
 import React, { useState } from 'react';
 import { Modal } from '../../../shared/ui/Modal';
-import { BookOpen, Plus, X } from 'lucide-react';
+import { BookOpen, Plus } from 'lucide-react';
 
 import type { Course, SubscriberItem } from '../../types';
 import { normalizeAccess } from './constants';
@@ -123,7 +123,6 @@ export function UnifiedClientCoursesTab({
                       {!isOnlineClient(subscriber) ? null : subscriber.enrolledCourseIds.length === 0 ? (
                         <div className="text-center py-10 text-gray-400"><BookOpen size={40} className="mx-auto mb-2 text-gray-200" /><p>لا يوجد كورسات</p></div>
                       ) : subscriber.enrolledCourseIds.map(courseId => {
-                        const course = courses.find(c => c.id === courseId);
                         const access = normalizeAccess(subscriber.courseAccess?.[courseId]);
                         const totalLec = getCourseLectures(courseId).length;
                         const watched = Number(subscriber.lectureProgress?.[courseId]) || 0;

@@ -304,23 +304,29 @@ async function toEgp(amount, currency, tenantId = DEFAULT_TENANT) {
 // journal (cash 1100 debit / revenue credit), normalised to EGP. Returns the
 // journal id on success or null on failure so transaction-owning callers can
 // rollback money-moving writes instead of committing an unposted payment.
-async function postPaymentJournal({ paymentId, amount, currency, payType, date, actor, tenantId = 'tenant-default', branch = null, branchId = null }, db = pool) {
+async function postPaymentJournal({ paymentId, amount, currency, payType, date, actor, tenantId = 'tenant-default', branch = null, branchId = null, chargedEgp = null, knownEgp = null, knownEgpSource = null }, db = pool) {
   try {
     const [accCode, accName] = _paymentAccountCode((payType || 'OTHER').toUpperCase());
     const normalizedCurrency = String(currency || 'EGP').toUpperCase();
-    const fx = await usableFxSnapshot(tenantId, normalizedCurrency);
-    const rates = fx.rates;
     if (!['EGP', 'SAR', 'USD'].includes(normalizedCurrency)) {
       throw new Error(`Unsupported payment currency: ${normalizedCurrency}`);
     }
-    if (!isFxSnapshotUsable(fx, normalizedCurrency)) {
+    // A card payment priced in riyals or dollars that Paymob charged in pounds (lib/paymobGateway.js paymobCharge): the pounds taken are what came in, not
+    // the riyals at the day's rate (14 Dec 2026, the owner: «اتاكد ان باي موب شغال كويس»). Its rate is the charge's, and fx_source says so.
+    // A refund out of such a payment (lib/refunds.js) brings its own pounds too, `knownEgp`, the payment's in proportion: never today's rate.
+    const given = chargedEgp != null ? Number(chargedEgp) : knownEgp != null ? Number(knownEgp) : NaN;
+    const charged = normalizedCurrency !== 'EGP' && Number.isFinite(given) && given !== 0 && Number(amount) !== 0 && Math.sign(given) === Math.sign(Number(amount)) ? given : null;
+    const chargedSource = chargedEgp != null ? 'paymob_charge' : String(knownEgpSource || 'source_payment').slice(0, 50);
+    const fx = charged ? { rates: { [normalizedCurrency]: charged / Number(amount) }, source: chargedSource } : await usableFxSnapshot(tenantId, normalizedCurrency);
+    const rates = fx.rates;
+    if (!charged && !isFxSnapshotUsable(fx, normalizedCurrency)) {
       throw new Error(`Fresh FX snapshot unavailable for ${normalizedCurrency}`);
     }
-    const appliedRate = Number(rates[normalizedCurrency]);
+    const appliedRate = charged ? parseFloat((charged / Number(amount)).toFixed(8)) : Number(rates[normalizedCurrency]);
     if (!Number.isFinite(appliedRate) || appliedRate <= 0) {
       throw new Error(`FX rate unavailable for ${normalizedCurrency}`);
     }
-    const amtEgp = parseFloat(((Number(amount) || 0) * appliedRate).toFixed(2));
+    const amtEgp = charged ? parseFloat(charged.toFixed(2)) : parseFloat(((Number(amount) || 0) * appliedRate).toFixed(2));
     if (amtEgp === 0) return null;
     // A refund is a negative payment row (lib/refunds.js). It used to stop here
     // — no journal, no amount_egp — so the ledger and every report summing
@@ -411,11 +417,15 @@ async function postExpenseJournal(expense, sign, actor, db = pool, tenantId = ex
       : parseFloat(((Number(expense.amount) || 0) * appliedRate).toFixed(2));
     if (!amt) return null;
     // A reversal takes back from the account the expense was posted to, whatever the category reads as today: one posted to 5900 before the 9 Dec
-    // classification comes back out of 5900, not out of 5300.
+    // classification comes back out of 5900, not out of 5300. "Where it is now" is the account its own entries leave a balance in, not the newest
+    // entry: created_at is kept to the second, so a reclassification and the original posting in the same second used to tie, and the delete then
+    // came out of the account the expense had already left (15 Dec 2026, found by the full test run).
     const [postedRows] = sign < 0 ? await db.query(
-      `SELECT l.account_code, l.account_name FROM journal_entries e JOIN journal_entry_lines l ON l.entry_id = e.id
-        WHERE e.tenant_id = ? AND e.ref_type IN ('expense', 'expense_reclass') AND e.ref_id = ? AND l.debit > 0 AND l.account_code <> '1100'
-        ORDER BY e.created_at DESC LIMIT 1`, [tenantId, expense.id]) : [[]];
+      `SELECT l.account_code, MAX(l.account_name) AS account_name, SUM(l.debit - l.credit) AS net, MAX(e.created_at) AS last_at
+         FROM journal_entries e JOIN journal_entry_lines l ON l.entry_id = e.id
+        WHERE e.tenant_id = ? AND e.ref_type IN ('expense', 'expense_reversal', 'expense_reclass') AND e.ref_id = ? AND l.account_code <> '1100'
+        GROUP BY l.account_code
+        ORDER BY (SUM(l.debit - l.credit) > 0) DESC, SUM(l.debit - l.credit) DESC, last_at DESC LIMIT 1`, [tenantId, expense.id]) : [[]];
     const posted = Array.isArray(postedRows) ? postedRows[0] : null;
     const [accCode, accName] = posted
       ? [posted.account_code, posted.account_name]

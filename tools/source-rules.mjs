@@ -36,6 +36,12 @@ export const RULES = [
     mustNot: [/mysqlAdmin\.admin(?:Get|Post|Put|Patch|Delete)(?:<[\s\S]{0,300}?>)?\(\s*[`'"]\/api\//],
   },
   {
+    id: 'tagamoa-is-under-preparation-on-the-site',
+    why: '«فرع التجمع تحت التجهيز» (the owner, 13 Dec 2026): the branch takes no client (api/lib/enabledBranches.js STOPPED), so the public site names it only through TAGAMOA_PUBLIC_LABEL / underPreparation in shared/branchLabels.ts, never as an open branch',
+    files: { dir: 'client', ext: ['.ts', '.tsx'] },
+    mustNot: [/فرع التجمع(?! \$\{UNDER_PREPARATION_AR\})/, /الدقي أو التجمع/],
+  },
+  {
     id: 'one-country-currency-mapping',
     why: 'Egypt→EGP, Saudi Arabia→SAR, the rest of the world→USD is written once, in api/lib/siteCurrency.js (docs/SITE_CURRENCY_RULE_AR.md); a second mapping drifts, and a visitor is then shown one currency and charged another',
     files: { dir: 'api', ext: ['.js'] },

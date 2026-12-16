@@ -1,4 +1,3 @@
-import React from 'react';
 import { BarChart3, BookOpen, Eye, Radio, Search, TrendingUp, Users, Video } from 'lucide-react';
 import type { Course, CourseLectureItem } from '../../../../types';
 import type { CourseEnrollmentStats } from './useCourseEnrollmentStats';

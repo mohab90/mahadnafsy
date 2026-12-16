@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link2, UserRound } from 'lucide-react';
 import { mysqlAdmin } from '../lib/mysqlapi';
-import { toDialable } from '../lib/whatsappLink';
+import { toDialable } from '../../shared/links/whatsappLink';
 
 // «العميل بيجيب صاحبه ومش بيوصلنا بصاحبه وعاوزنا نتعامل معاه هو، فبيبقى نفس رقم التليفون لحسابين، واحنا
 // مانعين نكرر رقم التليفون» (15 Oct 2026). A number still belongs to one client. When the number typed is

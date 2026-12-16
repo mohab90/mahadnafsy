@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { CRM_CHANGED_EVENT } from '../../../../lib/crmChanged';
 import type { SubscriberItem } from '../../../../types';

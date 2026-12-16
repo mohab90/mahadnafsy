@@ -8,6 +8,7 @@
 
 const { GRAPH } = require('./metaGraph');
 const logger = require('./logger').child({ module: 'social-publisher' });
+const { publicSiteUrl } = require('./siteUrl');
 
 const TARGETS = ['facebook', 'instagram'];
 const IMAGE = /^\/api\/media\/([A-Za-z0-9_-]+)\/([a-f0-9]{24})\.webp$/;
@@ -28,7 +29,7 @@ async function graph(path, params, { method = 'POST' } = {}) {
 /** The picture's public address. Instagram takes JPEG only and the stored pictures are WebP (routes/social-posts.js serves the JPEG). */
 function imageAddress(imageUrl) {
   const match = IMAGE.exec(String(imageUrl || ''));
-  return match ? `${String(process.env.PUBLIC_SITE_URL || 'https://mahadnafsy.com').replace(/\/$/, '')}/api/social-image/${match[1]}/${match[2]}.jpg` : null;
+  return match ? `${publicSiteUrl('PUBLIC_SITE_URL')}/api/social-image/${match[1]}/${match[2]}.jpg` : null;
 }
 
 async function toFacebook(post, { pageId, token }) {

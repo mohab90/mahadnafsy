@@ -3,7 +3,7 @@
 // ══════════════════════════════════════════════════════════════
 
 import { AuthUser } from '../types';
-import { A, apiFetch } from './api/transport';
+import { apiFetch } from './api/transport';
 import { API_BASE } from './api/base';
 import type { AR } from './apiTypes';
 export * from './apiTypes';

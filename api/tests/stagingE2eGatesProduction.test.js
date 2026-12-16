@@ -41,6 +41,11 @@ function laptop({ e2eInstalled = true, failSpec = '', env = {}, args = [] } = {}
   for (const f of ['deploy-release.sh', 'deploy/mahad-db-backup.sh', 'deploy/cron/mahad-restore-rehearsal']) write(path.join(root, f), '# stub\n');
   // The staging-password check asks the real staging over the network; here it answers with the exit code the test picks.
   write(path.join(root, 'tools', 'check-staging-gate.mjs'), "console.error('[staging-gate] stub'); process.exit(Number(process.env.GATE_RC || 0));\n");
+  // Each folder's lockfile: the dependency step hashes it to decide whether to reinstall.
+  for (const part of ['api', 'admin', 'client']) {
+    write(path.join(root, part, 'package-lock.json'), '{}\n');
+    fs.mkdirSync(path.join(root, part, 'node_modules'), { recursive: true });
+  }
   write(path.join(root, 'client', 'public', 'brand', 'logo.png'), 'x');
   write(path.join(root, 'client', 'public', 'brand', 'og.jpg'), 'x');
   // install_deps hashes each folder's lockfile and marks its node_modules (npm is a stub here and creates neither).

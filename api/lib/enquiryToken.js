@@ -4,7 +4,7 @@
 // (routes/customer-assistant.js). Nothing is stored for it, so it needs no column.
 const { createHash } = require('crypto');
 
-const enquirySecret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-enquiry';
+const { linkSigningSecret: enquirySecret } = require('./linkSigningSecret');
 
 const signEnquiry = ticketId => {
   const sig = createHash('sha256').update(`${ticketId}.${enquirySecret()}`).digest('hex').slice(0, 32);
@@ -20,6 +20,13 @@ const readEnquiryToken = token => {
   return signEnquiry(ticketId).split('.')[1] === sig ? ticketId : null;
 };
 
+// How long the link keeps working once the enquiry is closed (QA 56: it never ended). While the conversation is open it always works; a
+// reply within these days still reaches the institute and opens it again. The token itself is unchanged, so links already sent keep working.
+const ENQUIRY_LINK_DAYS_AFTER_CLOSE = 30;
+/** SQL over a support_tickets row named `t`: the enquiry its link may still open. */
+const ENQUIRY_LINK_ALIVE_SQL = `t.source_type='public_enquiry' AND (t.status NOT IN ('resolved','closed')
+  OR COALESCE(t.resolved_at, t.updated_at, t.created_at) > NOW() - INTERVAL ${ENQUIRY_LINK_DAYS_AFTER_CLOSE} DAY)`;
+
 const PHONE_LINE = /\n*—\s*رقم الهاتف:\s*(\S+)\s*$/;
 
 /** What the visitor wrote in the form, from the ticket the token names: his name, his question, his number. Null when the token is not valid or the ticket is gone. */
@@ -27,8 +34,8 @@ async function loadEnquiry(db, tenantId, token) {
   const ticketId = readEnquiryToken(token);
   if (!ticketId) return null;
   const [[ticket]] = await db.query(
-    `SELECT id, subscriber_name, body, category FROM support_tickets
-      WHERE id=? AND tenant_id=? AND source_type='public_enquiry' AND deleted_at IS NULL LIMIT 1`,
+    `SELECT t.id, t.subscriber_name, t.body, t.category FROM support_tickets t
+      WHERE t.id=? AND t.tenant_id=? AND ${ENQUIRY_LINK_ALIVE_SQL} AND t.deleted_at IS NULL LIMIT 1`,
     [ticketId, tenantId]);
   if (!ticket) return null;
   const body = String(ticket.body || '');
@@ -41,4 +48,4 @@ async function loadEnquiry(db, tenantId, token) {
   };
 }
 
-module.exports = { signEnquiry, readEnquiryToken, loadEnquiry };
+module.exports = { signEnquiry, readEnquiryToken, loadEnquiry, ENQUIRY_LINK_ALIVE_SQL, ENQUIRY_LINK_DAYS_AFTER_CLOSE };

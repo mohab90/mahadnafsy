@@ -15,7 +15,8 @@ const { paymobLimiter, publicLimiter } = require('../middleware/rateLimits');
 const { branchIdForBranch } = require('../lib/branches');
 const { resolveClientContext } = require('../lib/clientContext');
 const { assertBranchCurrency, assertOrderCurrency, branchOfClient } = require('../lib/branchCurrency');
-const { assertPlanStillOpen } = require('../lib/planEntryPayment');
+const { assertPlanStillOpen, planEntryOf } = require('../lib/planEntryPayment');
+const { orderPlan } = require('../lib/orderPlan');
 const { DEFAULT_TENANT_ID, platformFallback } = require('../lib/tenantScope');
 const {
   PAYMOB_HMAC_FIELDS,
@@ -26,7 +27,8 @@ const {
   paymobTransactionId,
 } = require('../lib/paymobHmac');
 const { normalizeOrderTypeForDb, normalizedOrderType, sameOrderCustomer } = require('../lib/orderFields');
-const { paymobReady, postPaymobJson, buildBillingData, paymobIntention, paymobCharge, paymobIntentionReady, paymobCapture, paymobSuccess } = require('../lib/paymobGateway');
+const { paymobReady, postPaymobJson, buildBillingData, paymobIntention, paymobCharge, paymobIntentionReady, paymobCapture, paymobSuccess, paymobReversal } = require('../lib/paymobGateway');
+const { recordGatewayReversal } = require('../lib/paymobReview');
 const { finalisePaymobOrder, linkPaymobOrder, resolvePaymobMerchantOrder } = require('../lib/paymobFinalise');
 const { assertCertificateOrderStillOwed } = require('../lib/certificatePayments');
 const { adContextFromRequest } = require('../lib/metaCapi');
@@ -128,9 +130,18 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
     // a second call here could ask Paymob for a different figure — and the
     // webhook would still credit the order in full.
     const [[reserved]] = await pool.query(
-      'SELECT id, type, item_id, subscriber_id, customer_email, customer_phone, notes, amount, currency, charge_amount, charge_currency, charge_fx_rate FROM orders WHERE id=? AND tenant_id=? LIMIT 1',
+      'SELECT id, type, item_id, subscriber_id, customer_email, customer_phone, notes, amount, currency, charge_amount, charge_currency, charge_fx_rate, status FROM orders WHERE id=? AND tenant_id=? LIMIT 1',
       [orderId, req.tenantId || DEFAULT_TENANT_ID]);
     if (!reserved) return res.status(404).json({ error: 'الطلب مش موجود — احجز الأول' });
+    // A card page for an order still waiting to be paid, and for nothing else (QA 22): a paid or cancelled order got a new page,
+    // and what the card took on it could not pay anything.
+    if (String(reserved.status || 'pending').toLowerCase() !== 'pending') {
+      const paid = String(reserved.status).toLowerCase() === 'paid';
+      return res.status(409).json({
+        code: paid ? 'ORDER_ALREADY_PAID' : 'ORDER_NOT_PENDING',
+        error: paid ? 'الطلب ده اتدفع خلاص' : 'الطلب ده مش مستني دفع — احجز من جديد',
+      });
+    }
     const orderAmount = Number(reserved.amount);
     if (!Number.isFinite(orderAmount) || orderAmount <= 0) {
       return res.status(409).json({ error: 'الطلب مالوش مبلغ صالح', code: 'INVALID_ORDER_AMOUNT' });
@@ -232,7 +243,7 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
     logger.warn('[paymob-init]', e.message);
     if (['CERTIFICATE_AMOUNT_CHANGED', 'DOKKI_POUNDS_ONLY', 'PLAN_CLOSED'].includes(e.code)) return res.status(e.statusCode).json({ error: e.message, code: e.code });
     if (isDatabaseUnavailableError(e)) return gatewayUnavailable(res, 'payment_config_unavailable');
-    res.status(502).json({ ok: false, error: 'تعذر بدء الدفع الإلكتروني حاليا.', detail: e.message });
+    res.status(502).json({ ok: false, error: 'تعذر بدء الدفع الإلكتروني حاليا.' });
   }
 });
 
@@ -242,6 +253,18 @@ router.post('/api/payments/paymob-init', paymobLimiter, scalarFields('orderId', 
 // about to be created for. StandalonePayment.tsx calls this immediately before
 // /api/payments/paymob-init, so the gateway check below is deliberate: without
 // it, a disabled gateway would leave behind a pending order nobody can ever pay.
+/** Whether a pending order may be reserved again: the same order, carrying no plan of its own. */
+function reservableAgain(existing, { type, itemId, amount }) {
+  if (orderPlan(existing.notes, existing.amount).installment || planEntryOf(existing.notes)) return false;
+  // This route writes no pay mode: an order that has one came from the checkout.
+  let notes = {};
+  try { notes = JSON.parse(existing.notes || '{}') || {}; } catch { return false; }
+  if (notes.payMode) return false;
+  return String(existing.type || '').toUpperCase() === String(type || '').toUpperCase()
+    && String(existing.item_id || '') === String(itemId || '')
+    && priceMatches(existing.amount, amount);
+}
+
 router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type', 'itemId', 'itemTitle', 'amount', 'currency', 'paymentMethod', 'customerEmail', 'customerName', 'customerPhone', 'subscriberEmail', 'isInstallment', 'installmentLimit', 'branch', 'promoCode'), async (req, res) => {
   let conn;
   try {
@@ -261,6 +284,10 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
     const kind = String(type).trim().toLowerCase();
     if (!['course', 'bundle', 'standalone_payment', 'standalone'].includes(kind)) {
       return res.status(400).json({ error: 'نوع الطلب ده بيتحجز من صفحته', code: 'ORDER_TYPE_NOT_RESERVABLE' });
+    }
+    // The owner, 13 Dec 2026: «لازم الدفع يكون محدد وواضح». The standalone page asks what the money is for; the server holds it to that too, as the desk does.
+    if ((kind === 'standalone' || kind === 'standalone_payment') && String(itemTitle || '').trim().length < 3) {
+      return res.status(400).json({ error: 'اكتب الدفعة دي مقابل إيه — كورس أو شهادة أو قسط.', code: 'PAYMENT_PURPOSE_REQUIRED' });
     }
     // With the Egypt site's two prices on (lib/egyptianPricing.js) a course or path is priced by who the client is, which only checkout-intent knows (it reads the account and
     // the national ID). Here every buyer would be quoted the non-Egyptian price, so an Egyptian would be charged more than the site shows him: bought through checkout instead.
@@ -317,6 +344,7 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
       tenantId: req.tenantId || DEFAULT_TENANT_ID,
       payMode: 'cash',
       promoCode: wantedCode,
+      promoHolder: { phone: customerPhone, email: customerEmail },
     });
     if (quote?.promoError && quote.promoError.code !== 'PROMO_NOT_BETTER') {
       return res.status(400).json({ error: quote.promoError.message, code: quote.promoError.code });
@@ -348,13 +376,20 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
     // reads the column.
     // The id comes from the browser, so it may already be somebody else's: the
     // UPDATE below used to move another tenant's pending order to this one.
-    const [[existing]] = await pool.query('SELECT status, tenant_id, customer_email FROM orders WHERE id=? LIMIT 1', [orderId]);
+    const [[existing]] = await pool.query('SELECT status, tenant_id, customer_email, type, item_id, amount, notes FROM orders WHERE id=? LIMIT 1', [orderId]);
     // Another tenant's, or another customer's: re-reserving an id rewrites its notes and branch, which only the customer who made it may do.
     if (existing && ((existing.tenant_id || DEFAULT_TENANT_ID) !== (req.tenantId || DEFAULT_TENANT_ID) || !sameOrderCustomer(existing.customer_email, customerEmail))) {
       return res.status(409).json({ error: 'رقم الطلب مستخدم — حدّث الصفحة وجرّب تاني', code: 'ORDER_ID_TAKEN' });
     }
     if (existing && String(existing.status || '').toLowerCase() === 'paid') {
       return res.status(409).json({ error: 'الطلب مدفوع بالفعل', code: 'ORDER_ALREADY_PAID' });
+    }
+    // An order this route did not make: the checkout's instalment, or one entry of a plan, keeps its
+    // terms in the notes, and the upsert below replaced them with this request's. Paymob then
+    // confirmed a 25% instalment as the whole course, full access and nothing left owed.
+    // Re-reserving is for the same order only, the way the page retries it.
+    if (existing && !reservableAgain(existing, { type: normalizeOrderTypeForDb(type), itemId, amount: figure })) {
+      return res.status(409).json({ error: 'رقم الطلب مستخدم — حدّث الصفحة وجرّب تاني', code: 'ORDER_ID_TAKEN' });
     }
 
     const extra = JSON.stringify({
@@ -393,6 +428,20 @@ router.post('/api/orders/reserve', publicLimiter, scalarFields('orderId', 'type'
 });
 
 
+// A refund or a void made from Paymob's dashboard (QA 23): put on the payment it returned as a refund request for the accounts.
+// A failed one moved no money and is left alone.
+async function hearReversal(params, reversal, tenantId) {
+  if (!reversal.succeeded) return;
+  const merchantOrderId = await resolvePaymobMerchantOrder({
+    merchantOrderId: paymobMerchantOrderId(params), signedOrderId: paymobSignedOrderId(params), tenantId,
+  });
+  if (!merchantOrderId) {
+    logger.error('[paymob] a refund or void for an order this institute does not have', { transactionId: paymobTransactionId(params) });
+    return;
+  }
+  await recordGatewayReversal({ tenantId: tenantId || DEFAULT_TENANT_ID, merchantOrderId, transactionId: paymobTransactionId(params), reversal });
+}
+
 router.post('/api/paymob/verify', paymobLimiter, async (req, res) => {
   try {
     const config = await getPaymentGatewaySettings(req.tenantId);
@@ -401,6 +450,11 @@ router.post('/api/paymob/verify', paymobLimiter, async (req, res) => {
     const params = req.body || {};
     const verified = verifyPaymobHmac(params, hmacSecret);
     if (!verified) return res.status(400).json({ ok: false, verified: false, paid: false, error: 'Invalid Paymob signature' });
+    const reversal = paymobReversal(params);
+    if (reversal) {
+      await hearReversal(params, reversal, req.tenantId);
+      return res.json({ ok: true, verified: true, paid: false, ...(reversal.succeeded ? { reversed: reversal.kind } : {}) });
+    }
     if (!paymobSuccess(params)) return res.json({ ok: true, verified: true, paid: false });
 
     if (!paymobMerchantOrderId(params)) return res.status(400).json({ ok: false, verified: true, paid: false, error: 'Missing merchant order id' });
@@ -420,6 +474,7 @@ router.post('/api/paymob/verify', paymobLimiter, async (req, res) => {
       ...(result.inFlight ? { pending: true } : {}),
       alreadyProcessed: !!result.alreadyProcessed,
       ...(refused ? { refused } : {}),
+      ...(result.heldForReview ? { heldForReview: true } : {}),
     });
   } catch (e) {
     logger.error('[paymob/verify]', e.message);
@@ -435,7 +490,9 @@ router.post('/api/webhooks/paymob', paymobLimiter, async (req, res) => {
     const hmacSecret = config.paymob?.hmac_secret || platformFallback(req.tenantId, process.env.PAYMOB_HMAC_SECRET) || '';
     const params = req.body?.obj ? { ...req.body.obj, hmac: req.query.hmac || req.body.hmac } : (req.body || {});
     if (!verifyPaymobHmac(params, hmacSecret)) return res.status(200).json({ ok: false, reason: 'invalid_signature' });
-    if (paymobSuccess(params)) {
+    const reversal = paymobReversal(params);
+    if (reversal) await hearReversal(params, reversal, req.tenantId);
+    else if (paymobSuccess(params)) {
       const merchantOrderId = await resolvePaymobMerchantOrder({
         merchantOrderId: paymobMerchantOrderId(params), signedOrderId: paymobSignedOrderId(params), tenantId: req.tenantId,
       });

@@ -54,7 +54,7 @@ test('a consultation cannot be reserved at a price the caller names', async () =
 
 test('a standalone payment is filed as OTHER, carrying no booking', async () => {
   db.reset();
-  const res = await call({ orderId: 'o-2', type: 'standalone_payment', amount: 750, consultationData: { therapistId: 't-1' } });
+  const res = await call({ orderId: 'o-2', type: 'standalone_payment', itemTitle: 'قسط شهادة', amount: 750, consultationData: { therapistId: 't-1' } });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   const insert = inserted();
   assert.equal(insert.params[3], 'OTHER', 'no consultation is opened when it is paid');
@@ -62,24 +62,33 @@ test('a standalone payment is filed as OTHER, carrying no booking', async () => 
 });
 
 test('an order id that belongs to another tenant is not taken over', async () => {
-  db.reset([[/^SELECT status, tenant_id, customer_email FROM orders WHERE id=\?/, [[{ status: 'pending', tenant_id: 'tenant-other', customer_email: 'a@b.test' }]]]]);
-  const res = await call({ orderId: 'o-3', type: 'standalone_payment', amount: 100 });
+  db.reset([[/^SELECT status, tenant_id, customer_email\b.* FROM orders WHERE id=\?/, [[{ status: 'pending', tenant_id: 'tenant-other', customer_email: 'a@b.test' }]]]]);
+  const res = await call({ orderId: 'o-3', type: 'standalone_payment', itemTitle: 'قسط شهادة', amount: 100 });
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.code, 'ORDER_ID_TAKEN');
   assert.equal(inserted(), undefined);
 });
 
 test('an order id of the same tenant held by another customer is not taken over either (F17)', async () => {
-  db.reset([[/^SELECT status, tenant_id, customer_email FROM orders WHERE id=?/, [[{ status: 'pending', tenant_id: 'tenant-default', customer_email: 'owner@b.test' }]]]]);
-  const res = await call({ orderId: 'o-4', type: 'standalone_payment', amount: 100, customerEmail: 'someone-else@b.test' });
+  db.reset([[/^SELECT status, tenant_id, customer_email\b.* FROM orders WHERE id=\?/, [[{ status: 'pending', tenant_id: 'tenant-default', customer_email: 'owner@b.test' }]]]]);
+  const res = await call({ orderId: 'o-4', type: 'standalone_payment', itemTitle: 'قسط شهادة', amount: 100, customerEmail: 'someone-else@b.test' });
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.code, 'ORDER_ID_TAKEN');
   assert.equal(inserted(), undefined);
 });
 
 test('the customer who made the order can reserve it again', async () => {
-  db.reset([[/^SELECT status, tenant_id, customer_email FROM orders WHERE id=?/, [[{ status: 'pending', tenant_id: 'tenant-default', customer_email: 'Owner@b.test' }]]]]);
-  const res = await call({ orderId: 'o-5', type: 'standalone_payment', amount: 100, customerEmail: 'owner@b.test ' });
+  db.reset([[/^SELECT status, tenant_id, customer_email\b.* FROM orders WHERE id=\?/, [[{ status: 'pending', tenant_id: 'tenant-default', customer_email: 'Owner@b.test', type: 'OTHER', item_id: '', amount: 100, notes: '{}' }]]]]);
+  const res = await call({ orderId: 'o-5', type: 'standalone_payment', itemTitle: 'قسط شهادة', amount: 100, customerEmail: 'owner@b.test ' });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.ok(inserted());
+});
+
+// The owner, 13 Dec 2026: «لازم الدفع يكون محدد وواضح». The page asks what the money is for; a request that skips the page is held to it too.
+test('a standalone payment that does not say what it is for is refused', async () => {
+  for (const itemTitle of [undefined, '', '  ', 'x']) {
+    const res = await call({ orderId: 'o-purpose', type: 'standalone_payment', amount: 100, itemTitle });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.code, 'PAYMENT_PURPOSE_REQUIRED');
+  }
 });

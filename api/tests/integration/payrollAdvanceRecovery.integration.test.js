@@ -41,7 +41,7 @@ async function call(method, route, { actor, params = {}, body = {} }) {
   return res;
 }
 const calculate = month => call('post', '/api/admin/hr/payroll/calculate', { actor: 'hr-calc', body: { month, year: YEAR } });
-const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true } : {}) } });
+const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true, forceReason: 'اختبار' } : {}) } });
 const item = (res, staffId) => res.body.items.find(i => i.staff_id === staffId);
 const details = row => (typeof row.calculation_details === 'string' ? JSON.parse(row.calculation_details) : row.calculation_details);
 const advance = async id => { const [[row]] = await pool.query('SELECT status, amount, recovered_amount, deducted_payroll_run_id FROM salary_advances WHERE tenant_id=? AND id=?', [T, id]); return { status: row.status, recovered: Number(row.recovered_amount), run: row.deducted_payroll_run_id }; };
@@ -178,4 +178,22 @@ test('migration 385 credits past advances only where the paid payslip\'s figure 
   assert.equal((await advance('adv-e')).recovered, 0, 'disbursed after the run was paid: it was not in that payslip');
   await pool.query(backfill);
   assert.equal((await advance('adv-c')).recovered, 1200, 'running it again changes nothing');
+});
+
+test('a deduction typed onto a payslip leaves the advance only what the pay still carries; paying the run recovers that, not more (QA 45)', { skip }, async () => {
+  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, base_salary, branch_id) VALUES ('ad-m', ?, 'م', 'adm@x.t', '1018000009', 'SALES', 1, '2025-01-01', 3000, 'branch-daqqi')", [T]);
+  await pool.query("INSERT INTO salary_advances (id, tenant_id, staff_id, amount, currency, status, deduct_month, deduct_year, disbursed_at) VALUES ('adv-m', ?, 'ad-m', 2000, 'EGP', 'DISBURSED', 9, ?, '2026-08-20 10:00:00')", [T, YEAR]);
+  const sept = await calculate(9);
+  assert.equal(sept.statusCode, 200, JSON.stringify(sept.body));
+  assert.equal(item(sept, 'ad-m').advance_deductions, 2000);
+  const edited = await call('put', '/api/admin/hr/payroll/items/:itemId', { actor: 'hr-edit', params: { itemId: item(sept, 'ad-m').id }, body: { other_deductions: 2500, deductions_note: 'خصم إداري' } });
+  assert.equal(edited.statusCode, 200, JSON.stringify(edited.body));
+  const [[row]] = await pool.query("SELECT advance_deductions, net_salary, calculation_details FROM payroll_items WHERE tenant_id=? AND staff_id='ad-m' AND payroll_run_id=?", [T, sept.body.run.id]);
+  assert.equal(Number(row.advance_deductions), 500);
+  assert.equal(Number(row.net_salary), 0);
+  assert.deepEqual(details(row).advances.map(a => [a.id, a.applied]), [['adv-m', 500]]);
+  const approved = await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'fin-approve', params: { runId: sept.body.run.id }, body: { status: 'APPROVED', overridesSeen: true } });
+  assert.equal(approved.statusCode, 200, JSON.stringify(approved.body));
+  assert.equal((await setStatus('fin-pay', sept.body.run.id, 'PAID')).statusCode, 200);
+  assert.deepEqual(await advance('adv-m'), { status: 'DISBURSED', recovered: 500, run: null }, 'the 1,500 the pay could not carry is still owed');
 });

@@ -113,26 +113,7 @@ export const roundLecture = (round: Pick<DaqqiRound, 'startDate' | 'postponedWee
 // 02:00 or 03:00, so a week postponed then was filed under a key nothing read.
 export const getCurrentWeekKey = (): string => cairoWeekStart(1);
 
-const normalizeDaqqiBranchId = (value?: string | null) =>
-  String(value || '').toUpperCase().replace(/[-\s]/g, '_');
 
-const parseDaqqiBranchIds = (content: Record<string, string>) => {
-  const ids = new Set<string>(['daqqi', 'DAQQI']);
-  try {
-    const raw = content['institute.branches'];
-    if (raw) {
-      const branches: { id: string; label: string }[] = JSON.parse(raw);
-      branches.forEach(branch => {
-        if (normalizeDaqqiBranchId(branch.id) === 'DAQQI' || (branch.label || '').includes('دق')) {
-          ids.add(branch.id);
-        }
-      });
-    }
-  } catch {
-    // Keep default DAQQI ids when admin branch settings are malformed.
-  }
-  return ids;
-};
 
 
 

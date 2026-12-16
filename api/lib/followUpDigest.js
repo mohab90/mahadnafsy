@@ -166,10 +166,10 @@ const cairoHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Afr
 
 /** From 08:00 to 21:00 Cairo, hourly: the first run of the day makes them, the rest keep them true. */
 function scheduleFollowUpDigest(run = function followupDigest(tenantId) { return runFollowUpDigest(tenantId); }) {
-  const { forEachActiveTenant } = require('./scheduledTenants');
+  const { runScheduled } = require('./scheduledJob');
   const tick = () => {
     const hour = cairoHour();
-    if (hour >= 8 && hour <= 21) forEachActiveTenant(run).catch(() => {});
+    if (hour >= 8 && hour <= 21) runScheduled(run).catch(() => {});
   };
   const first = setTimeout(tick, 2 * 60 * 1000);
   const every = setInterval(tick, 60 * 60 * 1000);

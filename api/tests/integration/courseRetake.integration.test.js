@@ -61,8 +61,10 @@ test('paid up, the retake is half the catalogue price, added to what the client 
   assert.match(answer.note, /إعادة كورس بخصم 50%/);
 });
 
-test('an amount above the retake price is refused, and so is a course with no price', { skip }, async () => {
-  assert.equal((await plan(1600)).code, 'RETAKE_AMOUNT_TOO_HIGH');
+test('an amount above the retake price is taken at the retake price (13 Dec 2026); a course with no price is refused', { skip }, async () => {
+  const over = await plan(1600);
+  assert.equal(over.ok, true, JSON.stringify(over));
+  assert.equal(over.half, 1500, 'the price stays the retake\'s: what is over it is balance or leftover');
   assert.equal((await planRetake(pool, { tenantId: TENANT, subscriberId: 'sub-rt-1', courseId: 'c-rt-1', currency: 'SAR', amount: 10 })).code, 'RETAKE_NO_PRICE');
 });
 

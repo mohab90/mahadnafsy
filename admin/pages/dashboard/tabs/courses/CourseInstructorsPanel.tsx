@@ -1,9 +1,9 @@
 import React from 'react';
 import { Plus, Upload } from 'lucide-react';
-import { defaultMeetingBaseUrls, meetingProviderLabels } from '../../../../lib/consultations';
+import { defaultMeetingBaseUrls, meetingProviderLabels } from '../../../../../shared/consultations';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { roleLabel } from '../../../../constants/permissions';
-import type { ConsultationItem, StaffMember, Therapist, TherapistAvailabilitySlot } from '../../../../types';
+import type { Therapist, TherapistAvailabilitySlot } from '../../../../types';
 import { useRef, useState } from 'react';
 import { useSiteData, useEnsureSiteLists } from '../../../../context/SiteDataContext';
 import { uploadLecturerPhoto } from '../../../../lib/uploadImage';
@@ -22,7 +22,6 @@ const safeTherapistImageSrc = (image: string | undefined, name?: string) => {
   return value;
 };
 
-type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 
 interface Props {
   activeTab: string;

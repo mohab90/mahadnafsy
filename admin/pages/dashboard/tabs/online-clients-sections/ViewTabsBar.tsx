@@ -4,7 +4,7 @@ import { Download, Plus, Settings, Users } from 'lucide-react';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import type { Bundle, Course, StaffMember, SubscriberItem } from '../../../../types';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
-import { clientCurrency, errorMessage, subscriberBalance } from '../onlineClientsUtils';
+import { errorMessage, subscriberBalance } from '../onlineClientsUtils';
 import { moneyItemsOf } from '../../../../lib/agreedPrice';
 import { downloadCsv } from '../../../../../shared/csv';
 

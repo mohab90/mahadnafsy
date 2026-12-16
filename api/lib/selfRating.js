@@ -11,9 +11,10 @@
 
 const { createHash, createHmac } = require('crypto');
 const outbox = require('./outbox');
+const { publicSiteUrl } = require('./siteUrl');
 
-const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
-const secret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-rating';
+const SITE = () => publicSiteUrl('CLIENT_URL');
+const { linkSigningSecret: secret } = require('./linkSigningSecret');
 
 const ratingToken = (roundId, subscriberId) =>
   createHmac('sha256', secret()).update(`rate.${roundId}.${subscriberId}`).digest('hex').slice(0, 32);

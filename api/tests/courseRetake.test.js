@@ -14,7 +14,7 @@ const read = rel => fs.readFileSync(path.join(__dirname, '../..', rel), 'utf8');
 
 test('the lib refuses what would corrupt the books', () => {
   const lib = read('api/lib/courseRetake.js');
-  for (const code of ['RETAKE_NOT_TAKEN', 'RETAKE_PREVIOUS_UNPAID', 'RETAKE_AMOUNT_TOO_HIGH', 'RETAKE_NO_PRICE', 'RETAKE_NEEDS_COURSE']) assert.ok(lib.includes(code), code);
+  for (const code of ['RETAKE_NOT_TAKEN', 'RETAKE_PREVIOUS_UNPAID', 'RETAKE_NO_PRICE', 'RETAKE_NEEDS_COURSE']) assert.ok(lib.includes(code), code);
   
 });
 

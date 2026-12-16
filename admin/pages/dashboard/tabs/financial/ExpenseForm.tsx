@@ -5,7 +5,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 import { BRANCH_LABELS_AR, BRANCHES, normalizeBranch } from '../../../../constants/branches';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { PHOTO_ACCEPT, uploadExpenseReceipt, useDriveConfigured } from '../../../../lib/drivePhotos';
-import { webLink } from '../../../../lib/webLink';
+import { webLink } from '../../../../../shared/links/webLink';
 
 interface BoxOption { method: string; currency: 'EGP' | 'SAR' | 'USD'; balance: number | null }
 

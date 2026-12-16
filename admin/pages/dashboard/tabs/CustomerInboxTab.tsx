@@ -1,30 +1,31 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVisibleInterval } from '../../../../shared/useVisibleInterval';
 import { Modal } from '../../../../shared/ui/Modal';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useRememberedPage } from '../../../lib/rememberedState';
 import {
   AlertCircle, Archive, ArrowUpCircle, Banknote, CheckCircle2, Clock, ExternalLink, Inbox, Mail, MessageSquare,
-  Plus, RefreshCw, RotateCcw, Search, Send, Star, Ticket, Trash2, UserCheck, X,
+  Plus, RefreshCw, RotateCcw, Search, Send, Star, Ticket, UserCheck, X,
 } from 'lucide-react';
 
 import { useSiteData } from '../../../context/SiteDataContext';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
 import { promptDialog } from '../../../../shared/ui/promptDialog';
-import { cairoStamp } from '../../../../shared/cairoDate';
 import { TicketContactButtons } from './TicketContact';
 import { TicketEscalateDialog } from './TicketEscalateDialog';
 import { TicketToRefundModal } from './TicketToRefundModal';
 import { SupportBranchTabs, type SupportBranchQueue } from './SupportBranchTabs';
 import { phoneShown } from '../../../../shared/phoneDisplay';
-import { STATUS_META, CATEGORY_LABEL, BRANCH_LABEL, CONTACT_SUBJECT, PRIORITY_META, mapStatus, fmtDate, ageHours, isWaiting, isOverdue, waitedFor, EVENT_LABEL, replyOf, type InboxOrigin, type InboxSource, type InboxStatus, type InboxItem, type TicketReply, type TimelineRow, type CannedResponse } from './inbox/inboxModel';
+import { STATUS_META, CATEGORY_LABEL, BRANCH_LABEL, PRIORITY_META, fmtDate, isWaiting, isOverdue, waitedFor, EVENT_LABEL, replyOf, type InboxOrigin, type InboxSource, type InboxItem, type TicketReply, type TimelineRow } from './inbox/inboxModel';
 import { useCannedResponses } from './inbox/useCannedResponses';
 import { inboxItemsOf } from './inbox/inboxItems';
 import { INBOX_PAGE, assignOk, closeReasonError, inboxQuery, pageRange, readInbox, resolveBody, resolveDialog, resolveOk, rowButtons, type InboxTotals, type InboxView } from './inbox/inboxActions';
 import { NewTicketModal } from './inbox/NewTicketModal';
 import { InboxKindSwitch, OriginBadge, type OriginCounts } from './inbox/InboxKindSwitch';
 import { InternalCasePanel } from './inbox/InternalCasePanel';
+import { ConversationsSection } from './inbox/ConversationsSection';
+import { useAccess } from '../../../hooks/useAccess';
 
 // «محتاجين نطور صفحه تذاكر الدعم … تكون بخلاص صفحه الانبوكس اللى بتيجي المشاكل
 // من الموقع لان نفس المشاكل كدا بتتعرض مرتين … ازرار اجراءات لكل مشكله وللادارة
@@ -53,11 +54,17 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const [busy, setBusy] = useState('');
   const [query, setQuery] = useState('');
   const [view, setView] = useState<InboxView>('waiting');
-  const [sourceFilter, setSourceFilter] = useState<'all' | InboxSource>('all');
+  // «محادثات»: the WhatsApp, Messenger and Instagram conversations alone (16 Dec 2026).
+  const [sourceFilter, setSourceFilter] = useState<'all' | InboxSource | 'conversation'>('all');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [ownerFilter, setOwnerFilter] = useState('');
-  const [department, setDepartment] = useState<'' | 'all'>('');
+  // '' the customer service and the administration's queue, 'all' every department, else one department (lib/ticketRouting.js DEPARTMENT_LABEL).
+  const [department, setDepartment] = useState('');
+  const [departmentLabels, setDepartmentLabels] = useState<Record<string, string>>({});
+  // The conversations are the inbox's: shown to whoever holds «صندوق الرسائل».
+  const seesConversations = useAccess().can('use_team_inbox');
+  const conversationsOnly = sourceFilter === 'conversation';
   const [branchQueue, setBranchQueue] = useState<SupportBranchQueue>('');
   const [creating, setCreating] = useState(false);
   // The clients' own problems, or the internal cases an employee raised (19 Nov 2026), each counted by the server.
@@ -107,7 +114,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const loadRemote = useCallback(async () => {
     setLoading(true);
     try {
-      const text = inboxQuery({ department, branchQueue, kind, archived, pageNo, view, source: sourceFilter, category: categoryFilter, priority: priorityFilter, owner: ownerFilter, search });
+      const text = inboxQuery({ department, branchQueue, kind, archived, pageNo, view, source: sourceFilter === 'conversation' ? 'all' : sourceFilter, category: categoryFilter, priority: priorityFilter, owner: ownerFilter, search });
       const read = readInbox(await mysqlAdmin.adminGet(`/admin/cs/inbox?${text}`));
       // A page that emptied (its last problem was solved) steps back to the one before.
       if (!read.tickets.length && pageNo > 0 && read.total > 0) { setPageNo(Math.max(0, pageNo - 1)); return; }
@@ -230,6 +237,13 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
     const done = await run(item.id, () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/status`, resolveBody(status, reason)), resolveOk(status));
     if (done) closeDetail();
   };
+  // A website enquiry whose phone or email matches a client is not tied to the file on its own (anyone can type a number): the employee
+  // who spoke to the caller links it, or says it is someone else.
+  const linkSuggested = async (item: InboxItem, action: 'link' | 'dismiss') => {
+    if (action === 'link' && !await confirmDialog(`ربط التذكرة بملف «${item.suggestedClient || 'العميل'}»؟ اتأكد الأول إن اللي كاتب هو العميل نفسه.`)) return;
+    await run(item.id, () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/link-client`, { action }),
+      action === 'link' ? 'اتربطت بملف العميل' : 'اتشال الاقتراح');
+  };
   const reopen = (item: InboxItem) => run(item.id,
     () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/status`, { status: 'open' }), 'اتفتحت تاني');
   const [escalating, setEscalating] = useState<InboxItem | null>(null);
@@ -238,13 +252,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
     () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/priority`, { priority }), 'الأولوية اتغيرت');
   const reroute = (item: InboxItem, category: string) => run(item.id,
     () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/route`, { category }), 'اتحولت للقسم المسئول');
-  const deleteTicketApi = async (item: InboxItem) => {
-    if (!await confirmDialog(`حذف «${item.title}»؟ بتختفي من الشغل، وسجلها بيفضل للمراجعة.`)) return;
-    const done = await run(item.id, () => mysqlAdmin.adminDelete(item.source === 'ticket'
-      ? `/admin/tickets/${encodeURIComponent(item.id)}`
-      : `/admin/contact-messages/${encodeURIComponent(item.id)}`), 'اتحذفت');
-    if (done) closeDetail();
-  };
+  // «ولا حذف ولا ارشفه عند خدمه العملاء» (the owner, 15 Dec 2026): customer service deletes nothing here. A solved or closed problem moves to the archive tab by itself.
   const convert = (item: InboxItem) => run(item.id,
     () => mysqlAdmin.adminPost(`/admin/cs/contact/${encodeURIComponent(item.id)}/convert`, { category: 'technical' }), 'اتحولت لتذكرة');
   const markContact = (item: InboxItem, status: 'read' | 'replied') => run(item.id,
@@ -305,7 +313,6 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
             )}
           </>
         )}
-        {isAdmin && <button disabled={working} onClick={() => void deleteTicketApi(item)} title="حذف — للإدارة" className={`${btn} border border-red-200 bg-red-50 text-red-700 hover:bg-red-100`}><Trash2 size={10} /> حذف</button>}
       </div>
     );
   };
@@ -412,6 +419,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
           <option value="all">كل المصادر</option>
           <option value="ticket">تذاكر</option>
           <option value="contact">رسائل الموقع</option>
+          {seesConversations && <option value="conversation">محادثات (واتساب وماسنجر وانستجرام)</option>}
         </select>
         <select value={categoryFilter} onChange={event => narrow(() => setCategoryFilter(event.target.value))} className={selectCls} aria-label="النوع">
           <option value="">كل الأنواع</option>
@@ -432,12 +440,13 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
           <select value={department} onChange={event => narrow(() => setDepartment(event.target.value as typeof department))} className={selectCls} aria-label="القسم">
             <option value="">خدمة العملاء والإدارة</option>
             <option value="all">كل الأقسام</option>
+            {Object.entries(departmentLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         )}
         </div>
       </div>
 
-      {items.length === 0 ? (
+      {conversationsOnly ? null : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-14 text-center text-sm text-slate-400">
           <MessageSquare size={30} className="mx-auto mb-2" />
           {loading ? 'جاري التحميل…' : 'مفيش مشاكل بالفلاتر دي.'}
@@ -502,11 +511,11 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         </div>
       )}
 
-      {contactsTotal > contacts.length && (
+      {!conversationsOnly && contactsTotal > contacts.length && (
         <p className="text-center text-xs font-bold text-slate-500">ظاهر أحدث {contacts.length} رسالة من الموقع من {contactsTotal} — ابحث لتوصل لباقيهم.</p>
       )}
 
-      {total > INBOX_PAGE && (
+      {!conversationsOnly && total > INBOX_PAGE && (
         <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600">
           <span>{range.from}–{range.to} من {total}</span>
           <span className="flex gap-1">
@@ -516,6 +525,10 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
               className="rounded-lg border border-slate-200 bg-white px-3 py-1 hover:bg-slate-50 disabled:opacity-40">التالي</button>
           </span>
         </div>
+      )}
+
+      {seesConversations && kind !== 'staff' && (sourceFilter === 'all' || conversationsOnly) && (
+        <ConversationsSection notify={notify} archived={archived} department={department} owner={ownerFilter} search={search} onDepartments={setDepartmentLabels} />
       )}
 
       {detailItem && (() => {
@@ -643,6 +656,13 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                     {!closed && <button disabled={working} onClick={() => void resolve(item, 'closed')} className="inline-flex items-center gap-1 rounded-xl bg-slate-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"><X size={13} /> قفل</button>}
                     {closed && <button disabled={working} onClick={() => void reopen(item)} className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700 disabled:opacity-50"><RotateCcw size={13} /> فتح تاني</button>}
                     {!closed && !item.escalated && <button disabled={working} onClick={() => void escalate(item)} className="inline-flex items-center gap-1 rounded-xl border border-purple-300 bg-purple-50 px-3 py-1.5 text-xs font-bold text-purple-700 disabled:opacity-50"><ArrowUpCircle size={13} /> تصعيد للإدارة</button>}
+                    {!item.subscriberId && item.suggestedSubscriberId && (
+                      <span className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2 py-1 text-xs text-sky-800">
+                        ممكن يكون العميل: <b>{item.suggestedClient || 'عميل مسجل'}</b>
+                        <button disabled={working} onClick={() => void linkSuggested(item, 'link')} className="rounded-lg bg-sky-600 px-2 py-0.5 font-bold text-white disabled:opacity-50">ربط بالملف</button>
+                        <button disabled={working} onClick={() => void linkSuggested(item, 'dismiss')} className="rounded-lg border border-sky-300 px-2 py-0.5 font-bold disabled:opacity-50">مش هو</button>
+                      </span>
+                    )}
                     {!closed && item.subscriberId && <button disabled={working} onClick={() => setRefunding(item)} className="inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 disabled:opacity-50"><Banknote size={13} /> تحويل لاسترداد</button>}
                     <select disabled={working} value={item.assignedTo || ''} onChange={event => void assign(item, event.target.value)} className={selectCls} aria-label="تحويل لزميل">
                       <option value="">— تحويل لزميل —</option>
@@ -662,7 +682,6 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                     {item.status !== 'done' && <button disabled={working} onClick={() => void markContact(item, 'replied')} className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"><CheckCircle2 size={13} /> اترد عليها</button>}
                   </>
                 )}
-                {isAdmin && <button disabled={working} onClick={() => void deleteTicketApi(item)} className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"><Trash2 size={13} /> حذف</button>}
               </div>
             </div>
           </Modal>

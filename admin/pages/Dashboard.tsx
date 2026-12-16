@@ -26,7 +26,7 @@ const LeadSalesNotificationsPanel = React.lazy(() => import('./dashboard/tabs/le
 // `page` is an employee's or a client's page (App.tsx UnderTheMenu): it takes the place of the tab's screen, under the same menu bar.
 const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
   const {
-    courses, bundles, therapists, subscribers, leads, siteDaqqiRounds, staffMembers, communityPosts,
+    courses, bundles, subscribers, leads, siteDaqqiRounds, staffMembers, communityPosts,
     communityLibraryItems, communityVideos, communityEvents, content, isAdmin, addSubscriber, updateSubscriber,
     deleteSubscriber, addCommunityPost, updateCommunityPost, deleteCommunityPost, addCommunityLibraryItem,
     updateCommunityLibraryItem, deleteCommunityLibraryItem, addCommunityVideo, updateCommunityVideo,

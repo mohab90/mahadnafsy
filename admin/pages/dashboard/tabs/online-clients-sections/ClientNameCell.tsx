@@ -5,7 +5,7 @@
 // changed in one layout would have been wrong in the other.
 
 import type { SubscriberItem } from '../../../../types';
-import { waLink } from '../../../../lib/whatsappLink';
+import { waLink } from '../../../../../shared/links/whatsappLink';
 import { rejectedPaymentOf, rejectedPaymentTitle } from '../../../../lib/rejectedPayment';
 import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
 import SiteAccountBadge from '../../../../components/SiteAccountBadge';

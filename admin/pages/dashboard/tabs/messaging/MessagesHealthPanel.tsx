@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, FileText, Loader2, Mail, MessageCircle, RefreshCw, RotateCw, ShieldCheck } from 'lucide-react';
+import { Activity, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useSiteData } from '../../../../context/SiteDataContext';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
-import { cairoDateTime } from '../../../../../shared/cairoDate';
 import { ChannelHealthCard, type Summary } from './health/ChannelHealthCard';
 import { TemplatesCard } from './health/TemplatesCard';
-import { canSwitchKinds, explain, kindLabel, KINDS, needsConfirm, nextPanel, templatesPayload, type TemplateChoice } from './health/healthModel';
+import { canSwitchKinds, kindLabel, KINDS, needsConfirm, nextPanel, type TemplateChoice } from './health/healthModel';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type Outbound = {

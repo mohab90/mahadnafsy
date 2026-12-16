@@ -42,6 +42,7 @@ const { ITEM_JOINS, ITEM_NAME_SQL, PENDING_SQL } = require('../lib/certificateDa
 const { certificatePricing } = require('../lib/certificatePayments');
 const { certificateDue } = require('../lib/certificatePricing');
 const { certificatePrices } = require('../lib/itemMoney');
+const { publicSiteUrl } = require('../lib/siteUrl');
 
 // The contact form's subjects that are sales' to answer (client/pages/Contact.tsx).
 const SALES_SUBJECTS = new Map([['courses', 'استفسار عن الدبلومات والبرامج'], ['payment', 'استفسار عن الدفع والأسعار']]);
@@ -578,7 +579,7 @@ router.get('/api/completions/:code/certificate', publicLimiter, async (req, res)
     // and the actual client route (client/App.tsx) — these had drifted (this route used
     // to hardcode mahadnafsy.com/verify/:code, a path/domain nothing ever served, so the
     // certificate's own QR code 404'd for every tenant that wasn't the default one).
-    const clientBase = String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/$/, '');
+    const clientBase = publicSiteUrl('CLIENT_URL');
     const verifyUrl = `${clientBase}/certificate/${encodeURIComponent(certCode)}`;
 
     // The institute's own picture with the lines written on it (lib/certificateHtml.js);
@@ -754,7 +755,8 @@ router.get('/api/lectures', publicLimiter, async (req, res) => {
                                    ORDER BY COALESCE(ch.sort_order, 999999), cl.sort_order, cl.id) - 1 AS position_in_course
          FROM course_lectures cl JOIN courses c ON c.id=cl.course_id
          LEFT JOIN course_chapters ch ON ch.id = cl.chapter_id AND ch.course_id = cl.course_id
-         WHERE cl.is_published=1 AND c.tenant_id=?
+         -- Only the lectures of a course the site shows (QA 56): a draft course's lecture list was public here.
+         WHERE cl.is_published=1 AND c.is_published=1 AND c.tenant_id=?
          ORDER BY cl.course_id, COALESCE(ch.sort_order, 999999), cl.sort_order, cl.id LIMIT ? OFFSET ?`,
         [req.tenantId, limit, offset]
       );
@@ -774,7 +776,7 @@ router.get('/api/chapters', publicLimiter, async (req, res) => {
       const [rows] = await pool.query(
         `SELECT ch.id, ch.course_id, ch.title, ch.sort_order
          FROM course_chapters ch JOIN courses c ON c.id=ch.course_id
-         WHERE c.tenant_id=? ORDER BY ch.course_id, ch.sort_order ASC LIMIT ?`, [req.tenantId, limit]);
+         WHERE c.is_published=1 AND c.tenant_id=? ORDER BY ch.course_id, ch.sort_order ASC LIMIT ?`, [req.tenantId, limit]);
       return rows.map(mapChapter);
     });
     res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=60');
@@ -1057,7 +1059,10 @@ router.post('/api/join-us', contactLimiter, scalarFields('name', 'email', 'phone
       ),
     ]);
     res.json({ ok: true, id, applicantId });
-  } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
+  } catch (e) {
+    if (e.code === 'ALREADY_APPLIED') return res.status(409).json({ error: e.message, code: e.code });
+    logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 // GET /api/jobs — public list of open job postings (careers / employee join page).

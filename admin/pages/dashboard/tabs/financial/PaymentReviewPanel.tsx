@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { TransferProofLink } from '../../../../components/TransferProofLink';
-import type { PaymentHistoryEntry, PaymentItemType, Currency, SubscriberItem } from '../../../../types';
+import type { PaymentHistoryEntry, PaymentItemType, Currency } from '../../../../types';
 import { paymentOrigin, PAYMENT_ORIGIN, PAYMENT_ORIGIN_CLASS } from '../../../../lib/paymentOrigin';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { CrmDataContext, StaticDataContext, useStaticData } from '../../../../context/siteDataSlices';

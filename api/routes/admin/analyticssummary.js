@@ -19,6 +19,13 @@ const { sqlCairoWall, cairoToday, cairoDayStartUtc, addDaysToDateOnly } = requir
 const { RANGES, rangeDays, lastSixMonths, combineOrders, summarizeOrders } = require('../../lib/analyticsSummary');
 const { staffClientTools } = require('./stafflists');
 
+// A refund is its own negative payment row (lib/refunds.js) and comes off what was taken, in its own month (QA 47: the figures left refunds out and
+// read higher than the money kept). Not when its payment's order is already marked refunded: that order is out of the paid money already.
+const REFUND_OF_REFUNDED_ORDER_SQL = `EXISTS (
+  SELECT 1 FROM payments src JOIN orders ro ON ro.tenant_id = src.tenant_id AND ro.status = 'refunded'
+     AND (ro.id = src.id OR (src.transaction_id IS NOT NULL AND ro.transaction_id = src.transaction_id))
+   WHERE src.id = p.refund_of_payment_id AND src.tenant_id = p.tenant_id)`;
+
 async function ordersSection(req, days, months) {
   let scope;
   try { scope = resolveFinancialScope(req, { requestedBranch: null, allowAssigned: true }); } catch { return null; }
@@ -37,7 +44,7 @@ async function ordersSection(req, days, months) {
     pool.query(
       `SELECT p.id, p.transaction_id, p.payment_type, p.course_id, p.bundle_id, p.amount, p.currency, p.status, DATE_FORMAT(p.date, '%Y-%m-%d') AS day
          FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-        WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND p.amount > 0${forPayments.sql}`,
+        WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND (p.amount > 0 OR (p.amount < 0 AND NOT ${REFUND_OF_REFUNDED_ORDER_SQL}))${forPayments.sql}`,
       [req.tenantId, ...forPayments.params]),
   ]);
   return summarizeOrders(combineOrders(orderRows, payRows), days, months);

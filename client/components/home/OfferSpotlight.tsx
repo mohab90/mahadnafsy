@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { CheckCircle2, Lock, Send, Timer } from 'lucide-react';
 import type { Course, Currency, LeadItem } from '../../types';
 import { cdnImg } from '../../lib/img';
-import { offerDiscountPercent, offerPrices } from '../../../shared/siteOffers';
+import { offerDiscountText, offerPrices, offerPriceText } from '../../../shared/siteOffers';
 import { effectivePrice, usePriceList } from '../../lib/usePrices';
+import { TAGAMOA_PUBLIC_LABEL } from '../../../shared/branchLabels';
 
 type Content = Record<string, string | undefined>;
 type Clock = { h: number; m: number; s: number } | null;
@@ -35,9 +36,8 @@ const OfferSpotlight: React.FC<{
   const priceList = usePriceList();
   const coursePrice = offerCourse ? effectivePrice(priceList, 'course', offerCourse.id, currency, offerCourse.price?.[currency] ?? 0).price : 0;
   const prices = offerPrices(content, offerCourse ? { price: { [currency]: coursePrice } } : null, currency);
-  const oldPrice = prices ? `${prices.oldPrice} ${sym}` : content[`home.offer.oldPrice.${currency}`] || content['home.offer.oldPrice'] || `4500 ${sym}`;
-  const newPrice = prices ? `${prices.newPrice} ${sym}` : content[`home.offer.newPrice.${currency}`] || content['home.offer.newPrice'] || `2500 ${sym}`;
-  const pct = offerDiscountPercent(content);
+  const shown = offerPriceText(content, prices, currency, sym);
+  const discount = offerDiscountText(content);
 
   let branches: { id: string; label: string; internal_only?: boolean }[] = [];
   try { branches = JSON.parse(content['institute.branches'] || '[]'); } catch { /* the defaults below */ }
@@ -85,20 +85,24 @@ const OfferSpotlight: React.FC<{
             <div className="text-center lg:text-right">
               <span className="inline-flex items-center gap-2 rounded-full bg-gold-light px-4 py-1.5 text-sm font-black text-[#2a0b14]">
                 <Timer size={16} />
-                {content['home.offer.badge'] || 'عرض لمدة 24 ساعة فقط'}
+                {content['home.offer.badge'] || 'عرض لفترة محدودة'}
               </span>
               <h2 className="mt-4 text-[28px] font-black leading-tight sm:text-4xl lg:text-[44px]">{content['home.offer.title'] || 'دبلومة العلاج السلوكي الجدلي (DBT)'}</h2>
               <p className="mx-auto mt-3 line-clamp-3 max-w-xl text-base leading-[1.9] text-white/75 lg:mx-0">
                 {(content['home.offer.description'] || 'احصل على الدبلومة الأكثر طلباً في سوق العمل بسعر لا يصدق.').replace(/<[^>]*>/g, '').trim()}
               </p>
 
-              <div className="mt-6 flex flex-wrap items-end justify-center gap-x-5 gap-y-2 lg:justify-start">
-                <span className="text-5xl font-black leading-none tabular-nums text-white sm:text-6xl">{newPrice}</span>
-                <span className="pb-1 text-right leading-tight">
-                  <s className="block text-lg text-white/50 tabular-nums">{oldPrice}</s>
-                  <span className="text-sm font-extrabold text-gold-pale">{content['home.offer.discount'] || `خصم ${pct}%`}</span>
-                </span>
-              </div>
+              {shown && (
+                <div className="mt-6 flex flex-wrap items-end justify-center gap-x-5 gap-y-2 lg:justify-start">
+                  <span className="text-5xl font-black leading-none tabular-nums text-white sm:text-6xl">{shown.newPrice}</span>
+                  {(shown.oldPrice || discount) && (
+                    <span className="pb-1 text-right leading-tight">
+                      {shown.oldPrice && <s className="block text-lg text-white/50 tabular-nums">{shown.oldPrice}</s>}
+                      {discount && <span className="text-sm font-extrabold text-gold-pale">{discount}</span>}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {timer && (
                 <div className="mt-7 flex justify-center gap-2.5 lg:justify-start" dir="ltr">
@@ -141,11 +145,10 @@ const OfferSpotlight: React.FC<{
                       ? branches.map(b => <option key={b.id} value={b.id}>{b.label}</option>)
                       : (<>
                           <option value="daqqi">فرع الدقي</option>
-                          <option value="tagamoa">فرع التجمع</option>
+                          <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
                           <option value="online-egypt">أونلاين محلي (مصر)</option>
                           <option value="online-saudi">أونلاين سعودي</option>
                           <option value="online-abroad">أونلاين دولي</option>
-                          <option value="other">أخرى</option>
                         </>)}
                   </select>
                 </label>

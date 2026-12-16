@@ -5,8 +5,12 @@
 const ARABIC_WORD = /^[ء-ي٠-٩ٱ-ۓۺ-ۿ]+$/;
 const LATIN_NAME = /^[A-Za-z][A-Za-z .'-]*$/;
 
+// Tashkeel, tatweel and the hidden marks a paste brings (direction marks, zero-width spaces, the soft hyphen) do not make a
+// different name; a no-break space is a space. Mirrors api/lib/nameText.js (plan item 2.3).
 const clean = (value: string | null | undefined) => String(value ?? '')
   .replace(/[ً-ْـ]/g, '')
+  .replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, '')
+  .replace(/[\u00A0\u202F]/g, ' ')
   .replace(/\s+/g, ' ')
   .trim();
 

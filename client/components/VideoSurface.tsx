@@ -44,7 +44,6 @@ import { YOUTUBE_FRAME_ALLOW, isLectureTicket, youtubeEmbedUrl } from '../lib/le
 /** YouTube's player states, as they arrive over postMessage. */
 const ENDED = 0;
 const PLAYING = 1;
-const PAUSED = 2;
 const BUFFERING = 3;
 
 const YT_ORIGINS = ['https://www.youtube.com', 'https://www.youtube-nocookie.com'];

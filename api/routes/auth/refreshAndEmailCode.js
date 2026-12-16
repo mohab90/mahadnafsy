@@ -24,9 +24,22 @@ const { rememberTrustedDevice } = require('../../lib/trustedDevice');
 const router = Router();
 
 // POST /api/auth/refresh — rotate the access token and revoke the previous jti.
+// A sign-in lasts at most SESSION_MAX_DAYS (30 by default) from when it was made, however often it is
+// refreshed: refreshing used to renew it forever, so a stolen token never had to sign in again (QA 19).
+const SESSION_MAX_DAYS = (() => { const n = Number(process.env.SESSION_MAX_DAYS); return Number.isFinite(n) && n > 0 ? n : 30; })();
+
 router.post('/api/auth/refresh', requireAuth, async (req, res) => {
   try {
     const { jti: oldJti } = req.user || {};
+    if (req.user?.session_id) {
+      const [[signIn]] = await pool.query(
+        'SELECT created_at < NOW() - INTERVAL ? DAY AS too_old FROM user_sessions WHERE tenant_id=? AND session_id=? LIMIT 1',
+        [SESSION_MAX_DAYS, req.tenantId, req.user.session_id]);
+      if (signIn && Number(signIn.too_old) === 1) {
+        if (oldJti) await revokeToken(oldJti, tokenExpiryMs(req.user));
+        return res.status(401).json({ error: 'انتهت مدة الجلسة — سجّل الدخول تاني', code: 'SESSION_EXPIRED' });
+      }
+    }
     if (oldJti) await revokeToken(oldJti, tokenExpiryMs(req.user));
     const token = signAccessToken({
       uid: req.user.uid, email: req.user.email, tenantId: req.tenantId,

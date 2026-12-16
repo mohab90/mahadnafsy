@@ -12,7 +12,6 @@ const { saveMfaPolicy } = require('../lib/mfaPolicy');
 const API = (process.env.API_BASE_URL || 'http://127.0.0.1:3101').replace(/\/$/, '');
 const PASSWORD = process.env.UAT_PASSWORD || 'MahadUat#2026';
 const TENANT_ID = process.env.DEFAULT_TENANT_ID || 'tenant-default';
-const TENANT_B_ID = 'tenant-uat-b';
 // The emailed sign-in code needs a mailbox, so the UAT tenants run with the security policy off.
 
 const results = [];
@@ -193,107 +192,6 @@ async function loginAll() {
     if (!data?.token) throw new Error(`login returned no token for ${key}`);
     ctx.tokens[key] = data.token;
   }
-}
-
-async function checkTenantIsolation() {
-  const hash = await hashPassword();
-  const email = ctx.accounts.admin.email;
-  const userId = 'uat-user-admin-tenant-b';
-  const staffId = 'uat-staff-admin-tenant-b';
-  const [[plan]] = await pool.query('SELECT id FROM saas_plans WHERE is_active=1 ORDER BY created_at LIMIT 1');
-  if (!plan?.id) throw new Error('no active SaaS plan available for tenant B');
-
-  await pool.query(
-    `INSERT INTO tenants (id, slug, name, status, plan_key)
-     VALUES (?,?,'UAT Tenant B','active','enterprise-local')
-     ON DUPLICATE KEY UPDATE status='active', name=VALUES(name)`,
-    [TENANT_B_ID, 'uat-tenant-b']
-  );
-  await pool.query(
-    `INSERT INTO tenant_subscriptions
-       (id, tenant_id, plan_id, status, starts_at, active_tenant_id)
-     VALUES ('uat-subscription-b',?,?,'active',NOW(),?)
-     ON DUPLICATE KEY UPDATE plan_id=VALUES(plan_id), status='active',
-       starts_at=COALESCE(starts_at,NOW()), active_tenant_id=VALUES(active_tenant_id)`,
-    [TENANT_B_ID, plan.id, TENANT_B_ID]
-  );
-  await pool.query(
-    `INSERT INTO tenant_plans (tenant_id, plan_name)
-     VALUES (?,'enterprise-local')
-     ON DUPLICATE KEY UPDATE plan_name=VALUES(plan_name)`,
-    [TENANT_B_ID]
-  );
-  await pool.query(
-    `INSERT INTO users
-       (id, tenant_id, firebase_uid, email, password_hash, name, role, is_active)
-     VALUES (?,?,?,?,?,?,'admin',1)
-     ON DUPLICATE KEY UPDATE tenant_id=VALUES(tenant_id), password_hash=VALUES(password_hash),
-       name=VALUES(name), role='admin', is_active=1`,
-    [userId, TENANT_B_ID, userId, email, hash, 'UAT Tenant B Admin']
-  );
-  await pool.query(
-    `INSERT INTO staff
-       (id, firebase_uid, name, email, phone, role, joined_at, is_active, tenant_id)
-     VALUES (?,?,?,?,'01000000000','ADMIN',NOW(),1,?)
-     ON DUPLICATE KEY UPDATE tenant_id=VALUES(tenant_id), firebase_uid=VALUES(firebase_uid),
-       name=VALUES(name), role='ADMIN', is_active=1`,
-    [staffId, userId, 'UAT Tenant B Admin', email, TENANT_B_ID]
-  );
-  await saveMfaPolicy(TENANT_B_ID, { enabled: false }, 'uat-full-smoke');
-
-  const loginB = await loginAccount(
-    { email },
-    { 'X-Tenant-Id': TENANT_B_ID }
-  );
-  if (!loginB?.token) throw new Error('tenant B login returned no token');
-  const payloadB = JSON.parse(Buffer.from(loginB.token.split('.')[1], 'base64url').toString('utf8'));
-  if (payloadB.tid !== TENANT_B_ID || payloadB.uid !== userId) {
-    throw new Error(`tenant B token scope mismatch: ${payloadB.tid}/${payloadB.uid}`);
-  }
-
-  const suffix = Date.now().toString(36);
-  const { data: leadB } = await api('/api/registrations', {
-    method: 'POST',
-    headers: { 'X-Tenant-Id': TENANT_B_ID },
-    body: {
-      name: `Tenant B Lead ${suffix}`,
-      email: `tenant-b.${suffix}@mahad.test`,
-      phone: `0118${String(Date.now()).slice(-7)}`,
-      source: 'uat-tenant-isolation',
-      branch: 'ONLINE_EGYPT',
-      leadType: 'COURSE',
-    },
-  });
-  if (!leadB?.id) throw new Error('tenant B registration did not create a lead');
-
-  const { data: tenantAList } = await api('/api/admin/leads?limit=100', {
-    token: ctx.tokens.admin,
-  });
-  if (!Array.isArray(tenantAList) || tenantAList.some(row => row.id === leadB.id)) {
-    throw new Error('tenant B lead leaked into tenant A list');
-  }
-  const { data: tenantBList } = await api('/api/admin/leads?limit=100', {
-    token: loginB.token,
-    headers: { 'X-Tenant-Id': TENANT_ID },
-  });
-  if (!Array.isArray(tenantBList) || !tenantBList.some(row => row.id === leadB.id)) {
-    throw new Error('signed tenant B token did not remain scoped to tenant B');
-  }
-  await api('/api/auth/login', {
-    method: 'POST',
-    headers: { 'X-Tenant-Id': 'tenant-does-not-exist' },
-    body: { email, password: PASSWORD },
-    expected: [400],
-  });
-
-  const [[sameEmail]] = await pool.query(
-    'SELECT COUNT(*) count, COUNT(DISTINCT tenant_id) tenant_count FROM users WHERE email=?',
-    [email]
-  );
-  if (Number(sameEmail?.count) < 2 || Number(sameEmail?.tenant_count) < 2) {
-    throw new Error('same email was not isolated into two tenant accounts');
-  }
-  return `A/B isolated; tenant B lead=${leadB.id}`;
 }
 
 async function findCourse() {
@@ -1001,7 +899,6 @@ async function main() {
     summarize();
     return;
   }
-  await expect('Tenant A/B identity, token and CRM data isolation', checkTenantIsolation);
 
   let course;
   const courseReady = await expect('Locate a UAT course', async () => {

@@ -36,7 +36,7 @@ async function book(who, body) {
   }
   return res;
 }
-const pay = (overrides = {}) => ({ amount: 500, currency: 'EGP', paymentType: 'other', paymentMethod: 'كاش', status: 'pending', ...overrides });
+const pay = (overrides = {}) => ({ amount: 500, currency: 'EGP', paymentType: 'other', note: 'رسوم إدارية', paymentMethod: 'كاش', status: 'pending', ...overrides });
 const count = async sql => Number((await pool.query(sql, [T]))[0][0].n);
 
 async function clean() {

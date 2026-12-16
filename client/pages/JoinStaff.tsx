@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Send, Check, CheckCircle, Users, Award, Star, Heart, Briefcase, GraduationCap, MapPin, Clock } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
-import { BRANCH_LABELS_AR } from '../../shared/branchLabels';
+import { BRANCH_LABELS_AR, TAGAMOA_PUBLIC_LABEL } from '../../shared/branchLabels';
 import { useSeo } from '../lib/useSeo';
 
 type JobPosting = {
@@ -79,8 +79,10 @@ const JoinStaff: React.FC = () => {
         createdAt: new Date().toLocaleString('ar-EG-u-nu-latn', { hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: CAIRO_TIME_ZONE }),
       });
       setSubmitted(true);
-    } catch {
-      setSubmitError('تعذر إرسال طلبك حاليًا. لم يتم حفظه، يرجى المحاولة مرة أخرى.');
+    } catch (error) {
+      // The same person on the same opening is refused (13 Dec 2026): say so, rather than «try again», which would only be refused again.
+      const already = (error as { code?: string } | null)?.code === 'ALREADY_APPLIED';
+      setSubmitError(already ? (error as Error).message : 'تعذر إرسال طلبك حاليًا. لم يتم حفظه، يرجى المحاولة مرة أخرى.');
     } finally {
       setSubmitting(false);
     }
@@ -292,7 +294,7 @@ const JoinStaff: React.FC = () => {
                         className={inputCls}>
                         <option value="">اختر الفرع</option>
                         <option value="daqqi">فرع الدقي</option>
-                        <option value="tagamoa">فرع التجمع الخامس</option>
+                        <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
                         <option value="tanta_admin">الفرع الإداري — طنطا</option>
                         <option value="online_egypt">أونلاين</option>
                       </select>

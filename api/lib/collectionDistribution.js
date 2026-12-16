@@ -101,7 +101,9 @@ function createCollectionPicker(staff, config, received = new Map()) {
   const pool = staff
     .map(person => ({ ...person, rule: byId.get(String(person.id)) || null, received: received.get(String(person.id)) || 0 }))
     .filter(person => !configured || (person.rule && person.rule.isAvailable));
-  let index = 0;
+  // QA 49: a counter over the people open for this client skipped one whenever the open list changed between clients (one market's clients alternating with
+  // another's gave A=10, B=0, C=10). Each client goes to the open person given the fewest in this round, the earlier in the list on a tie.
+  for (const person of pool) person.assigned = 0;
   return {
     size: pool.length,
     next(market) {
@@ -111,8 +113,8 @@ function createCollectionPicker(staff, config, received = new Map()) {
         return !rule?.markets?.length || rule.markets.includes(market);
       });
       if (!open.length) return null;
-      const person = open[index % open.length];
-      index += 1;
+      const person = open.reduce((best, candidate) => (candidate.assigned < best.assigned ? candidate : best));
+      person.assigned += 1;
       person.received += 1;
       return person;
     },

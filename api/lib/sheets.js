@@ -249,6 +249,7 @@ async function removeConfiguredSheet(db, tenantId, { sheetId, gid, name, deleteL
 /** Where an existing lead stands — why a sheet row that is "already in" may not be on the table. */
 function leadPlacement(lead) {
   if (!lead) return 'missing';
+  if (lead.isClient) return 'clients';
   if (lead.merged_into_lead_id) return 'merged';
   if (lead.deleted_at || Number(lead.hidden) === 1) return 'hidden';
   if (String(lead.status || '').toLowerCase() === 'archived') return 'archived';
@@ -297,7 +298,7 @@ async function syncAllConfiguredSheets(tenantId = DEFAULT_TENANT, options = {}) 
     // person arrives as "p:+201227155562" from Facebook and as "1227155562"
     // from an older sheet. Loaded once for all sheets, not once per tab.
     const [existing] = await pool.execute(
-      `SELECT id, phone, name, status, hidden, deleted_at, merged_into_lead_id, assigned_sales_id
+      `SELECT id, phone, email, name, status, hidden, deleted_at, merged_into_lead_id, assigned_sales_id
          FROM leads WHERE tenant_id=?`, [tenantId]);
     const byPhone = new Map();
     const byName = new Map();
@@ -306,6 +307,24 @@ async function syncAllConfiguredSheets(tenantId = DEFAULT_TENANT, options = {}) 
       if (identity && !byPhone.has(identity)) byPhone.set(identity, lead);
       const name = String(lead.name || '').trim().toLowerCase();
       if (name && !byName.has(name)) byName.set(name, lead);
+    }
+    // A client on the books is somebody already there too, by either of their numbers, though no lead holds it: a
+    // sheet or desk client came back from the next Facebook sheet as a new lead with a new code. The email names a
+    // person as well, on a lead or a client (13 Dec 2026, the owner: no one twice by phone or email).
+    const byEmail = new Map();
+    for (const lead of existing) {
+      const mail = String(lead.email || '').trim().toLowerCase();
+      if (mail && !byEmail.has(mail)) byEmail.set(mail, lead);
+    }
+    const [clients] = await pool.execute('SELECT phone, phone2, email FROM subscribers WHERE tenant_id=?', [tenantId]);
+    for (const client of clients) {
+      const asLead = { isClient: true };
+      for (const number of [client.phone, client.phone2]) {
+        const identity = toIdentity(number);
+        if (identity && !byPhone.has(identity)) byPhone.set(identity, asLead);
+      }
+      const mail = String(client.email || '').trim().toLowerCase();
+      if (mail && !byEmail.has(mail)) byEmail.set(mail, asLead);
     }
 
     const [dbCourses] = await pool.execute('SELECT id, title FROM courses WHERE tenant_id=? AND is_published=1 AND deleted_at IS NULL', [tenantId]);
@@ -327,7 +346,7 @@ async function syncAllConfiguredSheets(tenantId = DEFAULT_TENANT, options = {}) 
           const sheetReport = {
             name: sheet.name || sheet.sheetId, gid: gid || null, error: tab.error || null, dated: Boolean(tab.dated),
             rows: tab.rows.length, inWindow: 0, outsideWindow: 0, imported: 0,
-            existing: { visible: 0, unassigned: 0, archived: 0, hidden: 0, merged: 0 },
+            existing: { visible: 0, unassigned: 0, archived: 0, hidden: 0, merged: 0, clients: 0 },
             importedRows: [],
           };
           report.sheets.push(sheetReport);
@@ -347,7 +366,8 @@ async function syncAllConfiguredSheets(tenantId = DEFAULT_TENANT, options = {}) 
             const isLikelyCourse = rawName.includes('_') && (/[ء-ي]/.test(rawName) || rawName.length > 30);
             const name = (!rawName || isLikelyCourse) ? (phone || rawName || `lead-${row.index}`) : rawName;
             const normPhone = toIdentity(phone);
-            const known = normPhone ? byPhone.get(normPhone) : byName.get(name.toLowerCase());
+            const mail = String(email || '').trim().toLowerCase();
+            const known = (normPhone ? byPhone.get(normPhone) : byName.get(name.toLowerCase())) || (mail ? byEmail.get(mail) : null);
             if (known) {
               sheetReport.existing[leadPlacement(known)]++;
               report.skipped++;
@@ -358,6 +378,7 @@ async function syncAllConfiguredSheets(tenantId = DEFAULT_TENANT, options = {}) 
               sheetReport.importedRows.push({ name, phone: normPhone || phone, arrivedAt: row.arrivedAt });
               const placeholder = { status: 'new', assigned_sales_id: 'pending' };
               if (normPhone) byPhone.set(normPhone, placeholder); else byName.set(name.toLowerCase(), placeholder);
+              if (mail) byEmail.set(mail, placeholder);
               continue;
             }
             const branch   = normBranch(rawBranch);
@@ -399,6 +420,7 @@ async function syncAllConfiguredSheets(tenantId = DEFAULT_TENANT, options = {}) 
             if (!ad?.leadId) void require('./metaCapi').trackSystemLead({ tenantId, leadId, name, email, phone: normPhone || phone, channel: 'sheet', contentName: sheet.name || null });
             const added = { id: leadId, status: 'new', assigned_sales_id: salesId, hidden: 0 };
             if (normPhone) byPhone.set(normPhone, added); else byName.set(name.toLowerCase(), added);
+            if (mail) byEmail.set(mail, added);
             // A timeline entry only when a person wrote something. The branch and
             // course labels are on the lead already; none of it is contact, and
             // stamping it marked uncontacted leads as followed up.

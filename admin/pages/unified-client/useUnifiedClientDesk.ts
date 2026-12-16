@@ -32,7 +32,7 @@ export function useUnifiedClientDesk({ lead, subscriber, clientCode, linkedSub, 
   const {
     courses, bundles, staffMembers, isAdmin, authUser, currentStaff,
     updateLead, addSubscriber, updateSubscriber,
-    recordSubscriberPayment, reloadLeads, reloadSubscribers, content,
+    recordSubscriberPayment, recordSubscriberReceipt, reloadLeads, reloadSubscribers, content,
   } = useSiteData();
   const isSub = !!subscriber;
 
@@ -58,7 +58,7 @@ export function useUnifiedClientDesk({ lead, subscriber, clientCode, linkedSub, 
   const intent = React.useMemo(() => payIntent(location.search, hasSubscriber, hasLead), [location.search, hasSubscriber, hasLead]);
   const payments = useUnifiedClientPayments({
     lead, subscriber, subscribers: linkedSub ? [linkedSub] : [], staffMembers, currentStaff, authUser, courses, bundles,
-    canSeePlans: canSeeProofs, isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
+    canSeePlans: canSeeProofs, isSaving, setIsSaving, addSubscriber, recordSubscriberPayment, recordSubscriberReceipt,
     reloadLeads, reloadSubscribers,
   });
   const { openSubscriberPaymentForm, openLeadPaymentForm } = payments;

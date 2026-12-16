@@ -389,7 +389,6 @@ router.post('/api/admin/leads/:id/convert', requireAuth, requireAdminOrStaff, re
     if (isNewUser && tempPass && normEmail) {
       mailer.sendMail({
         tenantId,
-        from: `"معهد الدراسات النفسية" <${process.env.SMTP_USER || 'info@mahadnafsy.com'}>`,
         to: normEmail,
         subject: 'تم تفعيل حسابك — معهد الدراسات النفسية',
         html: `<div dir="rtl" style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">

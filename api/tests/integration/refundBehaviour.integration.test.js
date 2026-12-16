@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * Refunds through the real app, as the desk makes them: a request filed by
  * POST /api/admin/refund-requests/by-admin and decided by PUT
@@ -52,7 +53,7 @@ async function seed() {
       `INSERT INTO crm_commissions (id, tenant_id, staff_id, payment_id, payment_amount, commission_amount, month, year, status)
        VALUES (?, ?, 'st-rf-rep', ?, ?, ?, 10, 2026, 'PENDING')`, [`cm-${id}`, T, id, amount, amount / 10]);
     await pool.query(
-      `INSERT INTO instructor_fees (id, tenant_id, staff_id, course_id, source_payment_id, fee_type, fixed_amount, total_amount,
+      `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO instructor_fees (id, tenant_id, staff_id, course_id, source_payment_id, fee_type, fixed_amount, total_amount,
                                     currency, status, period_month, period_year)
        VALUES (?, ?, 'st-rf-teacher', ?, ?, 'fixed', ?, ?, 'EGP', 'approved', 10, 2026)`,
       [`fee-${id}`, T, course, id, amount * 0.3, amount * 0.3]);

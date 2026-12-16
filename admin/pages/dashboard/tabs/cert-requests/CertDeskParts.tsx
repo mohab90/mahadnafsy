@@ -6,7 +6,7 @@ import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { CreditCard, History, MapPin, MessageCircle, MessageSquareText, PackageSearch, Pencil } from 'lucide-react';
 import { cairoDateTime } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
-import { waLink } from '../../../../lib/whatsappLink';
+import { waLink } from '../../../../../shared/links/whatsappLink';
 import { MOVE_BUTTONS, STATUS_META, type CertStatus, type LastContact, type StatusChange } from './certRequestModel';
 
 const TONE: Record<string, { on: string; off: string }> = {

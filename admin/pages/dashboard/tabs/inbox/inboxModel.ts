@@ -18,6 +18,9 @@ export type InboxItem = {
   email?: string;
   clientCode?: string;
   subscriberId?: string;
+  /** A website enquiry whose phone or email matches a client: that client, for the employee to confirm before it is tied to the file. */
+  suggestedSubscriberId?: string;
+  suggestedClient?: string;
   rootCause?: string;
   nextContactAt?: string;
   detail?: string;
@@ -106,5 +109,6 @@ export type CannedResponse = { id: string; title: string; body: string; category
 export const EVENT_LABEL: Record<string, string> = {
   created: 'اتفتحت', routed: 'اتوجهت', assigned: 'اتسلمت', replied: 'رد', status_changed: 'الحالة اتغيرت',
   escalated: 'اتصعدت للإدارة', converted: 'اتحولت من رسالة', priority_changed: 'الأولوية اتغيرت', archived: 'اتحذفت', note: 'ملاحظة', contacted: 'تواصل مع العميل',
+  client_linked: 'اتربطت بملف العميل', client_dismissed: 'العميل المقترح مش هو',
 };
 

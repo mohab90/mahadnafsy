@@ -1,17 +1,10 @@
-import React from 'react';
-import { cairoDateOnly } from '../../../shared/cairoDate';
-import { X } from 'lucide-react';
-import { mysqlAdmin } from '../../lib/mysqlapi';
-import type { LeadItem, LeadStatus, StaffMember, StaffPermission, PaymentItemType } from '../../types';
+import type { LeadStatus, StaffPermission, PaymentItemType } from '../../types';
 import {
   ROLE_DEFAULT_PERMISSIONS as MASTER_ROLE_PERMS,
   getDefaultPermsArray,
 } from '../../constants/permissions';
-import type { TabKey } from './navigation';
-import { toDialable } from '../../lib/whatsappLink';
-import { confirmDialog } from '../../../shared/ui/confirmDialog';
-import { DEFAULT_CERT_TYPES, certificateTypes, type CertPricingMap } from '../../lib/certificateCatalog';
-import { CAIRO_TIME_ZONE } from '../../../shared/cairoDate';
+import { toDialable } from '../../../shared/links/whatsappLink';
+import { type CertPricingMap } from '../../lib/certificateCatalog';
 import { CertPricingTab } from './CertPricingTab';
 import { BranchAddForm, type BranchEntry, type BranchRoom } from './BranchAddForm';
 import { TAB_PERMISSION_MAP } from './tabPermissionMap';

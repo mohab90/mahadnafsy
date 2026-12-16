@@ -37,7 +37,10 @@ const io = new Server(server, { cors: { origin: ORIGINS, methods: ['GET', 'POST'
 
 function tokenOf(handshake) {
   const cookie = String(handshake.headers?.cookie || '').match(/(?:^|;\s*)authToken=([^;]+)/);
-  if (cookie) return decodeURIComponent(cookie[1]);
+  if (cookie) {
+    // A broken %-sequence is no token, not a crash of the handshake (QA 20).
+    try { return decodeURIComponent(cookie[1]); } catch { /* fall through to the handshake's own token */ }
+  }
   return handshake.auth?.token || null;
 }
 
@@ -65,8 +68,9 @@ io.use(async (socket, next) => {
   if (!claims.tid || !claims.uid || !(await sessionIsAlive(token))) {
     return next(new Error('Authentication error: session ended'));
   }
+  // The account's own room only. A room named by the email let an account signed up with someone's email, not yet confirmed, hear that
+  // person's payment and certificate notices (QA 56); the API sends those to the client's sign-in id now.
   socket.join(`user:${claims.uid}`);
-  if (claims.email) socket.join(`user:${String(claims.email).toLowerCase().trim()}`);
   // Staff events are for the tenant's staff, never its students.
   if (claims.stf === true) socket.join(`staff:${claims.tid}`);
   socket.join(`tenant:${claims.tid}`);

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { BookOpen, Plus, X, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { BookOpen, Plus, Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { Modal } from '../../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';

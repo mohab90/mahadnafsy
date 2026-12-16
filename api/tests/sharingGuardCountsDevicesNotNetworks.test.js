@@ -20,12 +20,12 @@ require.cache[dbPath] = {
     pool: {
       query: async (sql, params = []) => {
         if (/COUNT\(DISTINCT (h\.)?device_hash\)/.test(sql)) {
-          const rows = history.filter(row => row.email === params[2] && row.device_hash && ['success', '2fa_success'].includes(row.status));
+          const rows = history.filter(row => (row.user_id === params[2] || (params[3] && row.email === params[3])) && row.device_hash && ['success', '2fa_success'].includes(row.status));
           return [[{ distinct_devices: new Set(rows.map(row => row.device_hash)).size }]];
         }
         if (/^UPDATE users/.test(sql.trim())) { updates.push(params); return [{ affectedRows: 1 }]; }
         if (/^INSERT INTO login_history/.test(sql.trim())) {
-          history.push({ ip: params[4], device_hash: params[5], email: params[2], status: params[7] });
+          history.push({ user_id: params[1], ip: params[4], device_hash: params[5], email: params[2], status: params[7] });
           return [{}];
         }
         throw new Error(`unexpected query: ${sql}`);
@@ -79,4 +79,14 @@ test('the guard no longer reads addresses, and the log keeps the device', () => 
   const guard = fs.readFileSync(path.join(__dirname, '../lib/accountSharingGuard.js'), 'utf8');
   
   assert.match(fs.readFileSync(path.join(__dirname, '../migrations/301_v26_login_history_device.sql'), 'utf8'), /ADD COLUMN IF NOT EXISTS device_hash/);
+});
+
+test('an account with a mobile and no email is counted too (QA 19)', async () => {
+  history.length = 0; updates.length = 0;
+  for (let i = 0; i <= MAX_DISTINCT_DEVICES; i += 1) {
+    await logLoginAttempt({ userId: 'u-phone', email: null, phone: '01012345678', req: reqFor(DEVICES[i], '41.1.1.1'), status: 'success', tenantId: 't1' });
+  }
+  const verdict = await enforceSharingLimit({ tenantId: 't1', userId: 'u-phone', email: null });
+  assert.equal(verdict.distinctDevices, MAX_DISTINCT_DEVICES + 1);
+  assert.equal(verdict.locked, true);
 });

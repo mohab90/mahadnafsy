@@ -28,9 +28,10 @@ const { ensureSubscriberForOrder } = require('../lib/subscriberProvisioning');
 
 function mockConn({ existingByEmail = null, phoneHolder = null, insertErrors = [] } = {}) {
   const inserts = [];
+  const updates = [];
   let counter = 100;
   return {
-    inserts,
+    inserts, updates,
     async query(sql, params) {
       if (/FROM subscribers WHERE tenant_id=\? AND \(firebase_uid=\? OR LOWER\(TRIM\(email\)\)=\?\)/.test(sql)) {
         return [[existingByEmail]];
@@ -39,9 +40,15 @@ function mockConn({ existingByEmail = null, phoneHolder = null, insertErrors = [
       if (/^SELECT id, status FROM leads/.test(sql.trim())) return [[undefined]];
       if (/UPDATE client_code_counter/.test(sql)) return [{ affectedRows: 1 }];
       if (/SELECT next_value FROM client_code_counter/.test(sql)) return [[{ next_value: ++counter }]];
-      if (/SELECT id, client_code FROM subscribers WHERE tenant_id=\? AND phone=\?/.test(sql)) {
-        return [[phoneHolder && phoneHolder.phone === params[1] ? phoneHolder : undefined]];
+      const holds = () => phoneHolder && [].concat(params[1]).includes(phoneHolder.phone);
+      // The client on the number, in any spelling, as first or second number.
+      if (/FROM subscribers\s+WHERE tenant_id=\? AND \(phone IN \(\?\) OR phone2 IN \(\?\)\)\s+ORDER BY/.test(sql)) {
+        return [holds() ? [phoneHolder] : []];
       }
+      if (/SELECT id, client_code FROM subscribers WHERE tenant_id=\? AND \(phone IN \(\?\) OR phone2 IN \(\?\)\)/.test(sql)) {
+        return [[holds() ? phoneHolder : undefined]];
+      }
+      if (/UPDATE subscribers SET email=/.test(sql)) { updates.push(params); return [{ affectedRows: 1 }]; }
       if (/INSERT INTO subscribers/.test(sql)) {
         const error = insertErrors.shift();
         if (error) throw error;
@@ -72,8 +79,17 @@ test('a new phone is stored in its identity form', async () => {
   assert.equal(conn.inserts[0].notes, null);
 });
 
-test('a phone another subscriber holds leaves it off, records the payer, and says why', async () => {
-  const conn = mockConn({ phoneHolder: { id: 'sub-old', client_code: 'C77', phone: '1000000000' } });
+test('the client on the number with no email is the payer: found, not copied', async () => {
+  // 13 Dec 2026 review: a Dokki client kept as 01… with no email paid by card with an email and became a second client.
+  const conn = mockConn({ phoneHolder: { id: 'sub-dokki', client_code: 'C12', phone: '01000000000', email: null } });
+  const sub = await ensureSubscriberForOrder(conn, { ...base, phone: '+20 100 000 0000' });
+  assert.equal(sub.id, 'sub-dokki');
+  assert.equal(conn.inserts.length, 0, 'no second client');
+  assert.deepEqual(conn.updates[0], ['payer@example.com', 'sub-dokki', 't1'], 'the email they paid with is kept on their file');
+});
+
+test('a phone another subscriber holds under another email leaves it off, records the payer, and says why', async () => {
+  const conn = mockConn({ phoneHolder: { id: 'sub-old', client_code: 'C77', phone: '1000000000', email: 'someone-else@example.com' } });
   const sub = await ensureSubscriberForOrder(conn, { ...base, phone: '01000000000' });
   assert.ok(sub.id, 'no subscriber was created — the payment has nowhere to go');
   assert.equal(conn.inserts.length, 1);

@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 6 Dec 2026 review (P15): the management's messages bell asked every 15 s for the 60 latest staff messages to read one number. ?countOnly=1 answers the count
  * alone; the box, when opened, still gets the messages. Real MariaDB; runs only with DB_*.
@@ -20,7 +21,7 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await pool.query('DELETE FROM staff_messages WHERE tenant_id=?', [T]);
   await pool.query(
-    "INSERT INTO staff_messages (id, tenant_id, staff_id, direction, author_name, body, created_at) VALUES ('sm-b1', ?, 'st-x', 'from_staff', 'موظف', 'سؤال', NOW()), ('sm-b2', ?, 'st-x', 'from_staff', 'موظف', 'سؤال تاني', NOW())",
+    "SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff_messages (id, tenant_id, staff_id, direction, author_name, body, created_at) VALUES ('sm-b1', ?, 'st-x', 'from_staff', 'موظف', 'سؤال', NOW()), ('sm-b2', ?, 'st-x', 'from_staff', 'موظف', 'سؤال تاني', NOW())",
     [T, T]);
 });
 after(async () => { if (ENABLED) { await pool.query('DELETE FROM staff_messages WHERE tenant_id=?', [T]); await pool.end(); } });

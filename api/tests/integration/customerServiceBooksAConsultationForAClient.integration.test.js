@@ -14,7 +14,7 @@ const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 const { cairoToday } = require('../../lib/dates');
 
-// Consultations are among the routes still held to the first institute (middleware/legacyTenantContainment.js).
+// The one institute this site serves.
 const T = 'tenant-default';
 let pool; let app; let support;
 

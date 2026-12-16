@@ -36,11 +36,16 @@ function parseCrm(value) {
   try { return JSON.parse(value || '{}') || {}; } catch { return {}; }
 }
 
-/** `amount` in `from` money as `to` money, in whole units; a figure that was something stays at least 1. */
+/**
+ * `amount` in `from` money as `to` money, in whole units. A figure under one
+ * unit keeps its cents (at least 0.01) instead of becoming a whole 1: 10 EGP
+ * read as 1 USD credited the client with nearly five times what they paid (QA 34).
+ */
 function convertAmount(amount, from, to, rates) {
   const value = Number(amount) || 0;
   if (!(value > 0) || from === to) return value;
-  return Math.max(1, Math.round((value * rates[from]) / rates[to]));
+  const exact = (value * rates[from]) / rates[to];
+  return exact >= 1 ? Math.round(exact) : Math.max(0.01, Math.round(exact * 100) / 100);
 }
 
 async function itemTitles(db, tenantId, keys) {

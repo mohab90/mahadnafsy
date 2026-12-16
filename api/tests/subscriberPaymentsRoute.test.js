@@ -27,7 +27,7 @@ const NO_RIGHTS = { id: 'st-none', role: 'SALES', data_scope: 'all', permissions
 const SUBSCRIBER = { id: 'sub-1', name: 'Hind', email: 'h@x.test', phone: '01012345678', lead_id: null, assigned_sales_id: null, assigned_cs_id: 'st-coll', tenant_id: TENANT, branch: 'DAQQI', branch_id: 'branch-daqqi', client_code: 'C1' };
 // A date some weeks back, so the test never ages out of the one-year window a payment may be dated in.
 const PAID = new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10);
-const cash = (over = {}) => ({ subscriber_id: 'sub-1', payment: { amount: 1200.5, currency: 'EGP', paymentMethod: 'cash', paymentType: 'OTHER', ...over } });
+const cash = (over = {}) => ({ subscriber_id: 'sub-1', payment: { amount: 1200.5, currency: 'EGP', paymentMethod: 'cash', paymentType: 'OTHER', note: 'رسوم إدارية', ...over } });
 
 const statements = pattern => h.calls.filter(c => pattern.test(c.sql));
 const answerWith = rules => { h.state.answer = sql => { for (const [pattern, rows] of rules) if (pattern.test(sql)) return rows; return undefined; }; };
@@ -144,7 +144,7 @@ test('a branch outside the caller\'s financial scope is refused, not filed under
 });
 
 test('a new client needs manage_subscribers, a name and a phone, a branch, and must not already exist', async () => {
-  const draft = (subscriber, payment = {}) => ({ subscriber, payment: { amount: 500, currency: 'EGP', paymentMethod: 'cash', ...payment } });
+  const draft = (subscriber, payment = {}) => ({ subscriber, payment: { amount: 500, currency: 'EGP', paymentMethod: 'cash', note: 'رسوم إدارية', ...payment } });
   const noRight = await record(RECEPTION, draft({ name: 'New', phone: '01099998888', branch: 'DAQQI' }));
   assert.equal(noRight.status, 403);
   assert.equal(noRight.body.code, 'CANNOT_CREATE_CLIENT');
@@ -168,7 +168,7 @@ test('a collection officer\'s booking of a new client becomes a request for the 
   answerWith([[/SELECT name FROM staff WHERE id=\?/, [{ name: 'Coll' }]]]);
   const res = await record(COLLECTION, {
     subscriber: { name: 'New Client', phone: '01099998888', branch: 'DAQQI', password: 'hunter2-secret' },
-    payment: { amount: '2500.75', currency: 'egp', paymentMethod: 'Vodafone Cash', transactionId: 'VC-SPR-1', paymentType: 'OTHER', status: 'paid' },
+    payment: { amount: '2500.75', currency: 'egp', paymentMethod: 'Vodafone Cash', transactionId: 'VC-SPR-1', paymentType: 'OTHER', note: 'رسوم إدارية', status: 'paid' },
   });
   assert.equal(res.status, 202, JSON.stringify(res.body));
   assert.equal(res.body.status, 'pending_review');
@@ -269,4 +269,14 @@ test('rejecting a request records the reviewer and note, only while it is pendin
 
   h.state.answer = sql => (/SELECT id, requested_by/.test(sql) ? [{ id: 'r-1', requested_by: 'st-coll', status: 'approved', name: 'N' }] : /UPDATE subscriber_requests/.test(sql) ? { affectedRows: 0 } : undefined);
   assert.equal((await reject(ACCOUNTANT)).status, 409, 'a request decided meanwhile is not overwritten');
+});
+
+test('an «other» payment that says nothing of what it is for is refused', async () => {
+  withSubscriber();
+  const bare = await record('owner', cash({ note: undefined, amount: 310 }));
+  assert.equal(bare.status, 400, JSON.stringify(bare.body));
+  assert.equal(bare.body.code, 'PAYMENT_PURPOSE_REQUIRED');
+  const untyped = await record('owner', cash({ note: undefined, paymentType: undefined, amount: 320 }));
+  assert.equal(untyped.body.code, 'PAYMENT_PURPOSE_REQUIRED', 'a payment with no type is «other» and is held to the same rule');
+  assert.equal(statements(/INSERT INTO payments/).length, 0);
 });

@@ -26,7 +26,7 @@ const { ANOTHER_REPS, isCertificateDataRep, repMayWrite, requireCertificateDataW
 const { actorName, logClientEvent } = require('../lib/clientHistory');
 const { sanitize } = require('../lib/helpers');
 const { checkArabicName, checkEnglishName, checkNationalId } = require('../lib/bookingIdentity');
-const { dateOnlyInTimeZone } = require('../lib/dates');
+const { dateOnlyInTimeZone, cairoToday } = require('../lib/dates');
 const { DATES_JOIN, ITEM_ID_SQL, ITEM_JOINS, ITEM_NAME_SQL, NEEDS_DATA, PENDING_SQL, PRIOR_PAID_SQL, datesOfItem, itemOfCertificate, itemOfRequest, missingCertificateData, setClientCertificateName, setClientNationalId, setItemDates } = require('../lib/certificateData');
 const { setClientEnglishName } = require('../lib/clientEnglishName');
 const { logFinancialAudit } = require('../lib/finance');
@@ -1059,16 +1059,17 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     await withFreshCode(code => conn.query(
       `INSERT INTO certificate_requests
          (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, name_en_source, nationality,
-          id_number, status, price, paid_amount, currency, note, tenant_id, requested_at, course_start_date, course_end_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW(), ?, ?)`,
+          id_number, status, price, paid_amount, currency, note, tenant_id, requested_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW())`,
       [requestId, code, subscriberId, track ? null : courseId, track, type, b.customName || null,
         nameForRequest,
         details.nameEn, b.nameEn ? 'staff' : holder?.name_en_source || null,
-       nationality, b.idNumber || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId, details.startDate, details.endDate]
+       nationality, b.idNumber || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId]
     ));
     if (inPounds && finalPrice > 0) await freezeDokkiPrice(conn, { tenantId: req.tenantId, subscriberId, requestId, price: finalPrice });
-    // What the employee typed here is the client's (30 Nov 2026: a second spelling kept on the request alone was read by nobody, so it looked unsaved).
-    await setItemDates(conn, { tenantId: req.tenantId, subscriberId, itemId: track || courseId, start: details.startDate, end: details.endDate, actor: actorName(req) });
+    // What the employee typed here is the client's (30 Nov 2026: a second spelling kept on the request alone was read by nobody, so it looked unsaved) — in one place only
+    // (13 Dec 2026, the owner: «خليه مكان واحد فقط»): under the track, else the course, else the request itself, as every list reads it (ITEM_OF_REQUEST_SQL).
+    await setItemDates(conn, { tenantId: req.tenantId, subscriberId, itemId: track || courseId || requestId, start: details.startDate, end: details.endDate, actor: actorName(req) });
     if (b.nameEn && details.nameEn !== holder?.name_en) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId, nameEn: details.nameEn });
     await conn.commit();
     conn.release();
@@ -1172,6 +1173,20 @@ router.patch('/api/admin/certificate-requests/:id',
           nothingPaid: due > 0 && paidSoFar <= 0,
           paid: paidSoFar, due, remaining: Math.max(0, due - paidSoFar),
         });
+    }
+    // «مش هتتحرك وتتنفذ وتروح الجهه قبل ما يبدا» (13 Dec 2026, the owner): a certificate asked for before its course starts waits for the start.
+    if (PRE_START_STATUSES.has(currentStatus) && STARTS_THE_WORK.has(normalizedStatus)) {
+      const kept = await datesOfItem(conn, { tenantId: req.tenantId, subscriberId: request.subscriber_id, itemId: itemOfRequest(request) });
+      const starts = String(kept.start || '').slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(starts) && starts > cairoToday()) {
+        await conn.rollback();
+        conn.release();
+        conn = null;
+        return res.status(409).json({
+          error: `الكورس لسه مبدأش (بيبدأ ${starts}) — الشهادة متتحركش للجهة قبل بداية الكورس.`,
+          code: 'COURSE_NOT_STARTED', startsOn: starts,
+        });
+      }
     }
     // The work starts only when the client has paid 90% of the COURSE (the agreed price; the certificate's fee is separate).
     if (PRE_START_STATUSES.has(currentStatus) && STARTS_THE_WORK.has(normalizedStatus)) {
@@ -1292,7 +1307,7 @@ router.patch('/api/admin/certificate-requests/:id',
       setImmediate(async () => {
         try {
           const [[row]] = await pool.query(
-            `SELECT s.name, s.email, s.phone, ${ITEM_NAME_SQL} AS course_title
+            `SELECT s.name, s.email, s.phone, s.firebase_uid, ${ITEM_NAME_SQL} AS course_title
              FROM certificate_requests cr
              LEFT JOIN subscribers s ON s.id = cr.subscriber_id AND s.tenant_id=cr.tenant_id
              ${ITEM_JOINS}
@@ -1303,12 +1318,13 @@ router.patch('/api/admin/certificate-requests/:id',
               { name: row.name, email: row.email, phone: row.phone, courseTitle: row.course_title, tenantId: req.tenantId },
               { dedupeKey: `cert_ready:${req.params.id}` }
             );
-            if (row.email) {
+            // To the client's own sign-in, never to a room named by an email (QA 56).
+            if (row.firebase_uid) {
               publishRealtimeEvent('client:certificate-updated', {
                 status: normalizedStatus,
                 courseTitle: row.course_title,
                 message: 'تم تحديث حالة الشهادة الخاصة بك.',
-              }, { room: `user:${String(row.email).toLowerCase().trim()}` }).catch(() => {});
+              }, { room: `user:${row.firebase_uid}` }).catch(() => {});
             }
           }
         } catch (e) { logger.warn('[lifecycle] certificate_ready failed:', e.message); }

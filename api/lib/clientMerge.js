@@ -83,12 +83,88 @@ async function moneyOf(conn, tenantId, ids) {
   return { n: Number(pay.n), total: Math.round(Number(pay.total) * 100), prior: Math.round(Number(prior.total) * 100) };
 }
 
+/**
+ * The facts a client file holds once (a unique key with the client in it), by what makes two rows the same fact. A row of the merged file that the kept file
+ * already holds cannot move (UPDATE IGNORE leaves it); it joins the kept file's row as `join` says, and is removed. A certificate, a certificate request and a
+ * referral code are not here: each has its own code or money, so a second one stays on the closed file and the merge says how many (`left`).
+ */
+const later = (a, b) => (!a || !b ? null : (new Date(a) > new Date(b) ? a : b));
+const earlier = (a, b) => (!a ? b : !b ? a : (new Date(a) < new Date(b) ? a : b));
+const most = (a, b) => (a == null ? b : b == null ? a : Math.max(Number(a), Number(b)));
+/** The access an enrollment gives today, to compare two: open beats closed, full beats limited, more lectures, then the later (or no) end. */
+const accessOf = row => {
+  const open = row.status === 'active' && !row.revoked_at && (!row.expiry_date || new Date(row.expiry_date) > new Date()) ? 1 : 0;
+  const full = String(row.access_type || 'full').toLowerCase() === 'limited' ? 0 : 1;
+  return [open, full, full ? 0 : Number(row.lecture_limit) || 0, row.expiry_date ? new Date(row.expiry_date).getTime() : Infinity];
+};
+const stronger = (a, b) => { const x = accessOf(a); const y = accessOf(b); for (let i = 0; i < x.length; i += 1) if (x[i] !== y[i]) return x[i] > y[i] ? a : b; return a; };
+const SAME_FACT = {
+  enrollments: {
+    by: ['course_id'],
+    join: (kept, other) => {
+      const access = stronger(kept, other);
+      return {
+        status: access.status, access_type: access.access_type, lecture_limit: access.lecture_limit, expiry_date: access.expiry_date,
+        entitlement_source: access.entitlement_source, revoked_at: access.revoked_at, revoked_by: access.revoked_by,
+        enrolled_at: earlier(kept.enrolled_at, other.enrolled_at), progress_percent: most(kept.progress_percent, other.progress_percent),
+        completed_at: earlier(kept.completed_at, other.completed_at), certificate_issued: most(kept.certificate_issued, other.certificate_issued),
+        certificate_issued_at: earlier(kept.certificate_issued_at, other.certificate_issued_at), attended_lectures: most(kept.attended_lectures, other.attended_lectures),
+        course_start_date: kept.course_start_date || other.course_start_date, course_end_date: kept.course_end_date || other.course_end_date,
+      };
+    },
+  },
+  lecture_progress: { by: ['lecture_id'], join: (kept, other) => ({ progress_pct: most(kept.progress_pct, other.progress_pct), completed_at: earlier(kept.completed_at, other.completed_at) }) },
+  lecture_completions: { by: ['lecture_id'] },
+  daqqi_attendees: {
+    by: ['round_id'],
+    join: (kept, other) => ({ booked_at: earlier(kept.booked_at, other.booked_at), amount_paid: most(kept.amount_paid, other.amount_paid), attended_lectures: most(kept.attended_lectures, other.attended_lectures) }),
+  },
+  daqqi_attendance_events: { by: ['round_id', 'session_number'] },
+  live_stream_attendance: { by: ['stream_id'] },
+  cohort_members: { by: ['cohort_id'] },
+  community_post_likes: { by: ['post_id'] },
+  forum_upvotes: { by: ['post_id'] },
+  course_ratings: { by: ['course_id'] },
+  dokki_certificate_request_items: { by: ['request_id'] },
+  client_course_dates: { by: ['item_id'], join: (kept, other) => Object.fromEntries(Object.keys(other).filter(c => !['tenant_id', 'subscriber_id', 'item_id'].includes(c) && kept[c] == null && other[c] != null).map(c => [c, other[c]])) },
+  subscriber_course_branches: { by: ['item_key'] },
+  // The same payment's points written to both files: counting them twice was the duplicate.
+  loyalty_ledger: { by: ['reference_type', 'reference_id'] },
+  purged_institute_certificates: { by: ['course_id'] },
+  backfill_263_dokki_owners: { by: [] },
+  client_list_facts: { by: [] },
+};
+
+/** The rows of `spec` that stayed on the merged file: each joins the kept file's same fact and is removed. Returns { table, key, keptBefore, dropped } or null. */
+async function settleLeftovers(conn, { spec, where, params, keepId, tenantId }) {
+  const fact = SAME_FACT[spec.table];
+  if (!fact) return null;
+  const [rows] = await conn.query(`SELECT * FROM ${spec.table} WHERE ${where}`, params);
+  if (!rows.length) return null;
+  const out = { table: spec.table, column: spec.column, key: spec.key, keptBefore: [], dropped: [] };
+  for (const row of rows) {
+    const match = [`${spec.column} = ?`, ...fact.by.map(column => `${column} = ?`), ...(spec.tenant ? ['tenant_id = ?'] : [])];
+    const [[kept]] = await conn.query(`SELECT * FROM ${spec.table} WHERE ${match.join(' AND ')} FOR UPDATE`, [keepId, ...fact.by.map(column => row[column]), ...(spec.tenant ? [tenantId] : [])]);
+    if (!kept) continue;
+    const set = fact.join ? fact.join(kept, row) : {};
+    const changed = Object.keys(set).filter(column => column in kept && String(set[column] ?? '') !== String(kept[column] ?? '') && !(set[column] instanceof Date && kept[column] instanceof Date && +set[column] === +kept[column]));
+    if (changed.length) {
+      out.keptBefore.push(kept);
+      await conn.query(`UPDATE ${spec.table} SET ${changed.map(column => `${column} = ?`).join(', ')} WHERE ${spec.key.map(column => `${column} = ?`).join(' AND ')}`,
+        [...changed.map(column => set[column]), ...spec.key.map(column => kept[column])]);
+    }
+    await conn.query(`DELETE FROM ${spec.table} WHERE ${spec.key.map(column => `${column} = ?`).join(' AND ')}`, spec.key.map(column => row[column]));
+    out.dropped.push(row);
+  }
+  return out.dropped.length ? out : null;
+}
+
 /** Merges one client file into another inside `conn`'s transaction; returns its backup. */
 async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor, reason = 'نفس الرقم' }) {
   const [[keep]] = await conn.query('SELECT * FROM subscribers WHERE tenant_id = ? AND id = ? FOR UPDATE', [tenantId, keepId]);
   const [[gone]] = await conn.query('SELECT * FROM subscribers WHERE tenant_id = ? AND id = ? FOR UPDATE', [tenantId, mergeId]);
   if (!keep || !gone) throw new Error(`client missing: ${keepId} / ${mergeId}`);
-  const backup = { keep, gone, moved: [] };
+  const backup = { keep, gone, moved: [], settled: [] };
   // A file staff had already closed moves nothing: its payments were mostly typed again on the live file (the 900 of 30 Sep in both «أمل رجب» files, 3 Dec
   // 2026), and moving them would count that money twice. It only gives up its number, which is what kept the one phone format from finishing.
   const closed = Boolean(gone.deleted_at);
@@ -98,6 +174,10 @@ async function mergeClient(conn, { tenantId, keepId, mergeId, tables, actor, rea
     const [rows] = await conn.query(`SELECT * FROM ${spec.table} WHERE ${where}`, params);
     if (!rows.length) continue;
     await conn.query(`UPDATE IGNORE ${spec.table} SET ${spec.column} = ? WHERE ${where}`, [keepId, ...params]);
+    // What could not move is a fact the kept file already holds (the same course, lecture, round …): it joins the kept file's row and goes (the owner, 14 Dec
+    // 2026: «يبقي حساب واحد عليه كل حجوزاته ومدفوعاته» — a course in both files no longer stays on the closed one).
+    const settled = await settleLeftovers(conn, { spec, where, params, keepId, tenantId });
+    if (settled) backup.settled.push(settled);
     const [[{ left }]] = await conn.query(`SELECT COUNT(*) AS \`left\` FROM ${spec.table} WHERE ${where}`, params);
     backup.moved.push({ table: spec.table, column: spec.column, key: spec.key, rows, left: Number(left) });
   }
@@ -141,6 +221,20 @@ const asStored = value => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2
 
 /** Puts one merge back from its backup: the moved rows to the other file, both files' columns as they were. */
 async function undoClient(conn, tenantId, entry) {
+  // First what joined the kept file's rows: the merged file's rows come back as they were and the kept rows take their own figures again. Then the rows
+  // that moved go back; a kept file's own row under a key that names the client stays, because the merged file's row is back under it.
+  for (const settled of entry.settled || []) {
+    for (const row of settled.dropped) {
+      const columns = Object.keys(row);
+      await conn.query(`INSERT IGNORE INTO ${settled.table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, columns.map(column => asStored(row[column])));
+    }
+    for (const row of settled.keptBefore) {
+      const columns = Object.keys(row).filter(column => !settled.key.includes(column));
+      if (!columns.length) continue;
+      await conn.query(`UPDATE ${settled.table} SET ${columns.map(column => `${column} = ?`).join(', ')} WHERE ${settled.key.map(column => `${column} = ?`).join(' AND ')}`,
+        [...columns.map(column => asStored(row[column])), ...settled.key.map(column => asStored(row[column]))]);
+    }
+  }
   for (const moved of entry.moved) {
     for (const row of moved.rows) {
       const keyColumns = moved.key;
@@ -349,6 +443,7 @@ const pick = (row, columns) => Object.fromEntries(columns.map(column => [column,
 const undoRecord = entry => ({
   keep: pick(entry.keep, FILE_COLUMNS), gone: pick(entry.gone, FILE_COLUMNS), set: entry.set, closed: entry.closed,
   moved: entry.moved.map(moved => ({ table: moved.table, column: moved.column, key: moved.key, left: moved.left, rows: moved.rows.map(row => pick(row, moved.key)) })),
+  settled: entry.settled || [],
 });
 
 /**

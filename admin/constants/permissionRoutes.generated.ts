@@ -82,11 +82,11 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_hr": {
     "read": 19,
-    "write": 68
+    "write": 71
   },
   "manage_inbox": {
     "read": 13,
-    "write": 22
+    "write": 23
   },
   "manage_instructors": {
     "read": 0,
@@ -118,7 +118,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_payments": {
     "read": 12,
-    "write": 8
+    "write": 9
   },
   "manage_sales_team": {
     "read": 4,
@@ -129,8 +129,8 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 1
   },
   "manage_settings": {
-    "read": 8,
-    "write": 27
+    "read": 7,
+    "write": 24
   },
   "manage_staff": {
     "read": 1,
@@ -138,7 +138,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_subscribers": {
     "read": 8,
-    "write": 15
+    "write": 16
   },
   "manage_testimonials": {
     "read": 0,
@@ -185,7 +185,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 3
   },
   "view_hr": {
-    "read": 45,
+    "read": 46,
     "write": 1
   },
   "view_join_us": {
@@ -242,6 +242,6 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "view_subscribers": {
     "read": 20,
-    "write": 3
+    "write": 2
   }
 };

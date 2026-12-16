@@ -1,7 +1,7 @@
 'use strict';
 /**
  * 16 Nov 2026 full test: the consultations page offered the express session «متاحة 24/7» at 300 while «0 معالج متاح», and the server refused every booking («سعر الجلسة السريعة لسه متحددش»).
- * A service with no price in the visitor's currency or no active therapist is shown as «قريباً», not offered. The rule runs as the browser does (client/lib/consultations.ts, bundled).
+ * A service with no price in the visitor's currency or no active therapist is shown as «قريباً», not offered. The rule runs as the browser does (shared/consultations.ts, bundled).
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,7 +11,7 @@ const ROOT = path.join(__dirname, '..', '..');
 let rule = null;
 try {
   const esbuild = require(path.join(ROOT, 'admin', 'node_modules', 'esbuild'));
-  const out = esbuild.buildSync({ entryPoints: [path.join(ROOT, 'client', 'lib', 'consultations.ts')], bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent' });
+  const out = esbuild.buildSync({ entryPoints: [path.join(ROOT, 'shared', 'consultations.ts')], bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent' });
   const module_ = { exports: {} };
   new Function('module', 'exports', 'require', out.outputFiles[0].text)(module_, module_.exports, require);
   rule = module_.exports;

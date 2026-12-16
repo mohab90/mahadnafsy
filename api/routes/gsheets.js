@@ -101,8 +101,12 @@ router.post('/api/admin/leads/gsheet-sync', requireAuth, requireAdmin, requirePe
     const rotation = createRepRotation(reps, { mode: autoAssign });
     // Deleted (hidden) and merged leads count as already imported, or every
     // lead an admin deletes comes straight back on the next sync.
-    const [existing] = await pool.execute('SELECT phone FROM leads WHERE tenant_id=?', [req.tenantId]);
-    const knownPhones = new Set(existing.map(row => toIdentity(row.phone)).filter(Boolean));
+    const [existing] = await pool.execute('SELECT phone, email FROM leads WHERE tenant_id=?', [req.tenantId]);
+    // A client on the books is somebody already there too, by either number, and so is an email on a lead or a client
+    // (13 Dec 2026, the owner: no one twice by phone or email) — the same rule as the automatic sync (lib/sheets.js).
+    const [clients] = await pool.execute('SELECT phone, phone2, email FROM subscribers WHERE tenant_id=?', [req.tenantId]);
+    const knownPhones = new Set([...existing.map(row => row.phone), ...clients.flatMap(row => [row.phone, row.phone2])].map(toIdentity).filter(Boolean));
+    const knownEmails = new Set([...existing, ...clients].map(row => String(row.email || '').trim().toLowerCase()).filter(Boolean));
 
     let imported = 0, skipped = 0;
     const dataLines = table.slice(1);
@@ -140,8 +144,11 @@ router.post('/api/admin/leads/gsheet-sync', requireAuth, requireAdmin, requirePe
 
       if (phone) {
         if (identity && knownPhones.has(identity)) { skipped++; continue; }
-        if (identity) knownPhones.add(identity);
       }
+      const mail = email.toLowerCase();
+      if (mail && knownEmails.has(mail)) { skipped++; continue; }
+      if (identity) knownPhones.add(identity);
+      if (mail) knownEmails.add(mail);
 
       const rep = rotation.next({ source: source || 'Google Sheet', courseIds: courseId ? [courseId] : [] });
       const salesId = rep?.id || null, salesName = rep?.name || null;

@@ -133,7 +133,7 @@ export default function HrAnalyticsTab({ notify }: Props) {
                   <tr key={d.id}>
                     <td className="px-4 py-2.5 font-medium text-gray-800">{d.name}</td>
                     <td className="px-4 py-2.5 text-center text-gray-600">{d.headcount}</td>
-                    <td className="px-4 py-2.5 text-center text-gray-600">{fmt(d.avg_salary)} ج.م</td>
+                    <td className="px-4 py-2.5 text-center text-gray-600">{d.avg_salary == null ? '—' : `${fmt(d.avg_salary)} ج.م`}</td>
                   </tr>
                 ))}
               </tbody>

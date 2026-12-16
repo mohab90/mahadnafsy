@@ -1,6 +1,7 @@
 // The draft the payment dialog edits, and an empty one. Imported through components/PaymentModal.tsx by the screens
 // that open the dialog, which is why it re-exports them.
 import { cairoDateOnly } from '../../../shared/cairoDate';
+import { arabicNameProblem, englishNameProblem } from '../../lib/bookingIdentity';
 import type { PriceTierKey } from '../../lib/catalogPricing';
 import type { PaymentItemType } from '../../types';
 import type { SharedPhone } from '../SharedPhonePanel';
@@ -126,3 +127,17 @@ export const blankPaymentDraft = (opts?: {
   phoneConfirmed: false,
   itemTitle: '',
 });
+
+/**
+ * The names already on file, offered to a draft that has none yet: the Arabic one from the client's (or the new person's) name, and the English one from the
+ * client's file (QA item 9: the dialog filled the Arabic one only, and asked for the English one for every new certificate of a client whose file has it).
+ * Offered, not assumed — the desk still confirms them. Only what a draft is missing, and only a name the checks would take.
+ */
+export function namesOnFile(draft: Pick<PaymentDraft, 'name' | 'nameAr' | 'nameEn'>, subject: { mode: 'lead' | 'subscriber' | 'new'; name?: string; nameEn?: string | null }): Partial<PaymentDraft> {
+  const offered: Partial<PaymentDraft> = {};
+  const known = String((subject.mode === 'new' ? draft.name : subject.name) || '').trim();
+  if (!draft.nameAr && known && !arabicNameProblem(known)) offered.nameAr = known;
+  const knownEn = subject.mode === 'new' ? '' : String(subject.nameEn || '').replace(/\s+/g, ' ').trim();
+  if (!draft.nameEn && knownEn && !englishNameProblem(knownEn)) offered.nameEn = knownEn;
+  return offered;
+}

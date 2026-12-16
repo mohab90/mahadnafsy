@@ -3,7 +3,7 @@ import { Radio, Square, Users, Video } from 'lucide-react';
 import { mysqlAdmin } from '../lib/mysqlapi';
 import { cairoDateTime } from '../../shared/cairoDate';
 import { promptDialog } from '../../shared/ui/promptDialog';
-import { webLink } from '../lib/webLink';
+import { webLink } from '../../shared/links/webLink';
 
 // «لايفاتي» (8 Oct 2026): «حساب لمحاضر يدخل علي السيستم بصلاحيه محاضر ويقدر يفتح
 // اللايف». The lives the administration set with this lecturer's account: open

@@ -69,7 +69,8 @@ export function offerIsShown(content: OfferContent, now: number = Date.now()): b
 }
 
 export function offerDiscountPercent(content: OfferContent): number {
-  const pct = num(content['home.offer.discountPercent'] ?? 45);
+  // No discount the marketing team did not type (QA 33): a default 45% struck out a price nobody charged.
+  const pct = num(content['home.offer.discountPercent'] ?? 0);
   return pct > 0 && pct < 100 ? pct : 0;
 }
 
@@ -160,4 +161,27 @@ export function popupWasSeen(
   if (frequency === 'once') return true;
   if (frequency === 'session') return true; // read from sessionStorage, so any record is this session's
   return now - seen.at < 24 * 3600_000;
+}
+
+/**
+ * The two prices as the home page prints them, or null: nothing to print (QA 33). The offer's numbers first, else the text marketing typed; never a
+ * price of the page's own — «4500 ← 2500» in the visitor's currency stood on the home page whenever no offer was set, and checkout charged the real one.
+ * `oldPrice` is null when there is no lower price to strike out.
+ */
+export function offerPriceText(
+  content: OfferContent,
+  prices: { oldPrice: number; newPrice: number } | null,
+  currency: OfferCurrency,
+  symbol: string,
+): { oldPrice: string | null; newPrice: string } | null {
+  if (prices) return { newPrice: `${prices.newPrice} ${symbol}`, oldPrice: prices.oldPrice > prices.newPrice ? `${prices.oldPrice} ${symbol}` : null };
+  const typedNew = content[`home.offer.newPrice.${currency}`] || content['home.offer.newPrice'];
+  if (!typedNew) return null;
+  return { newPrice: typedNew, oldPrice: content[`home.offer.oldPrice.${currency}`] || content['home.offer.oldPrice'] || null };
+}
+
+/** The discount line: marketing's own words, else its percent; null when neither was set. */
+export function offerDiscountText(content: OfferContent): string | null {
+  const pct = offerDiscountPercent(content);
+  return content['home.offer.discount'] || (pct ? `خصم ${pct}%` : null);
 }

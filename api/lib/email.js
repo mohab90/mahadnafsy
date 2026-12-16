@@ -14,6 +14,7 @@ const { getBrandSettings } = require('./brandSettings');
 const { getTenantSetting } = require('./tenantSettings');
 const { resolveSecret } = require('./secretResolver');
 const { DEFAULT_TENANT } = require('../middleware/tenantContext');
+const { DEFAULT_SITE_URL } = require('./siteUrl');
 
 const DEFAULTS = {
   smtpHost: process.env.SMTP_HOST || 'smtp.hostinger.com',
@@ -27,7 +28,7 @@ const DEFAULTS = {
   headerSubtitle: 'mahadnafsy.com',
   logoUrl: 'https://mahadnafsy.com/logo.png',
   footerText: 'هذا البريد أُرسل تلقائياً — يُرجى عدم الرد عليه',
-  websiteUrl: 'https://mahadnafsy.com',
+  websiteUrl: DEFAULT_SITE_URL,
 };
 
 const configCache = new Map();
@@ -276,17 +277,28 @@ function assertRecipientAccepted(to, info) {
   return info;
 }
 
+// The address a mail leaves from is always the configured sender. Callers used
+// to pass process.env.SMTP_USER as `from`, which on Brevo is the SMTP login,
+// not an approved sender, and Brevo refused every such mail (14 Dec 2026: the
+// daily report and the 08:00 follow-up reminders). A display name the caller
+// gives is kept; its address is not.
+function approvedFrom(c, callerFrom) {
+  const match = typeof callerFrom === 'string' ? callerFrom.match(/^\s*"?([^"<]*?)"?\s*<[^>]*>\s*$/) : null;
+  const name = (match && match[1].trim()) || (callerFrom && typeof callerFrom === 'object' && callerFrom.name) || c.senderName;
+  return `"${String(name).replace(/"/g, '')}" <${c.senderAddress}>`;
+}
+
 // Backward-compatible `mailer` facade: existing `mailer.sendMail(opts)` calls
-// now go through the configured transport, with the configured sender as the
-// default `from`. If a caller passes raw `html`, it is sent as-is.
+// go through the configured transport and always from the configured sender.
+// If a caller passes raw `html`, it is sent as-is.
 const mailer = {
   async sendMail(opts) {
     const tenantId = opts?.tenantId || DEFAULT_TENANT;
     try {
       const c = await getEmailConfig(tenantId);
       const transport = await getTransport(tenantId);
-      const { tenantId: _tenantId, ...mailOptions } = opts || {};
-      const info = await transport.sendMail({ from: `"${c.senderName}" <${c.senderAddress}>`, ...mailOptions });
+      const { tenantId: _tenantId, from: callerFrom, ...mailOptions } = opts || {};
+      const info = await transport.sendMail({ ...mailOptions, from: approvedFrom(c, callerFrom) });
       assertRecipientAccepted(mailOptions.to, info);
       recordDelivery(tenantId, null);
       return info;

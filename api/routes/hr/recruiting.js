@@ -5,6 +5,7 @@ const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaff
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { requireRecruiting, applicantReachSql, applicantInReach, outOfRecruitReach } = require('../../lib/branchHr');
 const { parseInterviewAt, webAddress } = require('../../lib/joinApplication');
+const { existingApplicant, lockApplicant, releaseApplicant, ALREADY_APPLIED } = require('../../lib/sameApplicant');
 const { cairoToday } = require('../../lib/dates');
 const { applicationFollowsApplicant } = require('../../lib/recruitmentLink');
 const { interviewFilterSql, interviewFormSql, interviewHeldSql, pageOf } = require('../../lib/recruitmentFilters');
@@ -472,6 +473,7 @@ router.get('/api/admin/hr/jobs/:jobId/applicants', requireAuth, requireAdminOrSt
 router.post('/api/admin/hr/jobs/:jobId/applicants', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
+  let lock = null;
   try {
     const { name, email, phone, cv_url, notes, stage } = req.body;
     const validationError = validateApplicant(req.body);
@@ -485,7 +487,14 @@ router.post('/api/admin/hr/jobs/:jobId/applicants', requireAuth, requireAdminOrS
       return res.status(400).json({ error: "stage must be 'interview' when provided" });
     }
     const id = uuidv4();
+    // One person, one application to one opening (lib/sameApplicant.js), as on the website form.
+    lock = await lockApplicant(conn, req.tenantId, { phone, email });
     await conn.beginTransaction(); transactionStarted = true;
+    const same = await existingApplicant(conn, { tenantId: req.tenantId, jobId: req.params.jobId, phone, email });
+    if (same) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(409).json({ error: `${same.name || 'المتقدم ده'} متقدّم على الوظيفة دي بالفعل بنفس الرقم أو الإيميل.`, code: ALREADY_APPLIED, applicantId: same.id });
+    }
     // A candidate added here used to keep only name/email/phone/cv/notes, while
     // the website form collects education, years and places of experience,
     // branch, specialty and applicant type. So the same person looked far
@@ -537,7 +546,7 @@ router.post('/api/admin/hr/jobs/:jobId/applicants', requireAuth, requireAdminOrS
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[hr/applicant/create]', e.message);
     hrError(res, e);
-  } finally { conn.release(); }
+  } finally { await releaseApplicant(conn, lock); conn.release(); }
 });
 
 // Update applicant (stage, notes, etc.)

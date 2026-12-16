@@ -26,11 +26,14 @@ import { arabicNameProblem, englishNameProblem, nationalIdIsEgyptian, nationalId
 import { cairoDateOnly } from '../../../shared/cairoDate';
 import { certificateDetailsProblem as certificateDetailsIssue, hasExtraCertificate } from './certificateDetails';
 import { priceIn, useExtraItemsCatalog } from '../../lib/extraItemsCatalog';
-import type { ExtraPayItem, PaymentDraft } from './paymentDraft';
+import { namesOnFile, type ExtraPayItem, type PaymentDraft } from './paymentDraft';
 import { type PrintData } from './PrintReceiptModal';
 import { clientHoldings } from './clientHoldings';
 import type { PaymentModalProps } from './paymentModalTypes';
 import { bookingBoxes, bookingBranchOptions, bookingTiers, deskBranchOf, startingBranch } from './bookingChoices';
+
+/** A difference under this many pounds is a transfer's leftover, not a balance — the server's rule is api/lib/smallLeftover.js. */
+const SMALL_LEFTOVER_EGP = 200;
 
 export function usePaymentModalModel({
   mode, subject, draft, setDraft, onSubmit, onClose,
@@ -101,10 +104,10 @@ export function usePaymentModalModel({
 
   // The real name is often already on file: a client booked before, or a lead
   // that typed it. Offered, not assumed — the desk still confirms it.
+  // The English name too (QA item 9): the dialog filled the Arabic one only, and asked for the English one for every new certificate of a client whose file has it.
   useEffect(() => {
-    if (d.nameAr) return;
-    const known = mode === 'new' ? d.name : subject.name;
-    if (known && !arabicNameProblem(known)) setDraft({ ...d, nameAr: known.trim() });
+    const offered = namesOnFile(d, { mode, name: subject.name, nameEn: subject.nameEn });
+    if (Object.keys(offered).length) setDraft({ ...d, ...offered });
     // Once per client opened: on the draft it would refill a name the desk has just cleared.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subject.id]);
@@ -470,7 +473,9 @@ export function usePaymentModalModel({
     // A carnet or a book names «الكورس المرتبط» without paying for it, so it is
     // never «over the remaining» on that course (8 Oct 2026).
     const left = d.paymentType === 'course' && chosen && _effPx > 0 ? Math.max(0, _effPx - chosen.paid) : null;
-    if (!upgrading && left !== null && _amtPaid > left && !await confirmDialog({
+    // A pound difference under 200 is a transfer's leftover, not the client's credit (13 Dec 2026, the owner — api/lib/smallLeftover.js): nothing to ask.
+    const leftover = left !== null && d.currency === 'EGP' && _amtPaid - left < SMALL_LEFTOVER_EGP;
+    if (!upgrading && left !== null && _amtPaid > left && !leftover && !await confirmDialog({
       title: 'المبلغ أكبر من المتبقي',
       message: `${_amtPaid.toLocaleString('ar-EG-u-nu-latn')} ${d.currency} أكبر من المتبقي على «${chosen?.label}» (${left.toLocaleString('ar-EG-u-nu-latn')}). الزيادة (${(_amtPaid - left).toLocaleString('ar-EG-u-nu-latn')} ${d.currency}) هتتسجل رصيد للعميل. تسجّلها؟`,
       confirmLabel: 'سجّلها',

@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { Facebook, Youtube, Instagram, Mail, Phone, MapPin, MessageCircle, BadgeCheck, Search } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useSiteData } from '../context/SiteDataContext';
-import { instituteWhatsApp } from '../lib/whatsappLink';
+import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import { BRAND_LOGO, logoFallback, useLogoUrl } from '../lib/brand';
 import { cdnImg } from '../lib/img';
+// The institute's phone, email and address fall back to the one set of defaults the settings are seeded with.
+import { defaultContent } from '../../shared/siteContentDefaults';
 
 // «ايقونة البحث عن شهادة يكتب كود الشهادة تفتح توثيقها للعميل»: the code is typed here and the verification
 // page opens (pages/CertificateVerify.tsx) — for every certificate the institute issues.
@@ -39,11 +41,12 @@ const CertificateCheck: React.FC = () => {
 const Footer: React.FC<{ mini?: boolean }> = ({ mini }) => {
   const { content, bundles } = useSiteData();
   const logoUrl = useLogoUrl(content['institute.logo'], BRAND_LOGO);
-  const topBundles = bundles.slice(0, 7);
+  // Every track is linked from every page; the eighth was left out (SEO review of 10 Dec 2026).
+  const topBundles = bundles.slice(0, 10);
 
-  const phone = content['footer.phone'] || '+20 100 000 0000';
-  const email = content['footer.email'] || 'info@psy-institute.com';
-  const address = content['footer.address'] || 'القاهرة، مصر الجديدة';
+  const phone = content['footer.phone'] || defaultContent['footer.phone'];
+  const email = content['footer.email'] || defaultContent['footer.email'];
+  const address = content['footer.address'] || defaultContent['footer.address'];
   const facebook = content['footer.facebook'] || '';
   const instagram = content['footer.instagram'] || '';
   const youtube = content['footer.youtube'] || '';

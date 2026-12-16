@@ -8,24 +8,26 @@
 // Now a certificate with no English name, or whose course has no English title,
 // is not printed: it says which one is missing and where to add it.
 
+const { cleanNameText } = require('./nameText');
+
 const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 const HAS_LETTER = /[A-Za-z]/;
 
 /** English text: it has Latin letters and no Arabic ones. */
 function isEnglish(value) {
-  const text = String(value ?? '').trim();
+  const text = cleanNameText(value);
   return text.length > 0 && HAS_LETTER.test(text) && !ARABIC.test(text);
 }
 
 /** The client's English name as the certificate prints it (upper case), or null. */
 function certificateName(nameEn) {
-  return isEnglish(nameEn) ? String(nameEn).replace(/\s+/g, ' ').trim().toUpperCase() : null;
+  return isEnglish(nameEn) ? cleanNameText(nameEn).toUpperCase() : null;
 }
 
 /** The course's English title: the English title, else the main title when it is English; or null. */
 function certificateCourse({ title_en: titleEn, title } = {}) {
-  if (isEnglish(titleEn)) return String(titleEn).replace(/\s+/g, ' ').trim();
-  if (isEnglish(title)) return String(title).replace(/\s+/g, ' ').trim();
+  if (isEnglish(titleEn)) return cleanNameText(titleEn);
+  if (isEnglish(title)) return cleanNameText(title);
   return null;
 }
 

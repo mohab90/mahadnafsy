@@ -49,6 +49,9 @@ const FIELDS = {
   id: ['settlement id', 'settlement no', 'settlement number', 'settlement ref', 'payout id', 'transfer id', 'batch id', 'reference', 'ref', 'id', 'رقم التسوية', 'رقم التحويل', 'المرجع', 'مرجع'],
   net: ['net amount', 'net settlement', 'net settled', 'settled amount', 'net', 'payout amount', 'صافي المبلغ', 'صافي', 'المبلغ الصافي', 'المبلغ المحول', 'المبلغ المسوى'],
   amount: ['amount', 'total amount', 'settlement amount', 'المبلغ', 'قيمة التسوية', 'اجمالي المبلغ', 'إجمالي المبلغ'],
+  // What the clients paid before Paymob took its share, and that share: the gap is Paymob's fee (the owner, 14 Dec 2026: «سجل اي مصاريف في الحسابات»).
+  gross: ['gross amount', 'gross', 'gross settlement', 'المبلغ الإجمالي', 'الإجمالي', 'الاجمالي'],
+  fee: ['fees', 'fee', 'total fees', 'total fee', 'paymob fees', 'processing fees', 'commission', 'commissions', 'عمولة', 'العمولة', 'عمولات', 'العمولات', 'رسوم', 'الرسوم'],
   date: ['settlement date', 'settled at', 'settled on', 'payout date', 'transfer date', 'paid at', 'value date', 'date', 'created at', 'تاريخ التسوية', 'تاريخ التحويل', 'التاريخ'],
   currency: ['currency', 'ccy', 'العملة'],
   status: ['status', 'settlement status', 'الحالة'],
@@ -94,10 +97,19 @@ function parseDate(raw) {
 }
 
 /** Paymob's id as a key the withdrawals table accepts (idempotency.js: 8–64 of A-Za-z0-9_-). */
-function keyOfSettlement(id) {
+function keyOfSettlement(id, prefix = KEY_PREFIX) {
   const clean = String(id).trim().replace(/[^A-Za-z0-9_-]+/g, '_');
-  const key = `${KEY_PREFIX}${clean}`;
-  return key.length <= 64 ? key : `${KEY_PREFIX}${crypto.createHash('sha256').update(String(id)).digest('hex').slice(0, 40)}`;
+  const key = `${prefix}${clean}`;
+  return key.length <= 64 ? key : `${prefix}${crypto.createHash('sha256').update(String(id)).digest('hex').slice(0, 40)}`;
+}
+const FEE_PREFIX = 'pmfee-';
+/** The expense account Paymob's fees go to, made in the chart on first use (beside 5870 «عمولات تحويل وسحب»). */
+const FEE_ACCOUNT = { code: '5875', name: 'عمولات Paymob' };
+async function ensureFeeAccount(db, tenantId) {
+  await db.query(
+    `INSERT INTO tenant_chart_of_accounts (tenant_id, code, name, type, is_active) VALUES (?,?,?, 'expense', 1)
+     ON DUPLICATE KEY UPDATE is_active = 1`, [tenantId, FEE_ACCOUNT.code, FEE_ACCOUNT.name]);
+  return FEE_ACCOUNT.code;
 }
 
 /**
@@ -118,7 +130,12 @@ function parseSettlementTable(table) {
     const cell = field => (index[field] === undefined ? '' : row[index[field]]);
     const status = String(cell('status') ?? '').trim();
     if (status && NOT_SETTLED.test(status) && !SETTLED.test(status)) { skipped.push({ line, reason: `الحالة «${status}» — لسه مش اتسوّت` }); return; }
-    const amount = parseAmount(index.net !== undefined && String(cell('net') ?? '').trim() !== '' ? cell('net') : cell('amount'));
+    const hasNet = index.net !== undefined && String(cell('net') ?? '').trim() !== '';
+    const amount = parseAmount(hasNet ? cell('net') : cell('amount'));
+    // Paymob's fee on this payout: its own column, else what the clients paid less what reached the bank.
+    const typedFee = parseAmount(cell('fee'));
+    const gross = parseAmount(index.gross !== undefined ? cell('gross') : hasNet ? cell('amount') : '');
+    const fee = typedFee > 0 ? round2(typedFee) : hasNet && gross > amount ? round2(gross - amount) : 0;
     const date = parseDate(cell('date'));
     if (!(amount > 0)) { skipped.push({ line, reason: 'المبلغ مش رقم موجب' }); return; }
     if (!date) { skipped.push({ line, reason: 'التاريخ مش مفهوم' }); return; }
@@ -128,7 +145,7 @@ function parseSettlementTable(table) {
     const id = own || `${date}-${amount}-${currency}`;
     if (seen.has(id)) { skipped.push({ line, reason: 'نفس رقم التسوية متكرر في الملف' }); return; }
     seen.add(id);
-    settlements.push({ id, date, amount, currency, note: own ? '' : 'من غير رقم تسوية — اتحدّدت بالتاريخ والمبلغ' });
+    settlements.push({ id, date, amount, currency, ...(fee > 0 ? { fee } : {}), note: own ? '' : 'من غير رقم تسوية — اتحدّدت بالتاريخ والمبلغ' });
   });
   return { settlements, skipped };
 }
@@ -244,12 +261,23 @@ async function recordSettlements(tenantId, settlements, { actor = 'Paymob', toda
       const done = await withdraw(conn, {
         tenantId, actor, today,
         input: {
-          method: PAYMOB, currency: item.currency, amount: item.amount, kind: 'transfer', toMethod: bank, date: item.date, force: true, idempotencyKey: keyOfSettlement(item.id),
+          method: PAYMOB, currency: item.currency, amount: item.amount, kind: 'transfer', toMethod: bank, date: item.date, force: true, forceReason: 'تسوية بتقرير Paymob نفسه', idempotencyKey: keyOfSettlement(item.id),
           note: `تسوية Paymob ${/^\d{4}-\d{2}-\d{2}-/.test(item.id) ? '' : `#${item.id}`}`.trim(),
         },
       });
       if (done.repeated) { await conn.rollback(); result.already += 1; continue; }
       await logFinancialAudit({ entityType: 'cash_box', entityId: PAYMOB, action: 'paymob_settlement', oldData: { balance: done.before }, newData: { balance: done.after, settlement: item.id, to: bank }, amount: -item.amount, actor, tenantId, db: conn, strict: true });
+      // Paymob's fee never reaches the bank: it leaves the Paymob box as an expense, or the box keeps money that is not there.
+      if (Number(item.fee) > 0) {
+        const fee = await withdraw(conn, {
+          tenantId, actor, today,
+          input: {
+            method: PAYMOB, currency: item.currency, amount: round2(item.fee), kind: 'expense', accountCode: await ensureFeeAccount(conn, tenantId), date: item.date, force: true, forceReason: 'عمولة بتقرير Paymob نفسه',
+            idempotencyKey: keyOfSettlement(item.id, FEE_PREFIX), note: `عمولة Paymob على التسوية ${/^\d{4}-\d{2}-\d{2}-/.test(item.id) ? '' : `#${item.id}`}`.trim(),
+          },
+        });
+        if (!fee.repeated) result.fees = round2((result.fees || 0) + Number(item.fee));
+      }
       await conn.commit();
       result.recorded += 1;
     } catch (error) {
@@ -289,4 +317,4 @@ async function listRecorded(tenantId, { limit = 30, db = pool } = {}) {
   return rows.map(row => ({ id: row.id, date: row.withdrawn_on instanceof Date ? row.withdrawn_on.toISOString().slice(0, 10) : String(row.withdrawn_on).slice(0, 10), amount: Number(row.amount), currency: row.currency, to: row.to_method, note: row.note, voided: Boolean(row.voided_at) }));
 }
 
-module.exports = { DEFAULT_SETTINGS, KEY_PREFIX, fetchSettlementsFromApi, getSettings, keyOfSettlement, listRecorded, parseSettlementPayload, parseSettlementTable, previewSettlements, pullFromPaymob, recordSettlements, saveSettings };
+module.exports = { DEFAULT_SETTINGS, FEE_ACCOUNT, KEY_PREFIX, fetchSettlementsFromApi, getSettings, keyOfSettlement, listRecorded, parseSettlementPayload, parseSettlementTable, previewSettlements, pullFromPaymob, recordSettlements, saveSettings };

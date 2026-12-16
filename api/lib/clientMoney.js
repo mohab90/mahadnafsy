@@ -118,11 +118,13 @@ async function clientMoney(db, { tenantId, subscriberId }) {
   });
 
   // Extras: a carnet, a book, a consultation is its own service, priced from its list when it has one, else by what its booking recorded.
+  // A consultation with no title (card payments before QA 30) is each its own service: grouped by an empty title, three consultations read as one
+  // priced once and paid three times.
   const [extraRows] = await db.query(
-    `SELECT payment_type, item_title, currency, SUM(CASE WHEN status='paid' THEN amount ELSE 0 END) AS paid, MAX(course_expected) AS expected
+    `SELECT payment_type, MAX(item_title) AS item_title, currency, SUM(CASE WHEN status='paid' THEN amount ELSE 0 END) AS paid, MAX(course_expected) AS expected
        FROM payments WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL AND status IN ('paid','pending')
         AND payment_type IN ('CARNEH','BOOK','CONSULTATION')
-      GROUP BY payment_type, item_title, currency`, [tenantId, subscriberId]);
+      GROUP BY payment_type, IF(payment_type='CONSULTATION' AND COALESCE(item_title,'')='', id, item_title), currency`, [tenantId, subscriberId]);
   const listed = extraRows.length ? await extraCatalogue(db, tenantId) : new Map();
   const extras = extraRows.map(row => {
     const currency = String(row.currency || 'EGP').toUpperCase();

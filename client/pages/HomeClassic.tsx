@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useEscapeKey } from '../../shared/ui/useEscapeKey';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, CheckCircle, Clock, Video, Users, Star, Play, Award, ChevronRight, Quote, Send, BookOpen, GraduationCap, Phone, Briefcase } from 'lucide-react';
@@ -8,43 +8,14 @@ import CourseCard from '../components/CourseCard';
 import { cdnImg } from '../lib/img';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
 import { formatPrice, isDiscounted } from '../../shared/priceFormat';
-import { offerHours, offerIsShown, offerPrices, offerRemainingMs, offerDiscountPercent } from '../../shared/siteOffers';
+import { offerIsShown, offerPrices, offerDiscountText, offerPriceText } from '../../shared/siteOffers';
 import { useSeo } from '../lib/useSeo';
 import { VideoSurface } from '../components/VideoSurface';
-import { expressPrice } from '../lib/consultations';
+import { expressPrice } from '../../shared/consultations';
 import { fillFigures, instituteFigures } from '../../shared/instituteFigures';
-
-// Countdown for the timed offer, from the moment the marketing team started it
-// (offer.timerStartedAt, «ابدأ العداد» in التسويق ← الخصومات) for as many hours
-// as they set there (offer.durationHours, 24 unless changed).
-//
-// It used to fall back to localStorage when no timestamp was set: the first
-// visit wrote "now" into the browser, and any visit more than 24 hours later
-// wrote "now" again. That is not a deadline, it is a stopwatch restarting for
-// every visitor forever. A countdown nobody set is not shown, and one that has
-// run out takes the offer off the page (see offerIsShown).
-function useOfferCountdown(content: Record<string, string | undefined>) {
-  const calc = () => {
-    const remaining = offerRemainingMs(content);
-    if (remaining === null) return null;
-    return {
-      h: Math.floor(remaining / 3600000),
-      m: Math.floor((remaining % 3600000) / 60000),
-      s: Math.floor((remaining % 60000) / 1000),
-    };
-  };
-  const startedAt = content['offer.timerStartedAt'] || '';
-  const hours = offerHours(content);
-  const [time, setTime] = useState(calc);
-  useEffect(() => {
-    setTime(calc());
-    if (!startedAt) return undefined;
-    const id = setInterval(() => { if (!document.hidden) setTime(calc()); }, 1000);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startedAt, hours]);
-  return time;
-}
+import { experienceLabel } from '../../shared/yearsLabel';
+import { useOfferCountdown } from '../lib/useOfferCountdown';
+import { BRANCH_LABELS_AR, underPreparation } from '../../shared/branchLabels';
 
 const HomeClassic: React.FC = () => {
         const { courses, bundles, testimonials, therapists, addPublicLead, content, currency } = useSiteData();
@@ -358,7 +329,7 @@ const HomeClassic: React.FC = () => {
                   <div className="flex-1 text-center lg:text-right">
                       <div className="inline-flex items-center gap-2 bg-red-500/20 border border-red-500/50 text-red-400 px-4 py-1 rounded-full text-sm font-bold mb-6 animate-pulse">
                           <Clock size={16} />
-                          {content['home.offer.badge'] || 'عرض لمدة 24 ساعة فقط'}
+                          {content['home.offer.badge'] || 'عرض لفترة محدودة'}
                       </div>
                       <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">{content['home.offer.title'] || 'دبلومة العلاج السلوكي الجدلي (DBT)'}</h2>
                       <p className="text-gray-300 mb-8 text-lg leading-relaxed max-w-2xl">
@@ -369,27 +340,23 @@ const HomeClassic: React.FC = () => {
                       {(() => {
                         const offerCid = content['offer.courseId'];
                         const offerCourse = offerCid ? courses.find(c => c.id === offerCid) : null;
-                        const pctOff = offerDiscountPercent(content);
                         const sym24 = currencySymbol;
-                        // The offer's own price (typed by marketing) or the course's, in the visitor's currency.
+                        // The offer's own price (typed by marketing) or the course's, in the visitor's currency; nothing when neither is set (QA 33).
                         const prices = offerPrices(content, offerCourse
                           ? { price: { [currency]: effectivePrice(priceList, 'course', offerCourse.id, currency, offerCourse.price?.[currency] ?? 0).price } }
                           : null, currency);
-                        const displayOld = prices
-                          ? `${prices.oldPrice} ${sym24}`
-                          : content[`home.offer.oldPrice.${currency}`] || content['home.offer.oldPrice'] || `4500 ${sym24}`;
-                        const displayNew = prices
-                          ? `${prices.newPrice} ${sym24}`
-                          : content[`home.offer.newPrice.${currency}`] || content['home.offer.newPrice'] || `2500 ${sym24}`;
+                        const shown = offerPriceText(content, prices, currency, sym24);
+                        const discount = offerDiscountText(content);
+                        if (!shown) return null;
                         return (
                           <div className="flex items-center justify-center lg:justify-start gap-6 mb-8">
                             <div className="text-center">
-                              <p className="text-gray-400 line-through text-lg">{displayOld}</p>
-                              <p className="text-4xl font-extrabold text-white">{displayNew}</p>
+                              {shown.oldPrice && <p className="text-gray-400 line-through text-lg">{shown.oldPrice}</p>}
+                              <p className="text-4xl font-extrabold text-white">{shown.newPrice}</p>
                             </div>
                             <div className="h-12 w-px bg-gray-700"></div>
                             <div className="text-left">
-                              <p className="text-green-400 font-bold text-sm">{content['home.offer.discount'] || `خصم ${pctOff}%`}</p>
+                              {discount && <p className="text-green-400 font-bold text-sm">{discount}</p>}
                               <p className="text-gray-400 text-xs">{content['home.offer.validUntil'] || 'ساري حتى منتصف الليل'}</p>
                             </div>
                           </div>
@@ -446,11 +413,10 @@ const HomeClassic: React.FC = () => {
                                           ? db.map(b => <option key={b.id} value={b.id}>{b.label}</option>)
                                           : (<>
                                               <option value="daqqi">{content['home.offer.formBranchGiza'] || 'فرع الدقي'}</option>
-                                              <option value="tagamoa">{content['home.offer.formBranchCairo'] || 'فرع التجمع'}</option>
+                                              <option value="tagamoa">{underPreparation(content['home.offer.formBranchCairo'] || BRANCH_LABELS_AR.TAGAMOA)}</option>
                                               <option value="online-egypt">{content['home.offer.formBranchOnline'] || 'أونلاين محلي (مصر)'}</option>
                                               <option value="online-saudi">{content['home.offer.formBranchSaudi'] || 'أونلاين سعودي'}</option>
                                               <option value="online-abroad">{content['home.offer.formBranchAbroad'] || 'أونلاين دولي'}</option>
-                                              <option value="other">{content['home.offer.formBranchOther'] || 'أخرى'}</option>
                                             </>);
                                       })()}
                                   </select>
@@ -512,7 +478,7 @@ const HomeClassic: React.FC = () => {
                       {[
                         { title: content['home.feature1.title'] || 'اعتماد مهني حقيقي', desc: content['home.feature1.desc'] || 'جميع برامجنا معتمدة مهنياً وتحمل شهادات تستحق وزناً حقيقياً في سوق العمل.' },
                         { title: content['home.feature2.title'] || 'تدريب تطبيقي مكثف', desc: content['home.feature2.desc'] || '70% من البرنامج تدريب عملي مع نماذج حالات حقيقية وجلسات إشراف مباشر.' },
-                        { title: content['home.feature3.title'] || 'محتوى لمدى الحياة', desc: content['home.feature3.desc'] || 'بعد الاشتراك تحتفظ بوصول كامل لجميع المحاضرات والمراجع مدى الحياة بدون رسوم إضافية.' },
+                        { title: content['home.feature3.title'] || 'وصول كامل للمحتوى', desc: content['home.feature3.desc'] || 'بعد الاشتراك بتوصل لكل المحاضرات والمراجع لمدة سنة من تاريخ اشتراكك، وسنة ونص في مسار المعالج النفسي المحترف، وسنتين في مسار العلاج النفسي المتكامل، من غير رسوم إضافية.' },
                         { title: content['home.feature4.title'] || 'مجتمع متخصصين', desc: fillFigures(content['home.feature4.desc'] || 'انضم لأكثر من {الخريجين} متخصص من جميع أنحاء الوطن العربي وتبادل الخبرات.', instituteFigures(content)) },
                       ].map((f, i) => (
                         <div key={i} className="flex gap-4 items-start">
@@ -590,7 +556,7 @@ const HomeClassic: React.FC = () => {
                   <div className="flex items-center justify-between pt-2 border-t border-gray-100">
                     <span className="text-xs text-gray-500 flex items-center gap-1">
                       <GraduationCap size={12} className="text-primary-500" />
-                      {t.experience} سنة خبرة
+                      {experienceLabel(t.experience)}
                     </span>
                     <span className="text-xs text-amber-500 font-bold flex items-center gap-1">
                       <Star size={11} fill="currentColor" />

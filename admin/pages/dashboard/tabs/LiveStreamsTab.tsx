@@ -4,7 +4,7 @@ import { useCrmData, useStaticData } from '../../../context/siteDataSlices';
 import { LiveAudienceModal } from './LiveAudienceModal';
 import type { LiveStream } from '../../../types';
 import { cairoDateTime, cairoDateTimeInput, cairoInputToUtc } from '../../../../shared/cairoDate';
-import { webLink } from '../../../lib/webLink';
+import { webLink } from '../../../../shared/links/webLink';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;

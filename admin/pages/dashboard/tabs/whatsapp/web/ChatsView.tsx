@@ -9,7 +9,7 @@ import { useBranches } from '../../../../../hooks/useBranches';
 import { useSiteData } from '../../../../../context/SiteDataContext';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../../../constants/permissions';
 import type { WaContext } from '../../../../../components/WhatsAppContextCard';
-import { toDialable } from '../../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../../shared/links/whatsappLink';
 import type { WhatsAppOpenRequest } from '../../../../../lib/whatsappBubbleBus';
 import { CampaignDialog, HandOverDialog, ScheduleDialog, ScheduledList } from '../../../../../components/WhatsAppChatTools';
 import ChatListPanel from './ChatListPanel';

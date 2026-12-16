@@ -5,7 +5,7 @@ import { promptDialog } from '../../../shared/ui/promptDialog';
 import { errorText, lecturerApi, type LecturerConsultation, type Notify } from './lecturerApi';
 import { PendingReschedule, RescheduleForm } from './LecturerReschedule';
 import { Card, Empty, Loading } from './ui';
-import { webLink } from '../../lib/webLink';
+import { webLink } from '../../../shared/links/webLink';
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: 'مستنية رد', cls: 'bg-amber-100 text-amber-800' }, confirmed: { label: 'مؤكدة', cls: 'bg-blue-100 text-blue-800' },

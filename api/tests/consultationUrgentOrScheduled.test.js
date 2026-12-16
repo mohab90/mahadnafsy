@@ -16,7 +16,7 @@ function adminLib() {
   let esbuild;
   try { esbuild = require(path.join(ADMIN_MODULES, 'esbuild')); } catch { return null; }
   const out = esbuild.buildSync({
-    stdin: { contents: "export { consultationTiming } from './lib/consultations';", resolveDir: path.join(ROOT, 'admin'), loader: 'ts' },
+    stdin: { contents: "export { consultationTiming } from '../shared/consultations';", resolveDir: path.join(ROOT, 'admin'), loader: 'ts' },
     bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', nodePaths: [ADMIN_MODULES], define: { 'import.meta.env': '{}' },
   });
   const module = { exports: {} };

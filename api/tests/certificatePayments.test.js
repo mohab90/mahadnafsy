@@ -44,7 +44,7 @@ test('certificate payment creates one table-backed request and can leave it pend
   const db = fakeDb();
   const payment = {
     id: 'pay-1', subscriber_id: 'sub-1', certificate_request_id: 'certreq-1',
-    cert_type: 'institute', course_id: 'course-1', amount: 500,
+    cert_type: 'institute', course_id: 'course-1', amount: 500, price: 500,
     currency: 'EGP', date: '2026-07-25',
   };
   const id = await applyCertificatePayment(payment, db, 'tenant-1', { settle: false });
@@ -65,6 +65,26 @@ test('certificate payment creates one table-backed request and can leave it pend
   await applyCertificatePayment(payment, db, 'tenant-1');
   assert.equal(db.state.request.paid_amount, 500);
   assert.equal(db.state.request.status, 'PAID');
+});
+
+// «مينفعش أصلا يدفع قسط في شهاده ملهاش سعر … ازاي السيستم يقبل انه يدفع حاجه مجهوله ؟؟ لازم تترفض» (13 Dec 2026, the owner; QA 5): no price typed, none agreed and none on
+// the price list — the payment is refused, whole or instalment, new request or one already there, and nothing is written.
+test('a payment on a certificate with no price anywhere is refused, and nothing is written', async () => {
+  for (const isInstallment of [false, true]) {
+    const db = fakeDb();
+    const payment = { id: 'pay-np', subscriber_id: 'sub-1', certificate_request_id: 'certreq-np', cert_type: 'institute', course_id: 'course-1', amount: 300, currency: 'EGP', date: '2026-12-13', is_installment: isInstallment ? 1 : 0 };
+    await assert.rejects(applyCertificatePayment(payment, db, 'tenant-1'), error => error.status === 409 && error.code === 'CERTIFICATE_PRICE_MISSING' && /ملهاش سعر/.test(error.message));
+    await assert.rejects(applyCertificatePayment(payment, db, 'tenant-1', { settle: false }), { code: 'CERTIFICATE_PRICE_MISSING' }, 'held for approval or not');
+    assert.equal(db.state.inserts, 0);
+  }
+  const db = fakeDb({ id: 'certreq-np2', subscriber_id: 'sub-1', type: 'INSTITUTE', status: 'PENDING', price: null, paid_amount: 0, currency: 'EGP' });
+  const payment = { id: 'pay-np2', subscriber_id: 'sub-1', certificate_request_id: 'certreq-np2', amount: 300, currency: 'EGP', is_installment: 1 };
+  await assert.rejects(applyCertificatePayment(payment, db, 'tenant-1'), { code: 'CERTIFICATE_PRICE_MISSING' });
+  await assert.rejects(applyCertificatePayment(payment, db, 'tenant-1', { settle: false }), { code: 'CERTIFICATE_PRICE_MISSING' });
+  assert.equal(db.state.updates, 0);
+  assert.equal(db.state.request.status, 'PENDING', 'never «PAID» on a payment with no price');
+  await applyCertificatePayment({ ...payment, price: 600 }, db, 'tenant-1');
+  assert.deepEqual([db.state.request.price, db.state.request.paid_amount, db.state.request.status], [600, 300, 'PRICED'], 'once priced, the same payment is taken as part of it');
 });
 
 test('certificate settlement rejects ownership, overpayment and currency drift', async () => {

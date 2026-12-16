@@ -34,7 +34,15 @@ export function CertificateEditModal({ row, onClose, onSaved, notify }: {
   const save = async () => {
     setSaving(true);
     try {
-      await mysqlAdmin.adminPut(`/admin/institute-certificates/${encodeURIComponent(row.id)}/edit`, { nameEn, courseEn, duration, trainer });
+      // Only what the desk changed becomes this certificate's own (QA 63): a field left as it prints keeps following the client's file and
+      // the course, so a later correction there still reaches this certificate. An edit already on the certificate stays as it was.
+      const kept = (value: string, edit: string | null, printed: string | null) => (value === (edit ?? printed ?? '') ? (edit ?? '') : value);
+      await mysqlAdmin.adminPut(`/admin/institute-certificates/${encodeURIComponent(row.id)}/edit`, {
+        nameEn: kept(nameEn, row.edits.nameEn, row.printed.name),
+        courseEn: kept(courseEn, row.edits.courseEn, row.printed.course),
+        duration: kept(duration, row.edits.duration, row.printed.duration),
+        trainer: kept(trainer, row.edits.trainer, row.printed.trainer),
+      });
       notify('success', 'اتحفظ تعديل الشهادة');
       onSaved();
     } catch (error) {

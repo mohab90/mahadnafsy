@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import { rangeDates, type ReportRange } from './rangeDates';
-import { RANGES, type RangeKey } from '../ManagementHubTab';
+import { RANGES, type RangeKey } from './hubKit';
 
 /**
  * One kit for every department's evaluation / report page, so «لوحة الإدارة» and the pages it links to are one system (17 Nov 2026):

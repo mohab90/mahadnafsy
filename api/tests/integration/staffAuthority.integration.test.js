@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * Who a guard lets in and with what authority, on a real MariaDB (these were regular expressions over middleware/auth.js: `FULL_ACCESS_ROLES` and
  * `req.isSuperAdmin = true` inside four guard functions). A staff account whose ROLE is admin or manager is a full-access caller in every guard that
@@ -42,9 +43,9 @@ before(async () => {
   let n = 0;
   for (const role of ROLES) {
     n += 1;
-    await pool.query("INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, '2024-01-01')", [`st-au-${role}`, T, `u-${emailOf(role)}`, role, emailOf(role), `101234050${n}`, role.toUpperCase()]);
+    await pool.query("SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, '2024-01-01')", [`st-au-${role}`, T, `u-${emailOf(role)}`, role, emailOf(role), `101234050${n}`, role.toUpperCase()]);
   }
-  await pool.query("INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at) VALUES ('st-au-off', ?, 'u-off-au@example.test', 'off', 'off-au@example.test', '1012340509', 'ADMIN', 0, '2024-01-01')", [T]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at) VALUES ('st-au-off', ?, 'u-off-au@example.test', 'off', 'off-au@example.test', '1012340509', 'ADMIN', 0, '2024-01-01')", [T]);
 });
 after(async () => {
   if (!ENABLED) return;

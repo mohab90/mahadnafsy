@@ -321,7 +321,7 @@ router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOr
       tenantId: req.tenantId, actor: req.staffRecord?.name || req.user?.email || 'system', today: dateOnlyInTimeZone(),
       input: {
         kind: 'other', accountCode: '1300', method: boxName, currency: advance.currency, amount: Number(advance.amount),
-        note: `سلفة ${advance.staff_name}`, force: req.body?.force === true, idempotencyKey: `advance-${advance.id}`.slice(0, 64),
+        note: `سلفة ${advance.staff_name}`, force: req.body?.force === true, forceReason: req.body?.forceReason, idempotencyKey: `advance-${advance.id}`.slice(0, 64),
       },
     });
     const journalId = taken.journalId;

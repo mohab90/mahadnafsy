@@ -71,7 +71,9 @@ async function submit(body) {
 }
 const row = async id => (await pool.query('SELECT * FROM join_us_applications WHERE id=? AND tenant_id=?', [id, TENANT]))[0][0];
 const applicant = async id => (await pool.query('SELECT * FROM job_applicants WHERE id=? AND tenant_id=?', [id, TENANT]))[0][0];
-const base = (name, extra = {}) => ({ name, email: `${Math.random().toString(36).slice(2)}@example.test`, phone: '01012345678', specialty: 'تخصص', ...extra });
+// Each applicant a person of their own: one person applies once to one opening (lib/sameApplicant.js, 13 Dec 2026).
+let nextPhone = 12345678;
+const base = (name, extra = {}) => ({ name, email: `${Math.random().toString(36).slice(2)}@example.test`, phone: `010${nextPhone++}`, specialty: 'تخصص', ...extra });
 
 async function clean() {
   await pool.query('UPDATE join_us_applications SET converted_applicant_id=NULL WHERE tenant_id=?', [TENANT]).catch(() => {});

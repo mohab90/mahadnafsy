@@ -12,7 +12,7 @@ import { cairoDateTime } from '../../../../../shared/cairoDate';
 type Settings = { bank_box: string; auto_pull: boolean; last_pull_at: string | null; last_pull_status: string | null; last_pull_message: string };
 type Recorded = { id: string; date: string; amount: number; currency: string; to: string; note: string; voided: boolean };
 type Overview = { settings: Settings; apiKeySaved: boolean; recent: Recorded[] };
-type PreviewRow = { id: string; date: string; amount: number; currency: string; state: 'new' | 'already'; note?: string };
+type PreviewRow = { id: string; date: string; amount: number; currency: string; fee?: number; state: 'new' | 'already'; note?: string };
 type Skipped = { line: number; reason: string };
 type Table = (string | number | null)[][];
 type BoxOption = { method: string; currency: string };
@@ -137,11 +137,11 @@ export function PaymobSettlementsPanel({ canManage, onChanged, useSettlements = 
         <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3" data-testid="paymob-preview">
           <p className="text-xs font-bold text-gray-700">{fileName} — هيتسجل {fresh.length} تسوية ({num(fresh.reduce((sum, row) => sum + row.amount, 0))} ج.م) من خزنة Paymob إلى «{overview.settings.bank_box}»</p>
           <table className="w-full text-xs">
-            <thead className="text-gray-500"><tr><th className="p-1 text-right">رقم التسوية</th><th className="p-1 text-right">التاريخ</th><th className="p-1 text-right">المبلغ</th><th className="p-1 text-right">الحالة</th></tr></thead>
+            <thead className="text-gray-500"><tr><th className="p-1 text-right">رقم التسوية</th><th className="p-1 text-right">التاريخ</th><th className="p-1 text-right">المبلغ</th><th className="p-1 text-right">عمولة Paymob</th><th className="p-1 text-right">الحالة</th></tr></thead>
             <tbody>
               {preview.rows.map(row => (
                 <tr key={row.id} className="border-t border-emerald-100">
-                  <td className="p-1" dir="ltr">{row.id}</td><td className="p-1">{row.date}</td><td className="p-1">{num(row.amount)} {row.currency}</td>
+                  <td className="p-1" dir="ltr">{row.id}</td><td className="p-1">{row.date}</td><td className="p-1">{num(row.amount)} {row.currency}</td><td className="p-1">{row.fee ? `${num(row.fee)} ${row.currency}` : '—'}</td>
                   <td className={`p-1 font-bold ${row.state === 'new' ? 'text-emerald-700' : 'text-gray-400'}`}>{row.state === 'new' ? 'هيتسجل' : 'متسجلة قبل كده'}</td>
                 </tr>
               ))}

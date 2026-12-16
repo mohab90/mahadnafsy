@@ -5,7 +5,7 @@ import { useEscapeKey } from '../../shared/ui/useEscapeKey';
 import { useSiteData } from '../context/SiteDataContext';
 import { cdnImg } from '../lib/img';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
-import { offerHours, offerIsShown, offerRemainingMs } from '../../shared/siteOffers';
+import { offerHours, offerIsShown } from '../../shared/siteOffers';
 import { useSeo } from '../lib/useSeo';
 import { photoUrl } from '../components/Picture';
 import { goalsFromCourses, recommendedCourse } from '../../shared/homeGoals';
@@ -21,37 +21,11 @@ import InstructorsCarousel from '../components/home/InstructorsCarousel';
 import TestimonialsSection from '../components/home/TestimonialsSection';
 import PathsSection from '../components/home/PathsSection';
 import ConsultationSection from '../components/home/ConsultationSection';
-import { expressBookable } from '../lib/consultations';
+import { expressBookable } from '../../shared/consultations';
 import GoalFinder from '../components/home/GoalFinder';
 import HomeFaq from '../components/home/HomeFaq';
 import { instituteFigures } from '../../shared/instituteFigures';
-
-// Countdown for the timed offer, from the moment the marketing team started it
-// (offer.timerStartedAt, «ابدأ العداد» in التسويق ← الخصومات) for as many hours
-// as they set there (offer.durationHours, 24 unless changed). A countdown nobody
-// set is not shown, and one that has run out takes the offer off the page.
-function useOfferCountdown(content: Record<string, string | undefined>) {
-  const calc = () => {
-    const remaining = offerRemainingMs(content);
-    if (remaining === null) return null;
-    return {
-      h: Math.floor(remaining / 3600000),
-      m: Math.floor((remaining % 3600000) / 60000),
-      s: Math.floor((remaining % 60000) / 1000),
-    };
-  };
-  const startedAt = content['offer.timerStartedAt'] || '';
-  const hours = offerHours(content);
-  const [time, setTime] = useState(calc);
-  useEffect(() => {
-    setTime(calc());
-    if (!startedAt) return undefined;
-    const id = setInterval(() => { if (!document.hidden) setTime(calc()); }, 1000);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startedAt, hours]);
-  return time;
-}
+import { useOfferCountdown } from '../lib/useOfferCountdown';
 
 const two = (n: number) => String(n).padStart(2, '0');
 

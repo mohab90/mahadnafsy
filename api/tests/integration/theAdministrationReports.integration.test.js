@@ -11,7 +11,7 @@ const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 
-// /api/admin/reports is one of the paths only the default tenant may open (middleware/legacyTenantContainment.js).
+// The one institute this site serves.
 const T = 'tenant-default';
 let pool; let app; let admin; let rep;
 

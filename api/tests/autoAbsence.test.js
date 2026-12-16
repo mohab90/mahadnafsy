@@ -9,7 +9,11 @@ const settingsPath = require.resolve('../lib/tenantSettings');
 require.cache[settingsPath] = { id: settingsPath, filename: settingsPath, loaded: true, exports: { getTenantSetting: async () => setting } };
 const { markAutoAbsences } = require('../lib/autoAbsence');
 
-const fakePool = () => { const calls = []; return { calls, async query(sql, params) { calls.push({ sql, params }); return [{ affectedRows: 3 }]; } }; };
+// The official holidays (lib/officialHolidays.js) are read first: none unless a test names one.
+const fakePool = (holidays = []) => { const calls = []; return { calls, async query(sql, params) {
+  if (/FROM official_holidays/.test(sql)) return [holidays];
+  calls.push({ sql, params }); return [{ affectedRows: 3 }];
+} }; };
 
 test('off by default: nothing is written', async () => {
   setting = {};
@@ -29,4 +33,13 @@ test('on: marks only scheduled working days with no row at all', async () => {
   assert.match(sql, /w\.is_off_day=0/);
   assert.match(sql, /NOT EXISTS \(SELECT 1 FROM attendance_logs/, 'leave, holiday and manual rows block it');
   assert.equal(params[1], 4, 'Thursday');
+});
+
+test('on an official holiday nobody is marked absent (13 Dec 2026, the owner)', async () => {
+  setting = { enabled: true };
+  const pool = fakePool([{ kind: 'EID_ADHA', first_day: '2026-05-30' }]);
+  const result = await markAutoAbsences({ pool, tenantId: 't1', date: '2026-06-01' }); // the third day of Eid al-Adha
+  assert.equal(result.marked, 0);
+  assert.equal(result.holiday, true);
+  assert.equal(pool.calls.length, 0, 'nothing is written');
 });

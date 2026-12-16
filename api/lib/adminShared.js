@@ -13,7 +13,8 @@ const { createNotification } = require('./notification');
 const { cairoToday, addDaysToDateOnly, cairoDayBoundsUtc, cairoDayStartUtc, msUntilCairoTime } = require('./dates');
 const { paymentEgpSql } = require('./paymentEgp');
 
-const { forEachActiveTenant } = require('./scheduledTenants');
+const { runScheduled } = require('./scheduledJob');
+const { DEFAULT_SITE_URL } = require('./siteUrl');
 
 async function logLogin(userId, email, req, status, failureReason = null) {
   return logLoginAttempt({ userId, email, req, status, failureReason });
@@ -29,14 +30,14 @@ async function logLogin(userId, email, req, status, failureReason = null) {
  * a timer that fires a hair early cannot find "today's 07:00" still to come
  * and run the job twice.
  */
-function dailyAtCairo(hour, label, run) {
+function dailyAtCairo(hour, label, run, minute = 0) {
   const arm = lookAheadMs => {
-    const ms = msUntilCairoTime(hour, 0, new Date(Date.now() + lookAheadMs)) + lookAheadMs;
+    const ms = msUntilCairoTime(hour, minute, new Date(Date.now() + lookAheadMs)) + lookAheadMs;
     setTimeout(() => {
-      forEachActiveTenant(run);
+      runScheduled(run);
       arm(60 * 1000);
     }, ms).unref?.();
-    logger.info(`[${label}] scheduled — next run at ${String(hour).padStart(2, '0')}:00 Cairo, in ${Math.round(ms / 3600000)}h`);
+    logger.info(`[${label}] scheduled — next run at ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} Cairo, in ${Math.round(ms / 3600000)}h`);
   };
   arm(0);
 }
@@ -68,27 +69,9 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
 
     if (!adminStaff.length) return;
 
-    // This used to read a `settings` table that does not exist in this schema.
-    // The statement threw on every run and the .catch turned it into {}, so the
-    // environment below is what has actually configured the mailer all along —
-    // it just took a failed query each time to get there.
-    if (!process.env.SMTP_HOST || !process.env.SMTP_USER) return;
-
-    // secure has to follow the port: 465 is implicit TLS, and asking for
-    // STARTTLS there never connects. lib/email.js has always done this; this
-    // copy hard-coded false, so the daily report could not have been delivered
-    // on the configured port even with working credentials.
-    const smtpPort = parseInt(process.env.SMTP_PORT || '587', 10);
-    const transporter = require('nodemailer').createTransport({
-      host: process.env.SMTP_HOST,
-      port: smtpPort,
-      secure: smtpPort === 465,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-
+    // It goes through the shared mailer, from the configured sender. It had
+    // its own transport from the environment and sent with SMTP_USER as From,
+    // which on Brevo is the login and was refused (14 Dec 2026).
     const html = `
       <div dir="rtl" style="font-family:Cairo,Arial,sans-serif;max-width:600px;margin:auto;padding:24px;background:#f8fafc;border-radius:12px;">
         <h2 style="color:#6C63FF;margin-bottom:4px;">📊 التقرير اليومي — ${today}</h2>
@@ -109,8 +92,8 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
       </div>`;
 
     for (const admin of adminStaff) {
-      await transporter.sendMail({
-        from: process.env.SMTP_USER,
+      await mailer.sendMail({
+        tenantId,
         to: admin.email,
         subject: `📊 تقرير يومي — ${today} | المعهد النفسي`,
         html,
@@ -122,8 +105,16 @@ async function sendDailyReport(tenantId = DEFAULT_TENANT) {
 
 // Schedule: every day at 07:00 Cairo. It said «server time», and the server
 // runs in UTC, so the report went out at 10:00 in summer and 09:00 in winter.
+// 12:30 Cairo, the owner's hour (14 Dec 2026: «والإيميل ممكن نخليه ١٢:٣٠»); the one email of the day to the administration.
 function scheduleDailyReport() {
-  dailyAtCairo(7, 'daily-report', sendDailyReport);
+  dailyAtCairo(12, 'daily-report', sendDailyReport, 30);
+}
+
+// One WhatsApp a day to each employee with their list, 11:20 Cairo (lib/staffDailyWhatsApp.js).
+function scheduleStaffDailyWhatsApp() {
+  const { queueStaffDailyWhatsApp, SEND_HOUR, SEND_MINUTE } = require('./staffDailyWhatsApp');
+  dailyAtCairo(SEND_HOUR, 'staff-daily-whatsapp', tenantId => queueStaffDailyWhatsApp(pool, { tenantId })
+    .catch(error => logger.warn('[staff-daily-whatsapp]', error.message)), SEND_MINUTE);
 }
 
 // GET /api/admin/reports/daily-preview — preview what the daily report would look like
@@ -156,7 +147,7 @@ async function runFollowUpReminders(tenantId = DEFAULT_TENANT) {
     const [leads] = await pool.query(`
       SELECT l.id, l.name, l.phone, l.email,
              l.next_follow_up_date, l.status, l.source, l.assigned_sales_id,
-             st.name AS staff_name, st.phone AS staff_phone, st.email AS staff_email
+             st.name AS staff_name, st.phone AS staff_phone
       FROM leads l
       LEFT JOIN staff st ON st.id = l.assigned_sales_id AND st.tenant_id = l.tenant_id
       WHERE l.tenant_id = ?${due.sql}
@@ -173,33 +164,9 @@ async function runFollowUpReminders(tenantId = DEFAULT_TENANT) {
       const logKey = `followup_${lead.id}_${today}`;
       if (_fuDone.has(logKey)) continue;
 
-      // WhatsApp to assigned staff
-      if (lead.staff_phone) {
-        const msg = `🔔 تذكير متابعة\nالعميل المحتمل: ${lead.name}\nالهاتف: ${lead.phone || '—'}\nالمصدر: ${lead.source || '—'}\nالحالة: ${lead.status || '—'}\n\nيرجى التواصل اليوم 📞`;
-        // Through the outbox, keyed like the reminder log: a second run on the
-        // same day (a restart, a second process) queues nothing new.
-        queueReminderWhatsApp({ tenantId, phone: lead.staff_phone, message: msg, category: 'staff_alert', dedupeKey: `${logKey}:staff` });
-      }
-
-      // Email to assigned staff
-      if (lead.staff_email) {
-        mailer.sendMail({
-          tenantId,
-          from: process.env.SMTP_FROM || process.env.SMTP_USER,
-          to: lead.staff_email,
-          subject: `🔔 تذكير متابعة — ${lead.name}`,
-          html: `<div dir="rtl" style="font-family:Arial;padding:16px;background:#f8fafc;border-radius:8px;">
-            <h3 style="color:#6C63FF;">تذكير متابعة عميل محتمل</h3>
-            <table style="border-collapse:collapse;width:100%">
-              <tr><td style="padding:6px 12px;font-weight:bold;">الاسم</td><td style="padding:6px 12px;">${escapeHtml(lead.name)}</td></tr>
-              <tr style="background:#fff"><td style="padding:6px 12px;font-weight:bold;">الهاتف</td><td style="padding:6px 12px;">${escapeHtml(lead.phone || '—')}</td></tr>
-              <tr><td style="padding:6px 12px;font-weight:bold;">الحالة</td><td style="padding:6px 12px;">${escapeHtml(lead.status || '—')}</td></tr>
-              <tr style="background:#fff"><td style="padding:6px 12px;font-weight:bold;">المصدر</td><td style="padding:6px 12px;">${escapeHtml(lead.source || '—')}</td></tr>
-            </table>
-            <p style="color:#94a3b8;font-size:12px;margin-top:16px;">أُرسل تلقائياً — المعهد النفسي</p>
-          </div>`,
-        }).catch(() => {});
-      }
+      // No WhatsApp per lead either: the rep gets one message a day with the whole list at 11:20 (lib/staffDailyWhatsApp.js; the owner, 14 Dec 2026).
+      // No email to the rep: the owner stopped it on 14 Dec 2026 («لا وقف دا»),
+      // staff don't read email. The dashboard notice below is what they see.
 
       // To the rep whose follow-up it is, as one line for the day; to
       // management only while the lead has nobody.
@@ -273,8 +240,8 @@ function scheduleSlaBreachSweep() {
   // Hourly: a first-response window is measured in hours, so a daily check
   // would report a breach up to a day after it mattered.
   setTimeout(() => {
-    forEachActiveTenant(runSlaBreachSweep);
-    setInterval(() => forEachActiveTenant(runSlaBreachSweep), 60 * 60 * 1000).unref?.();
+    runScheduled(runSlaBreachSweep);
+    setInterval(() => runScheduled(runSlaBreachSweep), 60 * 60 * 1000).unref?.();
   }, 5 * 60 * 1000).unref?.();
   logger.info('[sla-sweep] scheduled — hourly, first run in 5m');
 }
@@ -285,8 +252,8 @@ function scheduleAccountLinking() {
   const { autoLinkAccounts } = require('./autoLinkAccounts');
   const sweep = tenantId => autoLinkAccounts(pool, { tenantId });
   setTimeout(() => {
-    forEachActiveTenant(sweep);
-    setInterval(() => forEachActiveTenant(sweep), 60 * 60 * 1000).unref?.();
+    runScheduled(sweep);
+    setInterval(() => runScheduled(sweep), 60 * 60 * 1000).unref?.();
   }, 3 * 60 * 1000).unref?.();
   logger.info('[auto-link-accounts] scheduled — hourly, first run in 3m');
 }
@@ -303,8 +270,8 @@ function scheduleAutoCertificateSweep() {
   const sweep = tenantId => runAutoCertificateSweep(tenantId).then(() => sweepInstituteCertificates(tenantId))
     .then(() => fillAutoEnglishNames(pool, { tenantId })).catch(error => logger.warn('[auto-certificate] sweep failed', error.message));
   setTimeout(() => {
-    forEachActiveTenant(sweep);
-    setInterval(() => forEachActiveTenant(sweep), 60 * 60 * 1000).unref?.();
+    runScheduled(sweep);
+    setInterval(() => runScheduled(sweep), 60 * 60 * 1000).unref?.();
   }, 7 * 60 * 1000).unref?.();
   logger.info('[auto-certificate] scheduled — hourly, first run in 7m');
 }
@@ -316,8 +283,8 @@ function scheduleConsultationReminders() {
   const tick = tenantId => sendDueConsultationReminders(pool, { tenantId })
     .catch(error => logger.warn('[consultation-reminders]', error.message));
   setTimeout(() => {
-    forEachActiveTenant(tick);
-    setInterval(() => forEachActiveTenant(tick), 10 * 60 * 1000);
+    runScheduled(tick);
+    setInterval(() => runScheduled(tick), 10 * 60 * 1000);
   }, 3 * 60 * 1000);
   logger.info('[consultation-reminders] scheduled — every 10m, first run in 3m');
 }
@@ -339,8 +306,8 @@ function scheduleDokkiAutomation() {
     require('./installmentLateAlert').alertLateInstalments(pool, { tenantId }).catch(error => logger.warn('[installment-late-alert]', error.message)),
   ]);
   setTimeout(() => {
-    forEachActiveTenant(tick);
-    setInterval(() => forEachActiveTenant(tick), 60 * 60 * 1000).unref?.();
+    runScheduled(tick);
+    setInterval(() => runScheduled(tick), 60 * 60 * 1000).unref?.();
   }, 11 * 60 * 1000).unref?.();
 }
 
@@ -351,8 +318,8 @@ function scheduleWeeklyBranchReport() {
   const tick = tenantId => sendDueWeeklyBranchReports(pool, { tenantId })
     .catch(error => logger.warn('[weekly-branch-report]', error.message));
   setTimeout(() => {
-    forEachActiveTenant(tick);
-    setInterval(() => forEachActiveTenant(tick), 60 * 60 * 1000).unref?.();
+    runScheduled(tick);
+    setInterval(() => runScheduled(tick), 60 * 60 * 1000).unref?.();
   }, 13 * 60 * 1000).unref?.();
 }
 
@@ -398,8 +365,8 @@ async function runPaymentReviewSweep(tenantId = DEFAULT_TENANT) {
 
 function schedulePaymentReviewSweep() {
   setTimeout(() => {
-    forEachActiveTenant(runPaymentReviewSweep);
-    setInterval(() => forEachActiveTenant(runPaymentReviewSweep), 60 * 60 * 1000).unref?.();
+    runScheduled(runPaymentReviewSweep);
+    setInterval(() => runScheduled(runPaymentReviewSweep), 60 * 60 * 1000).unref?.();
   }, 9 * 60 * 1000).unref?.();
   logger.info('[payment-review] scheduled — hourly, first run in 9m');
 }
@@ -448,7 +415,6 @@ async function runPaymentDueReminders(tenantId = DEFAULT_TENANT) {
       if (p.email) {
         mailer.sendMail({
           tenantId,
-          from: process.env.SMTP_FROM || process.env.SMTP_USER,
           to: p.email,
           subject: `تذكير بموعد الدفع — ${p.due_date}`,
           html: `<div dir="rtl" style="font-family:Cairo,Arial;max-width:500px;margin:auto;padding:24px;background:#f8fafc;border-radius:12px;">
@@ -554,7 +520,7 @@ const SYS_DEFAULTS = {
   general: {
     institute_name:    'معهد الدراسات النفسية',
     institute_name_en: 'Institute of Psychological Studies',
-    website_url:       'https://mahadnafsy.com',
+    website_url:       DEFAULT_SITE_URL,
     support_email:     'info@mahadnafsy.com',
     support_phone:     '',
     default_currency:  'EGP',
@@ -677,6 +643,7 @@ const KV_ALLOWED_KEYS = ['tasks_board', 'support_tickets', 'sales_motiv_posts', 
 // lib/routeJobs.js now, only in the process that owns the jobs (MAHAD_ROLE).
 function startSharedRouteJobs() {
   scheduleDailyReport();
+  scheduleStaffDailyWhatsApp();
   scheduleFollowUpReminders();
   // And the day's follow-ups as in-app notifications, to each owner and a team one to the managers.
   require('./followUpDigest').scheduleFollowUpDigest();

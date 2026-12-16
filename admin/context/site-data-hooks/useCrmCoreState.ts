@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
-import type { ConsultationItem, JoinUsApplication, LeadItem, LeadStats, LeadStatus, NewLeadDraft, OrderItem, SubscriberItem } from '../../types';
+import type { ConsultationItem, JoinUsApplication, LeadItem, LeadStats, NewLeadDraft, OrderItem, SubscriberItem } from '../../types';
 import { mysqlAdmin, mysqlForms } from '../../lib/mysqlapi';
 import { normalizeApplicants } from './normalizeApplicants';
 import { normalizeOrders } from './normalizeOrders';
@@ -157,6 +157,18 @@ export function useCrmCoreState(
       approvalRequired: result.approvalRequired,
       housed: result.housed,
     };
+  };
+
+  // A receipt of several items, saved whole or not at all (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»), then the clients read again as after a payment.
+  const recordSubscriberReceipt = async (
+    subscriberId: string,
+    payments: Record<string, unknown>[],
+  ): Promise<Array<{ ok: boolean; id: string; status: string; approvalRequired?: boolean; housed?: string }>> => {
+    const answer = await mysqlAdmin.saveReceipt({ subscriber_id: subscriberId }, payments);
+    await reloadSubscribers();
+    return (answer.items?.length ? answer.items : [answer]).map(item => ({
+      ok: item.ok, id: item.id, status: item.status || 'pending', approvalRequired: item.approvalRequired, housed: item.housed,
+    }));
   };
 
   // Used after POST /api/admin/orders/:id/confirm-payment — that endpoint
@@ -575,6 +587,6 @@ export function useCrmCoreState(
     addLead, addPublicLead, updateLead, markLeadsConverted, deleteLead, bulkAssignClientCodes, bulkRedistributeLeads,
     updateOrderStatus, deleteOrder,
     addJoinUsApplication, updateJoinUsApplication, deleteJoinUsApplication, reloadJoinUsApplications,
-    reloadLeads, reloadSubscribers, reloadOrders, recordSubscriberPayment,
+    reloadLeads, reloadSubscribers, reloadOrders, recordSubscriberPayment, recordSubscriberReceipt,
   };
 }

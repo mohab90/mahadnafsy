@@ -12,6 +12,7 @@ const { addDaysToDateOnly, cairoDayStartUtc, cairoToday } = require('./dates');
 const { PAYMENT_EGP_SQL, PAYMENT_REP_SQL, buildTeamDailyReport } = require('./teamDailyReport');
 const { salesPaymentSql } = require('./salesMoney');
 const { myTargetOf } = require('./myTarget');
+const { BOOKING_COUNT_SQL } = require('./managementReportsMoney');
 
 const num = value => Number(value) || 0;
 const daysInMonth = ymd => new Date(Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)), 0)).getUTCDate();
@@ -53,7 +54,7 @@ async function buildSalesPulse({ tenantId, staffId, today = cairoToday() }, db =
   const [goal, [days], [recentPaid], [recentLeads]] = await Promise.all([
     myTargetOf({ tenantId, staffId, today }, db),
     db.query(
-      `SELECT p.date AS day, SUM(p.is_installment=0 AND p.amount>0) AS bookings, SUM(${PAYMENT_EGP_SQL}) AS moneyEgp
+      `SELECT p.date AS day, SUM(${BOOKING_COUNT_SQL}) AS bookings, SUM(${PAYMENT_EGP_SQL}) AS moneyEgp
        ${PAID_BY_REP} AND p.date >= ?
        GROUP BY p.date`,
       [tenantId, staffId, since]),

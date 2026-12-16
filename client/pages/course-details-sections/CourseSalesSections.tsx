@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Award, BadgeCheck, BookOpen, Briefcase, Check, FileText, Globe2, GraduationCap, Headphones, MessageCircle, Phone, PlayCircle, QrCode, Quote, ShieldCheck, Star, Users } from 'lucide-react';
+import { ArrowLeft, Award, BadgeCheck, BookOpen, Briefcase, FileText, Globe2, GraduationCap, Headphones, MessageCircle, Phone, PlayCircle, QrCode, Quote, ShieldCheck, Star, Users } from 'lucide-react';
 import type { Course, Currency, TestimonialItem, Therapist } from '../../types';
 import { cdnImg } from '../../lib/img';
-import { instituteWhatsApp } from '../../lib/whatsappLink';
+import { instituteWhatsApp } from '../../../shared/links/whatsappLink';
 import Picture from '../../components/Picture';
 import CourseCard from '../../components/CourseCard';
 import CertificateSheet, { CERT_H, CERT_W } from '../../components/CertificateSheet';
@@ -12,6 +12,7 @@ import { formatAmount, isDiscounted } from '../../../shared/priceFormat';
 import { amountDueNow, enrollmentRates, installmentTotal, percentLabel } from '../../../shared/enrollmentPricing';
 import { SectionHead } from './PainPointsAndAboutSection';
 import { scrollToLeadForm } from './CourseHeroSection';
+import { experienceLabel } from '../../../shared/yearsLabel';
 
 type Content = Record<string, string>;
 
@@ -81,7 +82,7 @@ export const InstructorSection: React.FC<{ course: Course; therapists: Therapist
   if (!course.instructor && !match) return null;
   const bio = (match?.bio || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   const facts = [
-    match?.experience ? { icon: Briefcase, text: `${match.experience} سنة خبرة` } : null,
+    match?.experience ? { icon: Briefcase, text: experienceLabel(match.experience) } : null,
     match?.specialty ? { icon: BadgeCheck, text: match.specialty } : null,
     { icon: Users, text: `بيدرّس ${Math.max(0, Number(course.students) || 0).toLocaleString('ar-EG-u-nu-latn')} متدرب في البرنامج ده` },
   ].filter(Boolean) as { icon: typeof Users; text: string }[];

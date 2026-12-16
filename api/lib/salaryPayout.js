@@ -111,7 +111,7 @@ async function paySalary(db, { tenantId, actor = null, actorId = null, today, in
   const note = `${label} ${due.name || staffId} — ${month}/${year}${input.note ? ` — ${String(input.note).slice(0, 200)}` : ''}`;
   const taken = await withdraw(db, {
     tenantId, actor, today,
-    input: { kind: 'expense', accountCode: SALARY_ACCOUNT.code, method: input.method, currency, amount: typed, note, date: input.date, force: input.force === true, idempotencyKey: key },
+    input: { kind: 'expense', accountCode: SALARY_ACCOUNT.code, method: input.method, currency, amount: typed, note, date: input.date, force: input.force === true, forceReason: input.forceReason, idempotencyKey: key },
   });
   await db.query(
     `INSERT INTO salary_payouts

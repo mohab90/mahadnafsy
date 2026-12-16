@@ -36,6 +36,8 @@ const { branchIdForBranch } = require('../../lib/branches');
 const { normalizeQuizDefinition } = require('../../lib/quizValidation');
 const { phoneIdentityClause } = require('../../lib/leadMatching');
 const { certificateImpact, deleteCatalogItem } = require('../../lib/catalogItemDelete');
+const { anonymizeSubscriber } = require('../../lib/privacyService');
+const { writeAuditEvent } = require('../../lib/auditTrail');
 
 // ── Initialize extra tables on startup ───────────────────────────────────────
 // ── Initialize extra tables on startup ───────────────────────────────────────
@@ -170,6 +172,9 @@ router.delete('/api/admin/subscribers/:id', requireAuth, requireAdminOrStaff, re
   }
   finally { conn.release(); }
 });
+// A customer who was permanently deleted, or erased on a privacy request, is no longer in the archive: there is nobody left to restore.
+const STILL_IN_ARCHIVE = "s.purged_at IS NULL AND (s.email IS NULL OR s.email NOT LIKE 'deleted-%@privacy.invalid')";
+
 // GET /api/admin/subscribers/archived — the other half of the archive.
 //
 // Deleting a customer sets deleted_at and answers "تمت أرشفة العميل", but every
@@ -180,7 +185,7 @@ router.get('/api/admin/subscribers/archived', requireAuth, requireAdminOrStaff, 
   try {
     const q = String(req.query.q || '').trim();
     const params = [req.tenantId];
-    let where = 's.deleted_at IS NOT NULL';
+    let where = `s.deleted_at IS NOT NULL AND ${STILL_IN_ARCHIVE}`;
     if (q) {
       where += ' AND (s.name LIKE ? OR s.email LIKE ? OR s.phone LIKE ? OR s.client_code LIKE ?)';
       params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
@@ -221,7 +226,7 @@ router.post('/api/admin/subscribers/:id/restore', requireAuth, requireAdminOrSta
   try {
     await conn.beginTransaction();
     const [[sub]] = await conn.query(
-      'SELECT id, name, email, firebase_uid FROM subscribers WHERE id=? AND tenant_id=? AND deleted_at IS NOT NULL FOR UPDATE',
+      `SELECT id, name, email, firebase_uid FROM subscribers s WHERE s.id=? AND s.tenant_id=? AND s.deleted_at IS NOT NULL AND ${STILL_IN_ARCHIVE} FOR UPDATE`,
       [req.params.id, req.tenantId]
     );
     if (!sub) { await conn.rollback(); return res.status(404).json({ error: 'العميل غير موجود في الأرشيف' }); }
@@ -249,6 +254,55 @@ router.post('/api/admin/subscribers/:id/restore', requireAuth, requireAdminOrSta
   } catch (e) {
     await conn.rollback().catch(() => {});
     logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' });
+  } finally { conn.release(); }
+});
+
+/**
+ * POST /api/admin/subscribers/:id/purge  { reason, confirm }
+ *
+ * 16 Dec 2026, the owner: «تمام بس بردو عاوز يكون في مسح نهائي بعد الارشفه صلاحيه للادمن فقط».
+ * Only a customer already in the archive, only an admin who is also on the delete list, and only with a reason and the
+ * customer's code typed back (confirm), because it cannot be undone. Every personal field is wiped the way a privacy
+ * erasure wipes it (lib/privacyService.js); what they paid stays in the boxes, the books and the reports with no name on
+ * it, so no total moves. The customer leaves the archive for good, and the client history and the audit trail say who did it and why.
+ */
+router.post('/api/admin/subscribers/:id/purge', requireAuth, requireAdminOrStaff, requireAdmin, requireDeleteRight, async (req, res) => {
+  const reason = String(req.body?.reason || '').replace(/\s+/g, ' ').trim();
+  if (!reason) return res.status(400).json({ error: 'اكتب سبب المسح النهائي', code: 'REASON_REQUIRED' });
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [[sub]] = await conn.query(
+      'SELECT s.id, s.client_code, s.name, s.deleted_at, s.purged_at FROM subscribers s WHERE s.id=? AND s.tenant_id=? FOR UPDATE',
+      [req.params.id, req.tenantId]);
+    if (!sub || sub.purged_at) { await conn.rollback(); return res.status(404).json({ error: 'العميل مش موجود', code: 'NOT_FOUND' }); }
+    if (!sub.deleted_at) { await conn.rollback(); return res.status(409).json({ error: 'المسح النهائي للعميل اللي في الأرشيف بس — أرشفه الأول', code: 'NOT_ARCHIVED' }); }
+    const expected = String(sub.client_code || sub.id).trim();
+    if (String(req.body?.confirm || '').trim() !== expected) {
+      await conn.rollback();
+      return res.status(400).json({ error: `اكتب كود العميل (${expected}) عشان تأكد المسح النهائي`, code: 'CONFIRM_MISMATCH' });
+    }
+    let result;
+    try {
+      result = await anonymizeSubscriber({ tenantId: req.tenantId, subscriberId: sub.id, actorId: req.user?.uid || req.user?.email || null, db: conn });
+    } catch (error) {
+      if (error.code !== 'ERASURE_BLOCKED_ACTIVE_OBLIGATIONS') throw error;
+      await conn.rollback();
+      return res.status(409).json({ error: 'العميل عنده طلب أو إثبات دفع أو استشارة لسه مفتوحين — اقفلهم الأول', code: error.code, obligations: error.obligations });
+    }
+    const actor = actorName(req);
+    await conn.query('UPDATE subscribers SET purged_at=NOW(), purged_by=? WHERE id=? AND tenant_id=?', [actor ? String(actor).slice(0, 255) : null, sub.id, req.tenantId]);
+    await logClientEvent(conn, { tenantId: req.tenantId, subscriberId: sub.id, action: 'purged', label: `مسح نهائي — ${reason}`.slice(0, 2000), actor });
+    await writeAuditEvent({
+      action: 'subscriber_purged', entityType: 'subscriber', entityId: sub.id, severity: 'critical',
+      metadata: { client_code: sub.client_code || null, reason: reason.slice(0, 500), evidence_hash: result.hash }, req, db: conn,
+    });
+    await conn.commit();
+    logger.info(`[purge-subscriber] id=${sub.id} tenant=${req.tenantId}`);
+    res.json({ ok: true, purged: true, message: `اتمسح ${sub.name || 'العميل'} نهائيًا` });
+  } catch (e) {
+    await conn.rollback().catch(() => {});
+    logger.error('[purge-subscriber]', e); res.status(500).json({ error: 'تعذّر المسح النهائي — ولا حاجة اتمسحت', code: 'PURGE_FAILED' });
   } finally { conn.release(); }
 });
 

@@ -72,3 +72,11 @@ test('both importers compare and store the identity', () => {
   assert.ok(!/AND phone=\?[^\n]*\[req\.tenantId, phone\]/.test(gsheets),
     'routes/gsheets.js must not look up an existing lead by the raw phone');
 });
+
+test('both importers know the clients on the books, by either number, and the email (13 Dec 2026)', () => {
+  for (const rel of ['lib/sheets.js', 'routes/gsheets.js']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    assert.match(text, /SELECT phone, phone2, email FROM subscribers WHERE tenant_id=\?/, `${rel} reads the clients' numbers`);
+    assert.match(text, /\.has\(mail\)|byEmail\.get\(mail\)/, `${rel} tells a person apart by their email too`);
+  }
+});

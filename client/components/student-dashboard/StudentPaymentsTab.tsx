@@ -7,6 +7,7 @@ import { moneySuffix, type InstallmentModalState } from '../../lib/itemBalance';
 import { customerPaymentMethodLabel, paymentMethodLabel } from '../../../shared/paymentMethods';
 import { useManualPaymentMethods } from '../../lib/usePaymentAvailability';
 import { StudentInstallmentsPanel } from './StudentInstallmentsPanel';
+import { cairoDateOnly } from '../../../shared/cairoDate';
 
 type ProofCurrency = 'EGP' | 'SAR' | 'USD';
 // The five choices this screen offered were hardcoded here, /checkout hardcoded
@@ -373,8 +374,8 @@ function SubmittedProofs({ proofsLoaded, myProofs, loadMyProofs }: { proofsLoade
       {myProofs.map(proof => (
         <div key={proof.id} className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2.5 text-xs">
           <div className="min-w-0 flex-1">
-            <p className="font-bold text-gray-700">{proof.amount.toLocaleString('ar-EG-u-nu-latn')} {moneySuffix(proof.currency)}</p>
-            <p className="truncate text-gray-400">{paymentMethodLabel(proof.payment_method)} · {proof.submitted_at.slice(0, 10)}{proof.note ? ` · ${proof.note}` : ''}</p>
+            <p className="font-bold text-gray-700">{Number(proof.amount).toLocaleString('ar-EG-u-nu-latn')} {moneySuffix(proof.currency)}</p>
+            <p className="truncate text-gray-400">{paymentMethodLabel(proof.payment_method)} · {cairoDateOnly(proof.submitted_at)}{proof.note ? ` · ${proof.note}` : ''}</p>
             {proof.reviewer_note && proof.status !== 'PENDING' && (
               <p className="mt-0.5 text-gray-500">رد الإدارة: {proof.reviewer_note}</p>
             )}

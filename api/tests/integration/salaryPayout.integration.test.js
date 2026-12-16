@@ -105,6 +105,15 @@ test('an approved slip is paid out of the chosen box: the box goes down, one ent
   assert.match(logged[0][0].label, /2500/);
 });
 
+test('a salary paid out of a box is counted in the finance cockpit\'s payroll cost', { skip }, async () => {
+  // 13 Dec 2026, the owner: «المفروض تتحسب المرتبات». The cockpit read only entries posted as 'payroll', and a payout posts as a box withdrawal.
+  const cockpit = await call(require('../../routes/finance/cockpit'), 'get', '/api/admin/finance/cockpit');
+  assert.equal(cockpit.statusCode, 200, JSON.stringify(cockpit.body));
+  const [[paid]] = await pool.query('SELECT COALESCE(SUM(amount),0) AS v FROM salary_payouts WHERE tenant_id=? AND voided_at IS NULL', [T]);
+  assert.equal(Number(paid.v), 2500);
+  assert.equal(cockpit.body.crossSection.payrollCost, 2500, 'Sara\'s 2500 paid from the box is salary cost this month');
+});
+
 test('the same month cannot be paid twice: more than what is left is refused with what was already paid, and a paid slip is closed', { skip }, async () => {
   const tooMuch = await pay({ staffId: 'sp-sara', amount: 4000 });
   assert.equal(tooMuch.statusCode, 409);
@@ -137,7 +146,7 @@ test('a run with payouts cannot be cancelled; paid, it books only what was not p
   assert.equal(cancelled.statusCode, 409);
   assert.equal(cancelled.body.code, 'PAYROLL_HAS_PAYOUTS');
   const cashBefore = await cash();
-  const paid = await call(payroll, 'put', '/api/admin/hr/payroll/:runId/status', { actor: 'pay-accountant', params: { runId: run.id }, body: { status: 'PAID', box: BOX, currency: 'EGP', force: true } });
+  const paid = await call(payroll, 'put', '/api/admin/hr/payroll/:runId/status', { actor: 'pay-accountant', params: { runId: run.id }, body: { status: 'PAID', box: BOX, currency: 'EGP', force: true, forceReason: 'اختبار' } });
   assert.equal(paid.statusCode, 200, JSON.stringify(paid.body));
   const [[nets]] = await pool.query('SELECT SUM(net_salary) AS total FROM payroll_items WHERE tenant_id=? AND payroll_run_id=?', [T, run.id]);
   // Sara (6,000) was paid out; the others (Omar 4,000 and the lecturer-employee 3,000 + fees) are in this entry only.

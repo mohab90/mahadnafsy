@@ -108,9 +108,14 @@ function summarise(html, fallback, limit = 180) {
 }
 
 /** Markup, entities and pictographs out: the text a person reads, for a description or the crawlable body. */
+// A text cut short in the middle of a tag («… خطة علاجية <b») kept the half tag: no «>» closed it, so it was left in the
+// description Google shows (CBT, DBT and أساسيات الصحة النفسية, SEO review 10 Dec 2026). A tag that runs to the end goes too,
+// written as markup or as its escaped «&lt;» form.
+const halfTag = /<\/?[a-z][^<>]*$/i;
+const escapedTag = /&lt;\/?[a-z][^&]*?(&gt;|$)/gi;
 function plainText(html) {
   return String(html || '')
-    .replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+    .replace(/<[^>]*>/g, ' ').replace(halfTag, ' ').replace(escapedTag, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
     .replace(/[\p{Extended_Pictographic}️‍]/gu, ' ')
     .replace(/\s+/g, ' ').trim();
 }
@@ -406,7 +411,13 @@ function coursePage(rawCourse, site) {
   };
 }
 
-function bundlePage(rawBundle, site, firstCourseThumbnail = '') {
+// A link for each course: the slug the app uses, else the id. Courses without a title are left out.
+const courseLinks = list => (Array.isArray(list) ? list : [])
+  .map(course => ({ key: course && (course.slug || course.id), title: String(course?.title || '').trim() }))
+  .filter(course => course.key && course.title)
+  .map(course => [`/c/${course.key}`, course.title]);
+
+function bundlePage(rawBundle, site, firstCourseThumbnail = '', courses = []) {
   const bundle = { ...rawBundle, title: String(rawBundle.title || '').trim() };
   // A track with a slug is at /bundle/<slug> (the app's links use it); one without keeps its id.
   const key = bundle.slug || bundle.id;
@@ -419,7 +430,9 @@ function bundlePage(rawBundle, site, firstCourseThumbnail = '') {
     heading: bundle.title,
     intro: description,
     sections: [['عن المسار', trim(plainText(bundle.description), 1500)]],
-    links: [['/bundles', 'كل المسارات'], ['/courses', 'كل الدبلومات'], ['/faq', 'الأسئلة الشائعة'], ['/', SITE_NAME]],
+    // The track's own courses first: a crawler reaches each course from the track that sells it (SEO review 10 Dec 2026).
+    linksTitle: courseLinks(courses).length ? 'دبلومات المسار' : '',
+    links: [...courseLinks(courses), ['/bundles', 'كل المسارات'], ['/courses', 'كل الدبلومات'], ['/faq', 'الأسئلة الشائعة'], ['/', SITE_NAME]],
   });
   return {
     path,
@@ -435,7 +448,7 @@ function bundlePage(rawBundle, site, firstCourseThumbnail = '') {
 }
 
 /** An instructor's page: the name, the job title and the bio, as a Person. */
-function instructorPage(instructor, site) {
+function instructorPage(instructor, site, courses = []) {
   const url = `${site}/instructor/${encodeURIComponent(instructor.id)}`;
   const path = `/instructor/${instructor.id}`;
   const name = String(instructor.name || '').trim();
@@ -453,7 +466,9 @@ function instructorPage(instructor, site) {
     image,
     body: bodyHtml({
       heading: name, intro: title, sections: [['نبذة', trim(bio, 1500)]],
-      links: [['/instructors', 'كل الخبراء والمدربين'], ['/consultations', 'احجز استشارة'], ['/', SITE_NAME]],
+      // The courses this instructor teaches, so the person and the courses are linked both ways (SEO review 10 Dec 2026).
+      linksTitle: courseLinks(courses).length ? `دبلومات ${name}` : '',
+      links: [...courseLinks(courses), ['/instructors', 'كل الخبراء والمدربين'], ['/consultations', 'احجز استشارة'], ['/', SITE_NAME]],
     }),
     jsonLd: personJsonLd({ name, title, bio: description, image, url, site }, path)
       + breadcrumbJsonLd([[SITE_NAME, `${site}/`], ['الخبراء والمدربين', `${site}/instructors`], [name, url]], path),

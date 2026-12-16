@@ -96,11 +96,8 @@ test('the app answers its health check', { skip }, async () => {
   assert.equal(res.body.status, 'ok');
 });
 
-test('an unknown institute is refused before any route', { skip }, async () => {
-  const res = await call('POST', '/api/leads-public', { name: 'x', phone: '01000000000' }, { 'X-Tenant-Id': 'tenant-nobody-it' });
-  assert.equal(res.status, 400);
-  assert.equal(res.body.code, 'TENANT_UNKNOWN');
-});
+// (An unknown institute named in X-Tenant-Id used to be refused here. Since 16 Dec 2026 the site serves one
+// institute and the header never chooses it outside tests: tests/tenantContext.test.js holds that.)
 
 test('the public lead forms refuse a form with no name or number', { skip }, async () => {
   for (const path of ['/api/leads-public', '/api/registrations']) {
@@ -114,7 +111,8 @@ test('the public lead forms refuse a form with no name or number', { skip }, asy
 test('a lead form through the real app files a lead for that institute', { skip }, async () => {
   const res = await call('POST', '/api/leads-public', { name: 'عميلة HTTP', phone: '01098765432', source: 'ops-http-it' });
   assert.equal(res.status, 200, res.text);
-  const [[lead]] = await pool.query('SELECT tenant_id, name FROM leads WHERE id=?', [res.body.id]);
+  assert.deepEqual(res.body, { ok: true }, 'one answer, whether or not the number is a client (QA 55)');
+  const [[lead]] = await pool.query("SELECT tenant_id, name FROM leads WHERE source='ops-http-it' AND name='عميلة HTTP'");
   assert.deepEqual({ ...lead }, { tenant_id: TENANT, name: 'عميلة HTTP' });
 });
 

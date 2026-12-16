@@ -7,7 +7,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyInstallmentPayment, removeInstallmentEntry } = require('../lib/installmentMath');
+const { applyInstallmentPayment, removeInstallmentEntry, editInstallmentEntry } = require('../lib/installmentMath');
 
 function samplePlan(overrides = {}) {
   return {
@@ -109,4 +109,10 @@ test('applyInstallmentPayment: less than the instalment is a part of it, and the
   assert.throws(() => removeInstallmentEntry(plan, { index: 0 }), { statusCode: 409 }, 'a part-paid entry is not removed');
   const rest = applyInstallmentPayment(plan, { index: 0, paidAmount: 600, paidDate: '2026-01-20', paymentId: 'pay-2' });
   assert.deepEqual([rest.partial, rest.paidDates[0], rest.paymentIds[0], rest.paidAmounts[0], rest.paidCount], [false, '2026-01-20', 'pay-2', 1000, 1]);
+});
+
+test('an amount of Infinity is refused, not booked (QA 34)', () => {
+  const plan = { installment_amounts: '[500,500]', due_dates: '["2026-12-01","2027-01-01"]', paid_dates: '[null,null]', payment_ids: '[null,null]', paid_amounts: '[0,0]', total_amount: 1000 };
+  assert.throws(() => applyInstallmentPayment(plan, { index: 0, paidAmount: Infinity, paidDate: '2026-12-01', paymentId: 'p' }), /positive/);
+  assert.throws(() => editInstallmentEntry(plan, { index: 0, amount: 'Infinity' }), /أكبر من صفر/);
 });

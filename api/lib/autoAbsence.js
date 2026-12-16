@@ -2,6 +2,7 @@
 
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoToday, addDaysToDateOnly } = require('./dates');
+const { holidayDays } = require('./officialHolidays');
 
 /**
  * Marks the day before as ABSENT for staff who had a working day and left no
@@ -22,6 +23,8 @@ async function markAutoAbsences({ pool, tenantId, date = null }) {
   const setting = await getTenantSetting('hr_auto_absence', { tenantId, fallback: {} }) || {};
   if (setting.enabled !== true) return { enabled: false, marked: 0 };
   const day = date || addDaysToDateOnly(cairoToday(), -1);
+  // An official holiday is no working day (13 Dec 2026, the owner — lib/officialHolidays.js).
+  if ((await holidayDays(pool, { tenantId, from: day, to: day })).has(day)) return { enabled: true, date: day, marked: 0, holiday: true };
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
   const [result] = await pool.query(
     `INSERT IGNORE INTO attendance_logs (id, tenant_id, staff_id, date, status, notes, source)

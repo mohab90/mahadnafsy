@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { useStaticData } from '../../../context/siteDataSlices';
 import { moneyItemsOf, moneyLineTitle } from '../../../lib/agreedPrice';
-import { clientCurrency } from './onlineClientsUtils';
 import { itemBranch, PLACEABLE_BRANCHES, PLACEMENT_BRANCHES } from '../../../lib/coursePlacement';
 import type { SubscriberItem } from '../../../types';
 

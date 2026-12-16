@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * «نظرة عامة»'s board (GET /api/admin/overview/board, api/lib/overviewBoard.js) over HTTP on the real app and a real MariaDB, against a ledger small enough to add up
  * by hand: today, yesterday and the same weekday last week for the leads, the bookings, the money (course money and certificate money apart), the expenses and the net;
@@ -34,8 +35,8 @@ const lead = (offset, extra = {}) => pool.query(
   [`ld-bd-${++seq}`, extra.tenant || T, 'ليد', `0105${String(seq).padStart(7, '0')}`, 'فيسبوك', 'new', extra.hidden || 0, extra.deleted ? new Date() : null, extra.followUp || null, noon(offset)]);
 const payment = (offset, amount, extra = {}) => pool.query(
   `INSERT INTO payments (id, tenant_id, subscriber_id, date, amount, currency, fx_rate_to_egp, amount_egp, payment_type, course_id, status, branch, payment_method, is_installment, deleted_at)
-   VALUES (?, ?, 'sub-bd-1', ?, ?, 'EGP', 1, ?, ?, 'co-bd-1', ?, 'ONLINE_EGYPT', 'كاش', ?, ?)`,
-  [`pay-bd-${++seq}`, extra.tenant || T, noon(offset), amount, amount, extra.type || 'COURSE', extra.status || 'paid', extra.installment ? 1 : 0, extra.deleted ? new Date() : null]);
+   VALUES (?, ?, ?, ?, ?, 'EGP', 1, ?, ?, 'co-bd-1', ?, 'ONLINE_EGYPT', 'كاش', ?, ?)`,
+  [`pay-bd-${++seq}`, extra.tenant || T, extra.sub || 'sub-bd-1', noon(offset), amount, amount, extra.type || 'COURSE', extra.status || 'paid', extra.installment ? 1 : 0, extra.deleted ? new Date() : null]);
 const expense = (offset, amount, extra = {}) => pool.query(
   "INSERT INTO expenses (id, tenant_id, branch_id, date, description, amount, currency, amount_egp, category, created_at) VALUES (?, ?, 'branch-other', ?, 'مصروف', ?, ?, ?, 'Other', NOW())",
   [`ex-bd-${++seq}`, T, noon(offset), amount, extra.currency || 'EGP', extra.egp ?? null]);
@@ -52,15 +53,16 @@ before(async () => {
   ticked = await signInStaff(pool, app, { tenantId: T, id: 'st-bd-ticked', role: 'SALES', permissions: ['view_dashboard', 'view_financial'], dataScope: 'all' });
   branchManager = await signInStaff(pool, app, { tenantId: T, id: 'st-bd-bm', role: 'DAQQI_MANAGER', dataScope: 'branch:DAQQI' });
   await pool.query("INSERT INTO courses (id, tenant_id, slug, title, description, short_description, instructor, thumbnail, category, type) VALUES ('co-bd-1', ?, 'co-bd-1', 'دورة', '', '', '', '', 'GENERAL', 'RECORDED')", [T]);
-  await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch) VALUES ('sub-bd-1', ?, 'عميل', '1018100001', 'ONLINE_EGYPT')", [T]);
+  // A booking is a client's first payment on the course (lib/managementReportsMoney.js BOOKING_COUNT_SQL): each booking below is its own client's.
+  for (const n of [1, 2, 3, 4]) await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch) VALUES (?, ?, 'عميل', ?, 'ONLINE_EGYPT')", [`sub-bd-${n}`, T, `101810000${n}`]);
   for (const [offset, extra] of [[0, {}], [0, {}], [0, { followUp: cairoToday() }], [0, { hidden: 1 }], [0, { deleted: true }], [-1, {}], [-1, {}], [-7, {}]]) await lead(offset, extra);
   await lead(0, { tenant: OTHER });
   await payment(0, 1000); await payment(0, 500, { installment: true }); await payment(0, 300, { type: 'CERTIFICATE' });
   await payment(0, 999, { status: 'pending' }); await payment(0, 888, { deleted: true }); await payment(0, 7777, { tenant: OTHER });
-  await payment(-1, 800); await payment(-7, 600); await payment(-7, 400);
+  await payment(-1, 800, { sub: 'sub-bd-2' }); await payment(-7, 600, { sub: 'sub-bd-3' }); await payment(-7, 400, { sub: 'sub-bd-4' });
   await expense(0, 200); await expense(-1, 100, { currency: 'SAR', egp: 500 }); await expense(-7, 50);
   for (const [i, [due, paid, sub]] of [[-1, 0, 'a'], [-3, 0, 'b'], [-3, 1, 'c'], [5, 0, 'd']].entries()) {
-    await pool.query('INSERT INTO installment_entries (id, plan_id, tenant_id, seq, due_date, amount, paid, subscriber_id) VALUES (?, ?, ?, 0, ?, 100, ?, ?)',
+    await pool.query('SET STATEMENT foreign_key_checks=0 FOR INSERT INTO installment_entries (id, plan_id, tenant_id, seq, due_date, amount, paid, subscriber_id) VALUES (?, ?, ?, 0, ?, 100, ?, ?)',
       [`ie-bd-${i}`, `plan-bd-${i}`, T, addDaysToDateOnly(cairoToday(), due), paid, sub]);
   }
   const perf = require('../../lib/performanceMonitor');

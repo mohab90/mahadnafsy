@@ -77,13 +77,8 @@ test('reports and search count and find only the original institute\'s rows', { 
   // (The lead funnel report was one of the unused read routes removed on 3 Nov 2026, with its own count check here.)
 });
 
-test('the second institute is kept out of the modules not yet scoped by tenant', { skip }, async () => {
-  for (const path of ['/api/admin/reports/management', '/api/admin/reports/sales-performance', `/api/admin/search?q=${SHARED_PHONE}`]) {
-    const { status, text } = await getAs(base, pair.b, cookieB, path);
-    assert.equal(status, 503, `${path}: ${text}`);
-    assert.equal(JSON.parse(text).code, 'TENANT_SCOPE_NOT_AVAILABLE');
-  }
-});
+// (The check that a second institute was kept out of unscoped modules went with the
+// containment middleware on 16 Dec 2026: the site now serves one institute only.)
 
 test('a row of the other institute cannot be opened by its id', { skip }, async () => {
   for (const path of [

@@ -3,7 +3,7 @@ import {
   Briefcase, Building2, CalendarClock, Clock, GraduationCap, Mail, MessageCircle, Phone, PhoneCall,
   RotateCcw, Trash2, UserCheck, UserX, XCircle,
 } from 'lucide-react';
-import { waLink, toDisplay } from '../../../../lib/whatsappLink';
+import { waLink, toDisplay } from '../../../../../shared/links/whatsappLink';
 import { PHONE_RESULTS, branchLabel, fmtDateTime, yearsLabel } from '../hr-sections/applicantLabels';
 import { KIND, KindBadge, YesNoBadge, kindOfApplicant } from '../join-us/joinUsUi';
 import { isPastInterview } from './InterviewFilters';
@@ -13,12 +13,6 @@ export type Stage = 'applied' | 'screening' | 'interview' | 'offer' | 'hired' | 
 export const GRADES = ['A+', 'A', 'B+', 'B', 'C+', 'C', 'R', 'W'] as const;
 export type Grade = typeof GRADES[number];
 
-const GRADE_TINT: Record<Grade, string> = {
-  'A+': 'bg-emerald-50 text-emerald-700', A: 'bg-emerald-50 text-emerald-600',
-  'B+': 'bg-sky-50 text-sky-700', B: 'bg-sky-50 text-sky-600',
-  'C+': 'bg-amber-50 text-amber-700', C: 'bg-amber-50 text-amber-600',
-  R: 'bg-red-50 text-red-600', W: 'bg-gray-100 text-gray-500',
-};
 
 const GRADE_STYLE: Record<Grade, string> = {
   'A+': 'bg-emerald-600 text-white',

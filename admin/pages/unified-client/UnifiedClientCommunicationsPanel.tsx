@@ -2,7 +2,7 @@ import { Activity, CheckCircle, Clock, MessageSquare, Phone, Plus, Trash2 } from
 import { cairoDateTime, cairoDay } from '../../../shared/cairoDate';
 import type { CommunicationRecord } from '../../types';
 import { commTypeMeta } from './constants';
-import { toDialable } from '../../lib/whatsappLink';
+import { toDialable } from '../../../shared/links/whatsappLink';
 
 type UnifiedCommunication = CommunicationRecord & { _src?: 'lead' | 'subscriber' };
 
