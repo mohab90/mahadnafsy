@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <!-- build: 2026-05-02 -->
+    <!-- Google tag (gtag.js) and the Meta Pixel. Both queue their calls from
+         the start (dataLayer / fbq.queue), but their libraries — about 450KB of
+         script and the heaviest work on a phone's main thread — are only
+         fetched once the page has finished loading and the browser is idle, or
+         as soon as the visitor touches the page. No event is lost: everything
+         sent before then waits in the queue and goes out when they arrive. -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      // Page views are sent by lib/tracking.ts on every route, the first one
+      // included; sent here as well, the landing page would count twice.
+      gtag('config', 'G-EB4YE5YB9C', { send_page_view: false });
+    </script>
+    <!-- Meta Pixel Code -->
+    <script>
+      !function(f){if(f.fbq)return;var n=f.fbq=function(){n.callMethod?
+      n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+      if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+      n.queue=[];}(window);
+      fbq('init', '1879086466096343');
+      // PageView, Lead, InitiateCheckout and Purchase: lib/tracking.ts.
+      // api/lib/metaCapi.js sends the server's copies to this same pixel id.
+    </script>
+    <!-- End Meta Pixel Code -->
+    <script>
+      (function () {
+        var started = false;
+        function loadTags() {
+          if (started) return;
+          started = true;
+          ['https://www.googletagmanager.com/gtag/js?id=G-EB4YE5YB9C', 'https://connect.facebook.net/en_US/fbevents.js'].forEach(function (src) {
+            var s = document.createElement('script');
+            s.async = true;
+            s.src = src;
+            document.head.appendChild(s);
+          });
+        }
+        function whenIdle() {
+          if ('requestIdleCallback' in window) window.requestIdleCallback(loadTags, { timeout: 3000 });
+          else setTimeout(loadTags, 1500);
+        }
+        if (document.readyState === 'complete') whenIdle();
+        else window.addEventListener('load', whenIdle);
+        ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(function (type) {
+          window.addEventListener(type, loadTags, { once: true, passive: true });
+        });
+      })();
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <title>معهد الدراسات النفسية | دبلومات معتمدة في الصحة النفسية والعلاج النفسي</title>
+    <meta name="description" content="معهد الدراسات النفسية — رواد التعليم النفسي منذ 2010. دبلومات معتمدة في الصحة النفسية، العلاج النفسي، الإرشاد الأسري. أكثر من 12,000 خريج في 15 دولة. سجّل الآن!" />
+    <meta name="keywords" content="معهد الدراسات النفسية, دبلوم نفسي, علاج نفسي, صحة نفسية, إرشاد نفسي, كورسات نفسية, دبلوم معتمد, تعليم نفسي, استشارات نفسية, مدربين نفسيين" />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="معهد الدراسات النفسية" />
+    <meta name="theme-color" content="#9f1239" />
+
+    <!-- Open Graph / Facebook. The share image and the logo below live on the
+         institute's own domain (/brand/, see tools/fetch-brand-assets.mjs);
+         nginx answers a missing one with the old hosted logo. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mahadnafsy.com/" />
+    <meta property="og:title" content="معهد الدراسات النفسية | دبلومات معتمدة في الصحة النفسية" />
+    <meta property="og:description" content="رواد التعليم النفسي منذ 2010. دبلومات معتمدة، استشارات متخصصة، ومجتمع نفسي نشط. أكثر من 12,000 خريج في 15 دولة." />
+    <meta property="og:image" content="https://mahadnafsy.com/brand/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="ar_AR" />
+    <meta property="og:site_name" content="معهد الدراسات النفسية" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://mahadnafsy.com/" />
+    <meta name="twitter:title" content="معهد الدراسات النفسية | دبلومات معتمدة في الصحة النفسية" />
+    <meta name="twitter:description" content="رواد التعليم النفسي منذ 2010. دبلومات معتمدة، استشارات متخصصة، ومجتمع نفسي نشط." />
+    <meta name="twitter:image" content="https://mahadnafsy.com/brand/og.jpg" />
+
+    <!-- Canonical -->
+    <link rel="canonical" href="https://mahadnafsy.com/" />
+
+    <!-- Icons — absolute paths: every course and bundle page is served from
+         /c/<slug>/, where ./favicon.svg meant /c/<slug>/favicon.svg and came
+         back as HTML. There is no favicon.png; App.tsx fills both tags below
+         with the uploaded branding icon, so the tags stay as its slots. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+
+    <!-- PWA -->
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="معهد الدراسات النفسية" />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "EducationalOrganization",
+      "name": "معهد الدراسات النفسية",
+      "url": "https://mahadnafsy.com/",
+      "logo": "https://mahadnafsy.com/brand/logo.png",
+      "description": "معهد متخصص في التعليم النفسي منذ 2010، يقدم دبلومات معتمدة في الصحة النفسية والعلاج النفسي.",
+      "foundingDate": "2010",
+      "areaServed": ["EG", "SA", "AE", "KW", "QA", "BH", "JO", "LB"],
+      "contactPoint": {
+        "@type": "ContactPoint",
+        "contactType": "customer support",
+        "availableLanguage": "Arabic"
+      },
+      "sameAs": []
+    }
+    </script>
+
+    <!-- The site itself, for the name Google shows above the result. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "معهد الدراسات النفسية",
+      "alternateName": "Institute of Psychological Studies",
+      "url": "https://mahadnafsy.com/",
+      "inLanguage": "ar"
+    }
+    </script>
+
+</head>
+  <body class="bg-white text-ink">
+    <!-- Meta Pixel noscript fallback -->
+    <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1879086466096343&ev=PageView&noscript=1"></noscript>
+    <!-- Shown until React paints, then replaced by the app. The root used to be
+         empty, so the browser had nothing to draw for the ~850ms up to first
+         contentful paint and every page opened as a white sheet — which is
+         what a tester screenshotting on arrival reports as "the page is blank".
+         Inline and above the module script on purpose: it must cost no extra
+         request and must be painted before any JavaScript is fetched. -->
+    <div id="root">
+      <div id="app-boot" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#fbf7f2;font-family:system-ui,'Segoe UI',Tahoma,sans-serif" dir="rtl">
+        <div style="width:38px;height:38px;border:3px solid #ecdfd6;border-top-color:#9f1239;border-radius:50%;animation:mahad-spin .7s linear infinite"></div>
+        <p style="margin:0;color:#6b7280;font-size:14px;font-weight:700">جارٍ تحميل معهد الدراسات النفسية...</p>
+      </div>
+    </div>
+    <style>@keyframes mahad-spin{to{transform:rotate(360deg)}}</style>
+  <script type="module" src="/index.tsx"></script>
+</body>
+</html>

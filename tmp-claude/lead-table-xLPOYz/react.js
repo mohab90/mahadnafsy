@@ -1,0 +1,1 @@
+export const useMemo = fn => fn(); export const useCallback = fn => fn; export default { useMemo, useCallback };
