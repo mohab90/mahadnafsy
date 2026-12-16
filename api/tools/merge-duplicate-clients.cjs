@@ -27,6 +27,8 @@
  *   add --with-different-numbers                                        # also the same name of four words or more on two numbers
  *   add --out=<file.json>                                               # the whole plan as JSON (the review list for the owner)
  *   node tools/merge-duplicate-clients.cjs --undo <backup.json>         # puts every merge of that run back
+ *   add --owner-groups=C1+C2,C3+C4+C5                                  # only these groups, by client code, as the owner named them one person
+ *                                                                       (16 Dec, the owner on the review list: «ادمجه»). Two site logins still stop a group.
  */
 'use strict';
 
@@ -183,8 +185,40 @@ function planGroup(group, options) {
   return out;
 }
 
+const OWNER_SAID = 'المالك قال إنهم نفس الشخص (16 ديسمبر)';
+
+/** "C1+C2,C3+C4" → [['C1','C2'], ['C3','C4']]. */
+const parseOwnerGroups = value => String(value || '').split(',').map(group => group.split('+').map(code => code.trim()).filter(Boolean)).filter(group => group.length);
+
+/**
+ * The groups the owner named one person, by client code: every file of a group merges into the kept one (the same ranking), whatever kind the review list gave it.
+ * A code not found among the live files, a file in two groups, or two files with a site login stop that group (kept apart, with why).
+ */
+function ownerPlans(clients, groups) {
+  const byCode = new Map(clients.filter(client => client.code).map(client => [String(client.code), client]));
+  const seen = new Set();
+  return groups.map(codes => {
+    const files = codes.map(code => byCode.get(code));
+    const missing = codes.filter((code, index) => !files[index]);
+    const ranked = files.filter(Boolean).sort(rank);
+    const keep = ranked[0];
+    const out = { keep: keep ? keep.id : null, merge: [], apart: [], notes: [], people: ranked.map(person), codes };
+    if (missing.length) return { ...out, skipped: `كود مش موجود أو الملف مقفول: ${missing.join(' ')}`, kind: 'missing' };
+    if (new Set(codes).size !== codes.length || codes.some(code => seen.has(code))) return { ...out, skipped: 'نفس الكود في أكتر من مجموعة', kind: 'twice' };
+    codes.forEach(code => seen.add(code));
+    if (ranked.length < 2) return { ...out, skipped: 'ملف واحد بس', kind: 'one' };
+    if (ranked.filter(client => client.login).length > 1) return { ...out, skipped: 'الملفين ليهم دخول على الموقع', kind: 'logins' };
+    out.merge = ranked.slice(1).map(client => ({ id: client.id, why: OWNER_SAID }));
+    const branches = [...new Set(ranked.map(client => client.branch || ''))];
+    if (branches.length > 1) out.notes.push(`فروع مختلفة (${branches.join(' / ')}) — الملف اللي اتساب فاضل على فرعه ${keep.branch}`);
+    if (ranked.filter(client => client.pays > 0).length > 1) out.notes.push('مدفوعات على أكتر من ملف — كلها هتتنقل للملف اللي هيتساب');
+    return out;
+  });
+}
+
 async function plan(db, tenantId, options = {}) {
   const clients = await loadClients(db, tenantId);
+  if (options.ownerGroups && options.ownerGroups.length) return { live: clients.length, plans: ownerPlans(clients, options.ownerGroups) };
   const plans = groupClients(clients).map(group => planGroup(group, options));
   return { live: clients.length, plans };
 }
@@ -289,12 +323,12 @@ async function undoMerges(pool, tenantId, backup) {
   return (backup.clients || []).length;
 }
 
-module.exports = { loadClients, groupClients, planGroup, judge, nameRelation, phoneKey, plan, summary, rowsToTouch, mergeGroup, applyMerges, undoMerges };
+module.exports = { loadClients, groupClients, planGroup, ownerPlans, parseOwnerGroups, judge, nameRelation, phoneKey, plan, summary, rowsToTouch, mergeGroup, applyMerges, undoMerges };
 
 if (require.main === module) {
   const arg = name => (process.argv.find(value => value.startsWith(`${name}=`)) || '').slice(name.length + 1);
   const TENANT = process.env.DEFAULT_TENANT_ID || 'tenant-default';
-  const options = { differentNumbers: process.argv.includes('--with-different-numbers') };
+  const options = { differentNumbers: process.argv.includes('--with-different-numbers'), ownerGroups: parseOwnerGroups(arg('--owner-groups')) };
   (async () => {
     const { pool } = require(path.join(apiDir, 'lib', 'db.js'));
     try {
