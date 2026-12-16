@@ -1,0 +1,152 @@
+name: Deploy
+
+# main → staging by itself → production when the owner approves.
+#
+# When CI goes green on a push to main, the staging job runs deploy/release-all.sh
+# --staging-only on that commit: CI check, release gate, the archives, a database
+# backup, upload, staging deploy, and the staging E2E gate (public smoke + payment
+# flow). Production is untouched. The archives are kept as this run's artifact.
+#
+# The production job waits on the «production» environment, whose required
+# reviewer is the owner: GitHub asks him, and nothing goes live until he presses
+# Approve. It then runs release-all.sh --resume-gate on those same archives: the
+# server must still run this release on staging, the E2E gate runs once more, the
+# archives on the server must be byte for byte the ones staging ran, a fresh
+# backup is taken, and production is switched (deploy-release.sh rolls back by
+# itself if the API does not come up healthy).
+#
+# Set up once (Settings → Environments and Settings → Secrets and variables → Actions):
+#   environment «production»: Required reviewers = the owner; Deployment branches = main only
+#   environment «staging»:    Deployment branches = main only (it already exists for smoke.yml)
+#   repository secrets:   MAHAD_SSH_KEY          the deploy SSH private key (the file api/.env names in SSH_PRIVATE_KEY_FILE)
+#                         MAHAD_SSH_KNOWN_HOSTS  the server's host key line(s): ssh-keyscan -t ed25519,rsa <server>
+#                         E2E_BASIC_AUTH         user:pass of staging's nginx gate, if it has one
+#                         TEST_STUDENT_EMAIL / TEST_STUDENT_PASSWORD   the staging student the payment flow signs in as
+#   repository variables: MAHAD_HOST             the server address (api/.env SSH_HOST)
+#                         MAHAD_USER             the SSH user, if not root (api/.env SSH_USER)
+#                         MAHAD_E2E_STAGING_URL  only if staging is not https://staging.mahadnafsy.com
+# Repository-level, not environment-level: both jobs need the key, and the
+# production job runs the staging E2E again before it switches.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# One release at a time, and a newer one never cancels a release half way.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  staging:
+    name: Staging (deploy + E2E gate)
+    # A push to main whose CI is green, or a run started by hand from the Actions tab.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          # release-all.sh asks which remote branch holds the commit.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            api/package-lock.json
+            admin/package-lock.json
+            client/package-lock.json
+            e2e/package-lock.json
+      - name: Install the E2E gate (Playwright and Chromium)
+        run: |
+          npm --prefix e2e ci
+          npm --prefix e2e exec -- playwright install --with-deps chromium
+      - name: SSH key and the server's known host key
+        env:
+          MAHAD_SSH_KEY: ${{ secrets.MAHAD_SSH_KEY }}
+          MAHAD_SSH_KNOWN_HOSTS: ${{ secrets.MAHAD_SSH_KNOWN_HOSTS }}
+        run: bash .github/scripts/deploy-ssh-setup.sh
+      - name: Release to staging (deploy/release-all.sh --staging-only)
+        env:
+          MAHAD_HOST: ${{ vars.MAHAD_HOST }}
+          MAHAD_USER: ${{ vars.MAHAD_USER }}
+          MAHAD_KEY: ${{ runner.temp }}/mahad_deploy_key
+          MAHAD_E2E_STAGING_URL: ${{ vars.MAHAD_E2E_STAGING_URL }}
+          E2E_BASIC_AUTH: ${{ secrets.E2E_BASIC_AUTH }}
+          TEST_STUDENT_EMAIL: ${{ secrets.TEST_STUDENT_EMAIL }}
+          TEST_STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          CI: 'true'
+        run: |
+          # An empty repository variable is an empty string, and release-all.sh would take it as set.
+          [[ -n "$MAHAD_USER" ]] || unset MAHAD_USER
+          [[ -n "$MAHAD_E2E_STAGING_URL" ]] || unset MAHAD_E2E_STAGING_URL
+          bash deploy/release-all.sh --staging-only
+      - name: Keep the archives staging ran, for production
+        uses: actions/upload-artifact@v4
+        with:
+          name: mahad-deploy-${{ env.RELEASE_SHA }}
+          path: artifacts/releases/
+          if-no-files-found: error
+          retention-days: 30
+
+  production:
+    name: Production (after the owner approves)
+    needs: staging
+    runs-on: ubuntu-latest
+    # The required reviewer on this environment is the approval.
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install the E2E gate (Playwright and Chromium)
+        run: |
+          npm --prefix e2e ci
+          npm --prefix e2e exec -- playwright install --with-deps chromium
+      - name: The archives staging ran
+        uses: actions/download-artifact@v4
+        with:
+          name: mahad-deploy-${{ env.RELEASE_SHA }}
+          path: artifacts/releases/
+      - name: SSH key and the server's known host key
+        env:
+          MAHAD_SSH_KEY: ${{ secrets.MAHAD_SSH_KEY }}
+          MAHAD_SSH_KNOWN_HOSTS: ${{ secrets.MAHAD_SSH_KNOWN_HOSTS }}
+        run: bash .github/scripts/deploy-ssh-setup.sh
+      - name: Release to production (deploy/release-all.sh --resume-gate)
+        env:
+          MAHAD_HOST: ${{ vars.MAHAD_HOST }}
+          MAHAD_USER: ${{ vars.MAHAD_USER }}
+          MAHAD_KEY: ${{ runner.temp }}/mahad_deploy_key
+          MAHAD_E2E_STAGING_URL: ${{ vars.MAHAD_E2E_STAGING_URL }}
+          E2E_BASIC_AUTH: ${{ secrets.E2E_BASIC_AUTH }}
+          TEST_STUDENT_EMAIL: ${{ secrets.TEST_STUDENT_EMAIL }}
+          TEST_STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          CI: 'true'
+        run: |
+          [[ -n "$MAHAD_USER" ]] || unset MAHAD_USER
+          [[ -n "$MAHAD_E2E_STAGING_URL" ]] || unset MAHAD_E2E_STAGING_URL
+          bash deploy/release-all.sh --resume-gate

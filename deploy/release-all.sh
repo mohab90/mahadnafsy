@@ -11,6 +11,9 @@
 #   add --resume-gate when staging already runs this commit's release and only the E2E gate
 #       (step 9) stopped it: skips the rebuild, upload and staging deploy and goes on from the
 #       gate — the server itself refuses production unless staging runs exactly this release
+#   add --staging-only to stop once the step-9 gate has passed: staging runs the release,
+#       production is untouched. .github/workflows/deploy.yml runs this, then asks the owner,
+#       then runs --resume-gate on the same archives for production.
 #
 # What it does, in order, and stops at the first thing that is wrong:
 #   1. refuses a worktree that is not clean, a commit that is on no remote
@@ -57,13 +60,19 @@ set -euo pipefail
 
 PREPARE_ONLY=0
 RESUME_GATE=0
+STAGING_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --prepare-only) PREPARE_ONLY=1 ;;
     --resume-gate) RESUME_GATE=1 ;;
+    --staging-only) STAGING_ONLY=1 ;;
     *) echo "unknown option: $arg" >&2; exit 64 ;;
   esac
 done
+if [[ "$STAGING_ONLY" -eq 1 && "$RESUME_GATE" -eq 1 ]]; then
+  echo "--staging-only and --resume-gate do not go together: the first stops before production, the second exists to reach it" >&2
+  exit 64
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -425,6 +434,12 @@ else
     exit 79
   fi
   echo "staging E2E passed against $E2E_URL"
+fi
+
+if [[ "$STAGING_ONLY" -eq 1 ]]; then
+  say "done (--staging-only): staging runs $RELEASE and passed the gate; PRODUCTION IS UNTOUCHED"
+  echo "production, on these same archives: bash deploy/release-all.sh --resume-gate"
+  exit 0
 fi
 
 # ── 10. production ───────────────────────────────────────────────────────────
