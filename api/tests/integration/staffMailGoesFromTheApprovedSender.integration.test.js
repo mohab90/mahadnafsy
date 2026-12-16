@@ -9,6 +9,8 @@ const assert = require('node:assert/strict');
 for (const key of ['HOST', 'PORT', 'USER', 'PASSWORD', 'NAME']) {
   if (process.env[`TEST_DB_${key}`]) process.env[`DB_${key}`] = process.env[`TEST_DB_${key}`];
 }
+// lib/db and lib/adminShared are required below before support/http, which is where the other files get their secret from.
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-test-jwt-secret-0123456789';
 const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 const skip = !ENABLED && 'no DB_* configured';
 
