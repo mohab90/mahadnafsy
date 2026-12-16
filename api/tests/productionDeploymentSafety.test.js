@@ -10,22 +10,13 @@ const repoRoot = path.join(apiRoot, '..');
 const readApi = relative => fs.readFileSync(path.join(apiRoot, relative), 'utf8');
 const readRepo = relative => fs.readFileSync(path.join(repoRoot, relative), 'utf8');
 
-test('legacy deployment entrypoints fail closed without credentials or remote mutation', () => {
-  const entrypoints = [
-    ['api', 'deploy_api.cjs'],
-    ['api', 'upload_and_restart.cjs'],
-    ['api', 'upload_env.cjs'],
-    ['api', 'upload_env_and_restart.cjs'],
-    ['admin', 'deploy_admin.cjs'],
-    ['client', 'deploy_client.cjs'],
-  ];
-  for (const segments of entrypoints) {
-    const source = fs.readFileSync(path.join(repoRoot, ...segments), 'utf8');
-    assert.match(source, /legacy-deploy-disabled/);
-    assert.doesNotMatch(source, /password|fastPut|pkill|kill -9|SSH_PASS/);
+// The old upload-and-restart scripts (passwords over SSH, pkill on the server) were retired in July 2026 and removed in December;
+// the only way to production is deploy/release-all.sh. None of them may come back.
+test('the retired deployment entrypoints are gone', () => {
+  for (const file of ['api/deploy_api.cjs', 'api/upload_and_restart.cjs', 'api/upload_env.cjs', 'api/upload_env_and_restart.cjs',
+    'admin/deploy_admin.cjs', 'client/deploy_client.cjs', 'tools/legacy-deploy-disabled.cjs']) {
+    assert.equal(fs.existsSync(path.join(repoRoot, file)), false, `${file} is back`);
   }
-  const guard = readRepo('tools/legacy-deploy-disabled.cjs');
-  
 });
 
 

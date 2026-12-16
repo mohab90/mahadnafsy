@@ -80,3 +80,6 @@ docs/screens-16nov/
 
 docs/screens-fixes/
 docs/screens-16nov-b/
+# Temp files a Claude session leaves behind (compile caches, test bundles)
+tmp-claude/
+tmp-claude-env.sh

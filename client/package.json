@@ -8,7 +8,6 @@
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "node deploy_client.cjs",
     "lint": "eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/ --ext .ts,.tsx --max-warnings 0 ."
   },
   "dependencies": {

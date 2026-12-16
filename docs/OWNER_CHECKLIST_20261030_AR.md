@@ -131,4 +131,3 @@ SELECT p.id, p.payment_no, p.date, p.amount, p.currency, p.payment_type, p.statu
 4. استكمال `schema.sql` (50 عمود ناقص): البناء من الـmigrations سليم، فمش مستعجل.
 5. دمج تقارير المراجعة القديمة (17 ملف في جذر المشروع) في ملف واحد بحالة كل بند.
 
-اللي اتعمل بالتفصيل وقياساته في [SYSTEM_FULL_REVIEW_20261030_AR.md](SYSTEM_FULL_REVIEW_20261030_AR.md).

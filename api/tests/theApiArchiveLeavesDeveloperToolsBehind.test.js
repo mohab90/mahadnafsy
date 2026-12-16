@@ -31,9 +31,9 @@ const namesOf = buffer => {
   return names;
 };
 
-test('the retired scripts, the tunnel and the Windows launcher are left out of the archive, and the server is not', () => {
+test('the tunnel and the Windows launcher are left out of the archive, and the server is not', () => {
   const left = excluded();
-  assert.deepEqual([...left].sort(), ['deploy_api.cjs', 'start-api.bat', 'tunnel.js', 'upload_and_restart.cjs', 'upload_env.cjs', 'upload_env_and_restart.cjs']);
+  assert.deepEqual([...left].sort(), ['start-api.bat', 'tunnel.js']);
   // Without the exclusion they are in the tree this archives (they stay in the repository), so the check cannot pass on an empty listing.
   const whole = spawnSync('git', ['archive', '--format=tar', 'HEAD:api'], { cwd: ROOT, maxBuffer: 256 * 1024 * 1024 });
   if (whole.status !== 0) return; // no git history here (an export of the source): nothing to read the archive from

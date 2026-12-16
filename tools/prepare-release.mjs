@@ -112,9 +112,8 @@ if (seo.status !== 0) {
 process.stdout.write(seo.stdout);
 }
 
-// Left out of the archive the server unpacks: the retired upload scripts (stubs that only refuse, and they load a file from tools/,
-// which is not shipped), the developer's SSH tunnel and a Windows launcher. They stay in the repository.
-const API_ONLY_FOR_DEVELOPERS = ['deploy_api.cjs', 'upload_and_restart.cjs', 'upload_env.cjs', 'upload_env_and_restart.cjs', 'tunnel.js', 'start-api.bat'];
+// Left out of the archive the server unpacks: the developer's SSH tunnel and a Windows launcher. They stay in the repository.
+const API_ONLY_FOR_DEVELOPERS = ['tunnel.js', 'start-api.bat'];
 
 const artifact = path.join(artifactDir, `${release}-api.tgz`);
 const archive = spawnSync('git', [

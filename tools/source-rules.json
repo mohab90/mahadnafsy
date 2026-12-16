@@ -33493,20 +33493,6 @@
   "class": "b"
  },
  {
-  "id": "productionDeploymentSafety: legacy deployment entrypoints fail closed without credentials or remote mutation",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "tools/legacy-deploy-disabled.cjs",
-    "must": {
-     "source": "process\\.exitCode = 78",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "a"
- },
- {
   "id": "productionDeploymentSafety: release preparation requires a clean commit and emits SHA-256 evidence",
   "why": "moved from a unit test that matched source text",
   "checks": [
