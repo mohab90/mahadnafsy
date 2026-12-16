@@ -29,6 +29,8 @@
  *   node tools/merge-duplicate-clients.cjs --undo <backup.json>         # puts every merge of that run back
  *   add --owner-groups=C1+C2,C3+C4+C5                                  # only these groups, by client code, as the owner named them one person
  *                                                                       (16 Dec, the owner on the review list: «ادمجه»). Two site logins still stop a group.
+ *   add --keep-first                                                   # with --owner-groups only: the first code of each group is the file kept
+ *                                                                       (16 Dec, the owner: merge into the file whose owner signs in to the site)
  *   add --old-money=larger                                             # with --owner-groups only: old money on a course both files hold becomes the larger
  *                                                                       of the two, as the merge button does (lib/clientMerge.js joinSharedItems; the owner,
  *                                                                       16 Dec, on سمر محمد محمود 2800 / 1300: «أسيب ٢٨٠٠ بس»). Without it such a group fails.
@@ -199,13 +201,14 @@ const parseOwnerGroups = value => String(value || '').split(',').map(group => gr
  * The groups the owner named one person, by client code: every file of a group merges into the kept one (the same ranking), whatever kind the review list gave it.
  * A code not found among the live files, a file in two groups, or two files with a site login stop that group (kept apart, with why).
  */
-function ownerPlans(clients, groups) {
+function ownerPlans(clients, groups, options = {}) {
   const byCode = new Map(clients.filter(client => client.code).map(client => [String(client.code), client]));
   const seen = new Set();
   return groups.map(codes => {
     const files = codes.map(code => byCode.get(code));
     const missing = codes.filter((code, index) => !files[index]);
-    const ranked = files.filter(Boolean).sort(rank);
+    // --keep-first: the first code of each group is the file kept (the owner, 16 Dec: the file whose owner signs in stays), else the ranking.
+    const ranked = options.keepFirst && files[0] ? [files[0], ...files.slice(1).filter(Boolean).sort(rank)] : files.filter(Boolean).sort(rank);
     const keep = ranked[0];
     const out = { keep: keep ? keep.id : null, merge: [], apart: [], notes: [], people: ranked.map(person), codes };
     if (missing.length) return { ...out, skipped: `كود مش موجود أو الملف مقفول: ${missing.join(' ')}`, kind: 'missing' };
@@ -223,7 +226,7 @@ function ownerPlans(clients, groups) {
 
 async function plan(db, tenantId, options = {}) {
   const clients = await loadClients(db, tenantId);
-  if (options.ownerGroups && options.ownerGroups.length) return { live: clients.length, plans: ownerPlans(clients, options.ownerGroups) };
+  if (options.ownerGroups && options.ownerGroups.length) return { live: clients.length, plans: ownerPlans(clients, options.ownerGroups, options) };
   const plans = groupClients(clients).map(group => planGroup(group, options));
   return { live: clients.length, plans };
 }
@@ -343,7 +346,7 @@ module.exports = { loadClients, groupClients, planGroup, ownerPlans, parseOwnerG
 if (require.main === module) {
   const arg = name => (process.argv.find(value => value.startsWith(`${name}=`)) || '').slice(name.length + 1);
   const TENANT = process.env.DEFAULT_TENANT_ID || 'tenant-default';
-  const options = { differentNumbers: process.argv.includes('--with-different-numbers'), ownerGroups: parseOwnerGroups(arg('--owner-groups')), largerOldMoney: arg('--old-money') === 'larger' };
+  const options = { differentNumbers: process.argv.includes('--with-different-numbers'), ownerGroups: parseOwnerGroups(arg('--owner-groups')), largerOldMoney: arg('--old-money') === 'larger', keepFirst: process.argv.includes('--keep-first') };
   (async () => {
     const { pool } = require(path.join(apiDir, 'lib', 'db.js'));
     try {

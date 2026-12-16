@@ -36,3 +36,13 @@ test('three files of one person: two of them merge into the kept one', () => {
   assert.strictEqual(plan.keep, 'b');
   assert.deepStrictEqual(plan.merge.map(item => item.id).sort(), ['a', 'c']);
 });
+
+test('--keep-first: the first code he named is the file kept, even with less money (16 Dec: the file whose owner signs in stays)', () => {
+  const clients = [file('salma', 'C143202', { paid: 990, courses: 2 }), file('yasmin', 'C108014', { login: true, courses: 2 })];
+  const [ranked] = ownerPlans(clients, [['C108014', 'C143202']]);
+  assert.strictEqual(ranked.keep, 'salma', 'without the flag the money decides');
+  const [plan] = ownerPlans(clients, [['C108014', 'C143202']], { keepFirst: true });
+  assert.strictEqual(plan.skipped, undefined);
+  assert.strictEqual(plan.keep, 'yasmin');
+  assert.deepStrictEqual(plan.merge.map(item => item.id), ['salma']);
+});
