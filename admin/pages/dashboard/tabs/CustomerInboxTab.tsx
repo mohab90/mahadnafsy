@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useRememberedPage } from '../../../lib/rememberedState';
 import {
   AlertCircle, Archive, ArrowUpCircle, Banknote, CheckCircle2, Clock, ExternalLink, Inbox, Mail, MessageSquare,
-  Plus, RefreshCw, RotateCcw, Search, Send, Star, Ticket, Trash2, UserCheck, X,
+  Plus, RefreshCw, RotateCcw, Search, Send, Star, Ticket, UserCheck, X,
 } from 'lucide-react';
 
 import { useSiteData } from '../../../context/SiteDataContext';
@@ -244,13 +244,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
     () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/priority`, { priority }), 'الأولوية اتغيرت');
   const reroute = (item: InboxItem, category: string) => run(item.id,
     () => mysqlAdmin.adminPut(`/admin/tickets/${encodeURIComponent(item.id)}/route`, { category }), 'اتحولت للقسم المسئول');
-  const deleteTicketApi = async (item: InboxItem) => {
-    if (!await confirmDialog(`حذف «${item.title}»؟ بتختفي من الشغل، وسجلها بيفضل للمراجعة.`)) return;
-    const done = await run(item.id, () => mysqlAdmin.adminDelete(item.source === 'ticket'
-      ? `/admin/tickets/${encodeURIComponent(item.id)}`
-      : `/admin/contact-messages/${encodeURIComponent(item.id)}`), 'اتحذفت');
-    if (done) closeDetail();
-  };
+  // «ولا حذف ولا ارشفه عند خدمه العملاء» (the owner, 15 Dec 2026): customer service deletes nothing here. A solved or closed problem moves to the archive tab by itself.
   const convert = (item: InboxItem) => run(item.id,
     () => mysqlAdmin.adminPost(`/admin/cs/contact/${encodeURIComponent(item.id)}/convert`, { category: 'technical' }), 'اتحولت لتذكرة');
   const markContact = (item: InboxItem, status: 'read' | 'replied') => run(item.id,
@@ -311,7 +305,6 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
             )}
           </>
         )}
-        {isAdmin && <button disabled={working} onClick={() => void deleteTicketApi(item)} title="حذف — للإدارة" className={`${btn} border border-red-200 bg-red-50 text-red-700 hover:bg-red-100`}><Trash2 size={10} /> حذف</button>}
       </div>
     );
   };
@@ -675,7 +668,6 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
                     {item.status !== 'done' && <button disabled={working} onClick={() => void markContact(item, 'replied')} className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"><CheckCircle2 size={13} /> اترد عليها</button>}
                   </>
                 )}
-                {isAdmin && <button disabled={working} onClick={() => void deleteTicketApi(item)} className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"><Trash2 size={13} /> حذف</button>}
               </div>
             </div>
           </Modal>

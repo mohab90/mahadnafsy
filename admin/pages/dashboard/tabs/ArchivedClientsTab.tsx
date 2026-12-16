@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Archive, RotateCcw, Search, AlertCircle } from 'lucide-react';
+import { Archive, RotateCcw, Search, AlertCircle, Trash2 } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
+import { promptDialog } from '../../../../shared/ui/promptDialog';
+import { useSiteData } from '../../../context/SiteDataContext';
+import { useCanDelete } from '../../../hooks/useCanDelete';
 import { phoneShown } from '../../../../shared/phoneDisplay';
 
 // Deleting a customer archives them — payments, orders and enrolments are all
@@ -33,6 +36,10 @@ export default function ArchivedClientsTab({ notify }: { notify: Notify }) {
   const [busy, setBusy] = useState('');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
+  // «مسح نهائي بعد الارشفه صلاحيه للادمن فقط» (16 Dec 2026): an admin who is also on the delete list; the server asks both again.
+  const { isAdmin } = useSiteData();
+  const canDelete = useCanDelete();
+  const canPurge = isAdmin && canDelete;
 
   const load = useCallback(async (q: string) => {
     setLoading(true);
@@ -67,6 +74,32 @@ export default function ArchivedClientsTab({ notify }: { notify: Notify }) {
       await load(query);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر استعادة العميل');
+    } finally { setBusy(''); }
+  };
+
+  const purge = async (row: ArchivedClient) => {
+    const code = String(row.client_code || row.id);
+    if (!await confirmDialog({
+      title: 'مسح نهائي',
+      message: [
+        `${row.name || 'هذا العميل'} هيتمسح نهائيًا ومش هيرجع تاني.`,
+        'اسمه وتليفونه وإيميله وكل بياناته بتتمسح، والفلوس اللي دفعها بتفضل في الخزن والتقارير من غير اسم.',
+      ].join('\n'),
+      confirmLabel: 'كمّل',
+    })) return;
+    const reason = await promptDialog({ title: 'سبب المسح النهائي', message: 'اكتب السبب — بيتسجل باسمك.', placeholder: 'مثلًا: عميل مكرر / بيانات تجربة', confirmLabel: 'التالي' });
+    if (!reason || !reason.trim()) return;
+    const confirm = await promptDialog({ title: 'تأكيد المسح النهائي', message: `اكتب كود العميل ${code} للتأكيد.`, placeholder: code, confirmLabel: 'امسح نهائيًا' });
+    if (!confirm || !confirm.trim()) return;
+    setBusy(row.id);
+    try {
+      const result = await mysqlAdmin.adminPost<{ ok: boolean; message?: string }>(
+        `/admin/subscribers/${encodeURIComponent(row.id)}/purge`, { reason: reason.trim(), confirm: confirm.trim() }
+      );
+      notify('success', result?.message || 'اتمسح العميل نهائيًا');
+      await load(query);
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذّر المسح النهائي');
     } finally { setBusy(''); }
   };
 
@@ -152,6 +185,16 @@ export default function ArchivedClientsTab({ notify }: { notify: Notify }) {
                     >
                       <RotateCcw size={12} /> {busy === row.id ? 'جارٍ...' : 'استعادة'}
                     </button>
+                    {canPurge && (
+                      <button
+                        disabled={busy === row.id}
+                        onClick={() => purge(row)}
+                        title="مسح نهائي — للإدارة"
+                        className="mr-1 inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                      >
+                        <Trash2 size={12} /> مسح نهائي
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

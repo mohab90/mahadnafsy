@@ -27,8 +27,8 @@ test('deleting a ticket is offered only to whoever can delete one', () => {
   // its deletes — the row's and the drawer's — sit behind the route's check.
   assert.ok(!fs.existsSync(path.join(__dirname, '..', '..', 'admin/pages/dashboard/tabs/TicketsTab.tsx')), 'the duplicate screen is gone');
   const inbox = codeOnly(read('admin/pages/dashboard/tabs/CustomerInboxTab.tsx'));
-  // [^>] would stop at the > inside `onClick={() =>`.
-  assert.equal((inbox.match(/\{isAdmin && <button[\s\S]{0,200}?deleteTicketApi/g) || []).length, 2);
+  // Since 15 Dec 2026 neither offers a delete at all: «ولا حذف ولا ارشفه عند خدمه العملاء» (the owner).
+  assert.doesNotMatch(inbox, /deleteTicketApi|adminDelete\(/);
 });
 
 

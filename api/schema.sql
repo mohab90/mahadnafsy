@@ -5874,6 +5874,8 @@ CREATE TABLE `subscribers` (
   `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
   `branch_id` varchar(36) DEFAULT 'branch-online-egypt',
   `deleted_at` timestamp NULL DEFAULT NULL,
+  `purged_at` datetime DEFAULT NULL,
+  `purged_by` varchar(255) DEFAULT NULL,
   `crm_json` longtext DEFAULT NULL,
   `referred_by` varchar(20) DEFAULT NULL,
   `client_type` varchar(50) DEFAULT NULL,
