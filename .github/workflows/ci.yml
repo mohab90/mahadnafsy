@@ -49,9 +49,21 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: api/package-lock.json
+          cache-dependency-path: |
+            api/package-lock.json
+            admin/package-lock.json
+            client/package-lock.json
       - name: Install API dependencies
         run: npm --prefix api ci
+      # The unit tests draw admin screens and read the panel's own permission
+      # and role maps through admin/node_modules (api/tests/_renderAdmin.js),
+      # and a few read client code. Without these installs about 650 of them
+      # skipped, and the 16 that call renderAdmin(...).module with no guard
+      # failed on null: that alone kept CI on main red.
+      - name: Install admin and client dependencies (for the unit tests)
+        run: |
+          npm --prefix admin ci
+          npm --prefix client ci
       - name: Load reference schema (api/schema.sql — structure-only baseline)
         run: mysql -h127.0.0.1 -P3306 -uroot mahad_ci < api/schema.sql
       # runMigrations() baselines 001-033 (pre-runner era) as already-applied
