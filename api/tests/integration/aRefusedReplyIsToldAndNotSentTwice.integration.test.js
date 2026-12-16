@@ -20,6 +20,9 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('bas
 let pool, router;
 let calls = [];
 let answers = [];
+// How long the fake Meta takes to answer. The double-press guard holds a reply while it is with Meta; an instant
+// answer let the first press finish before the second one reached the guard, and both went (CI, 16 Dec 2026).
+let metaMs = 0;
 
 const reply = async (threadId, body) => {
   const layer = router.stack.find(item => item.route?.path === '/api/admin/team-inbox/threads/:id/reply');
@@ -51,12 +54,13 @@ before(async () => {
   }
   global.fetch = async url => {
     calls.push(/take_thread_control/.test(String(url)) ? 'take' : 'send');
+    if (metaMs) await new Promise(resolve => setTimeout(resolve, metaMs));
     const next = answers.shift() || [true, { message_id: `m.${Math.random()}` }];
     if (next instanceof Error) throw next;
     return { ok: next[0], status: next[0] ? 200 : 400, json: async () => next[1] };
   };
 });
-beforeEach(() => { calls = []; answers = []; });
+beforeEach(() => { calls = []; answers = []; metaMs = 0; });
 after(async () => { if (ENABLED) { global.fetch = realFetch; await clean(); await pool.end(); } });
 
 test('a file and its words take the conversation the app holds, on Messenger and on Instagram', { skip }, async () => {
@@ -97,6 +101,7 @@ test('held and not handed over: one send, and the reason names the other app', {
 });
 
 test('the same reply pressed twice at once goes once; a reply that went and could not be filed is not told as failed', { skip }, async () => {
+  metaMs = 300; // a real send takes about this long
   const both = await Promise.all([reply('ht-messenger', { text: 'مرة واحدة' }), reply('ht-messenger', { text: 'مرة واحدة' })]);
   assert.deepEqual(both.map(res => res.statusCode).sort(), [200, 409]);
   assert.deepEqual(calls, ['send']);
