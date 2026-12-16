@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * «تقارير الإدارة» in six groups (GET /api/admin/reports/catalog and /run/:key, api/lib/reportRunner.js) over HTTP on the real app and a real MariaDB: every report has a
  * group and a one-line description; the new ones add up to a ledger small enough to do by hand; the old figures come out of the management report unchanged; and the
@@ -38,7 +39,7 @@ const payment = (subscriberId, stamp, amount, extra = {}) => pool.query(
   `INSERT INTO payments (id, tenant_id, subscriber_id, date, amount, currency, fx_rate_to_egp, amount_egp, payment_type, course_id, status, branch, payment_method, is_installment)
    VALUES (?, ?, ?, ?, ?, 'EGP', 1, ?, ?, 'co-rr-1', 'paid', 'ONLINE_EGYPT', 'كاش', 0)`, [`pay-rr-${++seq}`, extra.tenant || T, subscriberId, at(stamp), amount, amount, extra.type || 'COURSE']);
 const entry = (due, paid, subscriberId) => pool.query(
-  'INSERT INTO installment_entries (id, plan_id, tenant_id, seq, due_date, amount, paid, subscriber_id) VALUES (?, ?, ?, 0, ?, 100, ?, ?)', [`ie-rr-${++seq}`, `plan-rr-${seq}`, T, due, paid, subscriberId]);
+  'SET STATEMENT foreign_key_checks=0 FOR INSERT INTO installment_entries (id, plan_id, tenant_id, seq, due_date, amount, paid, subscriber_id) VALUES (?, ?, ?, 0, ?, 100, ?, ?)', [`ie-rr-${++seq}`, `plan-rr-${seq}`, T, due, paid, subscriberId]);
 const lead = (stamp, status = 'new') => pool.query(
   "INSERT INTO leads (id, tenant_id, name, phone, source, status, hidden, branch, created_at) VALUES (?, ?, 'ليد', ?, 'فيسبوك', ?, 0, 'ONLINE_EGYPT', ?)", [`ld-rr-${++seq}`, T, `0107${String(seq).padStart(7, '0')}`, status, at(stamp)]);
 const run = (session, key, query = RANGE) => app.call('GET', `/api/admin/reports/run/${key}?${query}`, { session });

@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 28 Nov 2026, the owner: «شهادات المخزن». The import tool reads the two sheets (here as CSV files), ties each certificate to a client record by the number, then the name, and
  * flags the rest; the tab's route shows them with the «دولي فقط / محلي فقط / الاتنين» toggle. Real MariaDB, over HTTP. Runs only with DB_* (or TEST_DB_*).
@@ -36,7 +37,7 @@ before(async () => {
   await ensureTenant(pool, T);
   await ensureTenant(pool, OTHER);
   const client = (id, name, phone, extra = {}) => pool.query(
-    'INSERT INTO subscribers (id, tenant_id, name, phone, phone_slot, branch, branch_id, lead_id, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'SET STATEMENT foreign_key_checks=0 FOR INSERT INTO subscribers (id, tenant_id, name, phone, phone_slot, branch, branch_id, lead_id, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [id, extra.tenant || T, name, phone, extra.slot || 0, 'ONLINE_EGYPT', 'branch-online-egypt', extra.leadId || null, extra.deleted ? new Date() : null]);
   await client('ws-nader', 'نادر إبراهيم السيد محمود', '01060880132');
   await client('ws-twin-1', 'أخت منة', '01004727630');

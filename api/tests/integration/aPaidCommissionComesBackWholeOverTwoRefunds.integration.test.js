@@ -22,6 +22,10 @@ before(async () => {
   if (!ENABLED) return;
   ({ pool } = require('../../lib/db'));
   await require('./support/http').ensureTenant(pool, T);
+  // The sales reps and the lecturer are on file: what is taken back is written against them (table links, migration 492).
+  for (const [id, role] of [['rep-1', 'SALES'], ['rep-2', 'SALES'], ['lec-1', 'INSTRUCTOR']]) {
+    await pool.query("INSERT IGNORE INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES (?, ?, ?, ?, '1010000000', ?, 1, '2025-01-01')", [id, T, id, `${id}@example.test`, role]);
+  }
   await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id, is_active, created_at) VALUES ('sub-cb', ?, 'عميلة', '01066699441', 'ONLINE_EGYPT', 'branch-online-egypt', 1, NOW())", [T]);
 });
 after(async () => { if (ENABLED) await pool.end().catch(() => {}); });

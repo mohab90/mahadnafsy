@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 6 Nov 2026: GET /api/admin/leads/crm-insights?parts=reminders|ops. «المتابعات» and «الأداء» each asked for the whole answer and threw half away (600 lead rows, about
  * 580 KB, for a screen that draws none of them; or counting every lead for a screen that draws no counts). Against a real MariaDB with a small CRM worked out by hand:
@@ -31,7 +32,7 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
        ('ci-admin', ?, 'ci-admin', 'مدير', 'ci-admin@x.t', '01066660001', 'ADMIN', 1, '2025-01-01', '[]'),
        ('ci-r1', ?, 'ci-r1', 'مندوب ١', 'ci-r1@x.t', '01066660002', 'SALES', 1, '2025-01-01', '[]'),
        ('ci-r2', ?, 'ci-r2', 'مندوب ٢', 'ci-r2@x.t', '01066660003', 'SALES', 1, '2025-01-01', '[]')`, [T, T, T]);

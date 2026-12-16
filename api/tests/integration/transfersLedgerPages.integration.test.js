@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 18 Nov 2026 (audit fixes): «التحويلات» held the newest 3,000 transfers and counted those in the browser; the «ربط» dialogs offered the
  * same 3,000. The ledger is a page from the server with its search, account and state filters and the counts over every transfer; the
@@ -35,7 +36,7 @@ before(async () => {
     rows.push([`tr-${i}`, T, i === 50 ? 777 : 100, i === 60 ? 'USD' : 'EGP', i % 2 ? 'فودافون كاش' : 'انستا باي', i === 50 ? 'REF-777' : `R${i}`,
       i === 50 ? 'محمود المحوّل' : `محوّل ${i}`, day, i >= 3000 ? `pay-${i}` : null]);
   }
-  await pool.query('INSERT INTO incoming_transfers (id, tenant_id, amount, currency, method, reference, sender_name, received_on, payment_id) VALUES ?', [rows]);
+  await pool.query('SET STATEMENT foreign_key_checks=0 FOR INSERT INTO incoming_transfers (id, tenant_id, amount, currency, method, reference, sender_name, received_on, payment_id) VALUES ?', [rows]);
 });
 after(async () => { if (ENABLED) { await pool.query('DELETE FROM incoming_transfers WHERE tenant_id=?', [T]); await pool.end(); } });
 

@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * «بنضيف تحويلات بصفر زيادة على اليمين أو الشمال» (owner, 23 Nov 2026). Real MariaDB.
  *  - A transfer whose number is an existing one with zeros added or taken off at either end is refused on create, edit and sheet import, in Arabic naming the
@@ -33,7 +34,7 @@ const rows = async () => JSON.stringify((await pool.query('SELECT * FROM incomin
 const ids = async () => (await pool.query('SELECT id FROM incoming_transfers WHERE tenant_id=? ORDER BY id', [T]))[0].map(row => row.id);
 async function seed(id, reference, { amount = 500, createdAt = '2026-11-01 10:00:00', paymentId = null, tenant = T, by = 'المحاسب' } = {}) {
   await pool.query(
-    `INSERT INTO incoming_transfers (id, tenant_id, amount, currency, method, reference, received_on, recorded_by_name, payment_id, created_at)
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO incoming_transfers (id, tenant_id, amount, currency, method, reference, received_on, recorded_by_name, payment_id, created_at)
      VALUES (?,?,?,'EGP','فودافون كاش 7722',?, '2026-11-05', ?, ?, ?)`, [id, tenant, amount, reference, by, paymentId, createdAt]);
 }
 const clear = () => pool.query('DELETE FROM incoming_transfers WHERE tenant_id IN (?)', [[T, OTHER]]);
@@ -135,7 +136,7 @@ test('the tool: dry run writes nothing; --apply backs up, removes, locks; again 
   assert.match(again, /removed 0 of 0/);
   assert.ok(!fs.existsSync(path.join(workDir, 'second.json')), 'nothing to remove, no backup');
 
-  await pool.query("UPDATE incoming_transfers SET reference='667788x1' WHERE id='f-2'");
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE incoming_transfers SET reference='667788x1' WHERE id='f-2'");
   await pool.query("DELETE FROM incoming_transfers WHERE id='e-2'");
   assert.match(run('--apply', '--backup', path.join(workDir, 'third.json')), /uq_incoming_transfer_zero_key added/);
   await assert.rejects(seed('z-1', '0556677'), error => error.code === 'ER_DUP_ENTRY' && /zero_key/.test(error.message), 'the database itself refuses the next one');

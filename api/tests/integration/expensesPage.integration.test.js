@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 6 Nov 2026: GET /api/admin/expenses/page gives the expenses screen a page at a time and the figures the screen used to add up from the whole download. Against a real
  * MariaDB, with the list route (which sends everything) as the reference: the pages put together are exactly the list filtered the same way, the count and the per-currency
@@ -48,7 +49,7 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, permissions_json, user_id) VALUES
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, permissions_json, user_id) VALUES
        ('ep-s1', ?, 'مدير', ?, '01022220001', 'ADMIN', 1, '2025-01-01', ?, 'ep-full'),
        ('ep-s2', ?, 'تسويق', ?, '01022220002', 'SUPPORT', 1, '2025-01-01', ?, 'ep-mk')`,
     // tied to their sign-ins (staff.user_id): a row is no longer claimed by an email whose sign-in is not on file (7 Dec 2026 review, S1/S6)

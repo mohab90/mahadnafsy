@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * Against a real MariaDB and the real routers: what the 20 Oct review found
  * accepted that should not have been.
@@ -61,7 +62,7 @@ before(async () => {
   await clean();
   const { branchIdForBranch } = require('../../lib/branches');
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, data_scope, permissions_json)
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, data_scope, permissions_json)
      VALUES ('sec-acc', ?, 'u-sec-acc', 'محاسب الدقي', ?, '01012340000', 'ACCOUNTANT', 1, '2025-01-01', 'branch:DAQQI', ?)`,
     [T, ACCOUNTANT.email, JSON.stringify(['view_financial'])]);
   await pool.query("INSERT INTO subscribers (id, tenant_id, name, is_active, branch, branch_id, client_code) VALUES ('sec-sub-d', ?, 'عميل الدقي', 1, 'DAQQI', ?, 'C20001')", [T, branchIdForBranch('DAQQI')]);

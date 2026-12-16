@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 6 Nov 2026: each rep's collected revenue, from the database. «مركز المبيعات» and «أداء الموظفين» added it up in the browser from the newest 500 orders and payments;
  * GET /api/admin/leads/staff-performance now carries it (revenueEgp), by the very rows and amount_egp that «أداء فريق المبيعات» gets from
@@ -36,7 +37,7 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
        ('sr-admin', ?, 'sr-admin', 'مدير', ?, '01033330001', 'ADMIN', 1, '2025-01-01', '[]'),
        ('sr-lim', ?, 'sr-lim', 'محدود', ?, '01033330002', 'OTHER', 1, '2025-01-01', ?),
        ('sr-s1', ?, NULL, 'مندوب ١', 'sr-s1@x.t', '01033330003', 'SALES', 1, '2025-01-01', '[]'),

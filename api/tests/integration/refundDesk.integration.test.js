@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * The refund desk against a real MariaDB (strict mode, the production schema):
  * the decision and «تأكيد رد المبلغ». Runs only with DB_* (or TEST_DB_*).
@@ -44,7 +45,7 @@ before(async () => {
   await clean();
   router = require('../../routes/finance');
   await pool.query(
-    `INSERT INTO refund_requests (id, tenant_id, subscriber_id, amount, currency, status, branch_id)
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO refund_requests (id, tenant_id, subscriber_id, amount, currency, status, branch_id)
      VALUES ('rr-online', ?, 'sub-1', 500, 'EGP', 'APPROVED', 'branch-online-egypt'),
             ('rr-dokki', ?, 'sub-2', 300, 'EGP', 'APPROVED', 'branch-daqqi'),
             ('rr-pending', ?, 'sub-3', 200, 'EGP', 'PENDING', 'branch-daqqi')`,
@@ -71,7 +72,7 @@ test('«تأكيد رد المبلغ» is saved, once', { skip }, async () => {
 test('a branch accountant confirms their branch\'s refunds only', { skip }, async () => {
   const other = await call('post', MARK, { id: 'rr-pending', staff: DOKKI_ACCOUNTANT });
   assert.equal(other.statusCode, 409, 'not approved yet');
-  await pool.query("UPDATE refund_requests SET status='APPROVED' WHERE id='rr-online'");
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE refund_requests SET status='APPROVED' WHERE id='rr-online'");
   const foreign = await call('post', MARK, { id: 'rr-online', staff: DOKKI_ACCOUNTANT });
   assert.equal(foreign.statusCode, 404, 'another branch\'s refund is not there for them');
   const own = await call('post', MARK, { id: 'rr-dokki', staff: DOKKI_ACCOUNTANT });

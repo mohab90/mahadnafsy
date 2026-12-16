@@ -36,6 +36,75 @@ const NOT_LINKS = new Set(['transaction_id', 'fb_lead_id', 'fb_form_id', 'instag
 // Columns that hold either of two kinds on purpose: a completion's course_id is a course or a track (migration 420 took its key off).
 const EITHER_KIND = new Set(['course_completions.course_id']);
 
+// Links left without a foreign key on purpose by migration 492 (16 Dec 2026), each with its reason. They are reported apart and do not
+// count as needing a look. A new link that is not here and has no key is reported as before.
+const NOT_KEYED_BY_REASON = {
+  "the branches table is empty on the live site and rows use names like 'branch-other'": [
+    'accounts_payable_invoices.branch_id', 'bank_reconciliations.branch_id', 'budgets.branch_id',
+    'cash_flow_forecast_assumptions.branch_id', 'consultations.branch_id', 'contact_messages.branch_id', 'crm_commissions.branch_id',
+    'dokki_certificate_requests.branch_id', 'enrollments.branch_id', 'expenses.branch_id', 'financial_documents.branch_id',
+    'inventory_items.branch_id', 'join_us_applications.branch_id', 'journal_entries.branch_id', 'leads.branch_id',
+    'nps_responses.branch_id', 'orders.branch_id', 'payment_links.branch_id', 'payment_proofs.branch_id', 'payments.branch_id',
+    'payroll_items.branch_id', 'payroll_runs.branch_id', 'physical_checkins.branch_id', 'physical_classrooms.branch_id',
+    'recurring_expenses.branch_id', 'refund_requests.branch_id', 'staff.branch_id', 'subscribers.branch_id', 'support_tickets.branch_id',
+  ],
+  "a log or a one-off import table: it keeps what happened, even after the row is gone": [
+    'ad_funnel_events.user_id', 'automation_log.lead_id', 'automation_log.subscriber_id', 'backfill_263_dokki_owners.reception_id',
+    'backfill_263_dokki_owners.subscriber_id', 'backfill_305_lead_phones.lead_id', 'entitlement_events.course_id',
+    'entitlement_events.subscriber_id', 'lead_timeline.lead_id', 'login_history.user_id', 'payment_audit_log.payment_id',
+    'payment_audit_log.subscriber_id', 'purged_institute_certificates.course_id', 'purged_institute_certificates.subscriber_id',
+    'wa_web_chats.lead_id', 'wa_web_chats.staff_id', 'wa_web_chats.subscriber_id', 'wa_web_messages.staff_id', 'wa_web_scheduled.staff_id',
+    'wa_web_sessions.staff_id',
+  ],
+  "a course or track can be deleted for good, and the old id is kept on purpose": [
+    'ai_content_drafts.course_id', 'certificate_requests.bundle_id', 'classroom_bookings.course_id', 'client_ratings.course_id',
+    'course_ratings.course_id', 'course_waitlist.course_id', 'daqqi_waitlist.course_id', 'dokki_certificate_request_items.course_id',
+    'dokki_certificate_requests.course_id', 'forum_posts.course_id', 'installment_plans.bundle_id', 'installment_plans.course_id',
+    'instructor_fees.course_id', 'leads.enrolled_course_id', 'lecture_completions.course_id', 'lecture_progress.course_id',
+    'live_sessions.course_id', 'online_presence.course_id', 'orders.bundle_id', 'orders.course_id', 'payment_proofs.bundle_id',
+    'payment_proofs.course_id', 'subscriptions.bundle_id', 'subscriptions.course_id',
+  ],
+  "holds a marker or a copy kept for history, not always a row id": [
+    'communications.staff_id', 'crm_commissions.payment_id', 'daqqi_attendance_events.round_id', 'dokki_certificate_requests.round_id',
+    'leads.client_cs_id', 'loyalty_ledger.subscriber_id', 'referral_codes.subscriber_id', 'subscriber_subscriptions.plan_id',
+  ],
+  "history that must keep its id after the row it names is deleted": [
+    'client_ratings.round_id', 'consultation_ratings.therapist_id', 'instructor_fees.daqqi_round_id', 'salary_payouts.payroll_item_id',
+  ],
+  "a cache rebuilt from the real tables": [
+    'client_item_money.subscriber_id', 'client_list_facts.subscriber_id', 'subscriber_course_branches.subscriber_id',
+  ],
+  "a lecturer writes staff:<id> here": [
+    'community_post_comments.subscriber_id', 'community_post_likes.subscriber_id', 'community_posts.subscriber_id',
+  ],
+  "kept after the employee leaves, read by name as history": [
+    'crm_commissions.staff_id',
+  ],
+  "derived from the plan's payment list, rebuilt on every change, may hold an old id": [
+    'installment_entries.payment_id',
+  ],
+  "derived from the plan, rebuilt on every change": [
+    'installment_entries.subscriber_id',
+  ],
+  "'' means not assigned yet": [
+    'leads.assigned_cs_id', 'leads.assigned_sales_id', 'subscribers.assigned_cs_id', 'subscribers.assigned_sales_id',
+    'support_tickets.assigned_to_id',
+  ],
+  "holds a marker like email-change:<user>, not only a user id": [
+    'login_email_codes.user_id',
+  ],
+  "'' or no employee for a site order": [
+    'orders.staff_id',
+  ],
+  "'' or no employee for a site or Paymob payment": [
+    'payments.staff_id',
+  ],
+  "holds __collection__ for the institute-wide collection target": [
+    'sales_targets.staff_id',
+  ],
+};
+const NOT_KEYED = new Map(Object.entries(NOT_KEYED_BY_REASON).flatMap(([why, cols]) => cols.map(col => [col, why])));
+
 const arg = name => (process.argv.find(a => a.startsWith(`--${name}=`)) || '').split('=')[1];
 
 async function candidates(conn) {
@@ -102,19 +171,22 @@ async function main() {
     const results = [];
     for (const link of await candidates(conn)) results.push(await check(conn, link));
     await conn.query('ROLLBACK');
+    for (const r of results) r.leftOnPurpose = NOT_KEYED.get(r.link.split(' ')[0]) || null;
+    const open = results.filter(r => !r.leftOnPurpose);
     if (process.argv.includes('--json')) console.log(JSON.stringify(results, null, 1));
     else {
-      const bad = results.filter(r => r.orphans || r.empty || !r.typeOk || !r.engineOk);
-      console.log(`${results.length} links without a foreign key; ${results.length - bad.length} clean, ${bad.length} need a look`);
+      const bad = open.filter(r => r.orphans || r.empty || !r.typeOk || !r.engineOk);
+      console.log(`${results.length} links without a foreign key: ${results.length - open.length} left on purpose, ${open.length - bad.length} clean, ${bad.length} need a look`);
       for (const r of bad) {
         console.log(`${r.link}: ${r.rows} rows, ${r.orphans} orphans, ${r.empty} empty${r.typeOk ? '' : `, TYPE ${r.childType} vs ${r.parentType}`}`
           + `${r.engineOk ? '' : ', NOT INNODB'}${r.nullable ? '' : ', NOT NULL'}${r.samples.length ? ` — ${r.samples.join(', ')}` : ''}`);
       }
-      console.log('clean: ' + results.filter(r => !bad.includes(r)).map(r => r.link).join('; '));
+      console.log('clean: ' + open.filter(r => !bad.includes(r)).map(r => r.link).join('; '));
+      for (const [why, cols] of Object.entries(NOT_KEYED_BY_REASON)) console.log(`left on purpose (${why}): ${cols.join(', ')}`);
     }
-    return results.some(r => r.orphans || r.empty || !r.typeOk || !r.engineOk) ? 1 : 0;
+    return open.some(r => r.orphans || r.empty || !r.typeOk || !r.engineOk) ? 1 : 0;
   } finally { await conn.end().catch(() => {}); }
 }
 
 if (require.main === module) main().then(code => process.exit(code), error => { console.error(error.message); process.exit(2); });
-module.exports = { candidates, check };
+module.exports = { candidates, check, NOT_KEYED };

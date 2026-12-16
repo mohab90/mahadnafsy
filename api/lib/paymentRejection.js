@@ -47,10 +47,21 @@ async function notifyPaymentRejected({
   recordedBy, assignedSalesId, assignedCsId, rejectedBy, rejectedByName, kind = 'payment',
 }, {
   notify = require('./notification').createNotification,
-  message: sendMessage = (input) => require('./staffMessages').sendStaffMessage(require('./db').pool, input),
+  message: sendMessage,
+  onFile,
 } = {}) {
   try {
-    const recipients = recipientsOf({ recordedBy, assignedSalesId, assignedCsId, rejectedBy });
+    // A message goes only to an employee on file (table links, migration 492): a payment's recorded-by or a client's rep may hold a
+    // name or an id that is no longer there. When none of them is on file, the managers' bell carries it, as when nobody is named.
+    const staffOnFile = onFile || (sendMessage ? async ids => ids : async ids => {
+      if (!ids.length) return [];
+      const [rows] = await require('./db').pool.query(`SELECT id FROM staff WHERE tenant_id = ? AND id IN (${ids.map(() => '?').join(',')})`, [tenantId, ...ids]);
+      return rows.map(row => row.id);
+    });
+    sendMessage = sendMessage || (input => require('./staffMessages').sendStaffMessage(require('./db').pool, input));
+    const named = recipientsOf({ recordedBy, assignedSalesId, assignedCsId, rejectedBy });
+    const known = new Set(await staffOnFile(named));
+    const recipients = named.filter(id => known.has(id));
     const money = amount != null ? `${Number(amount).toLocaleString('en-US')} ${currency || 'EGP'}` : '';
     const title = '❌ دفعة اترفضت';
     const text = `${clientName || 'عميل'}${clientCode ? ` (${clientCode})` : ''}${money ? ` — ${money}` : ''}${rejectedByName ? ` · رفضها ${rejectedByName}` : ''}\nالسبب: ${reason}`;

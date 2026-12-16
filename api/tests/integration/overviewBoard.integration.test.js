@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * «نظرة عامة»'s board (GET /api/admin/overview/board, api/lib/overviewBoard.js) over HTTP on the real app and a real MariaDB, against a ledger small enough to add up
  * by hand: today, yesterday and the same weekday last week for the leads, the bookings, the money (course money and certificate money apart), the expenses and the net;
@@ -61,7 +62,7 @@ before(async () => {
   await payment(-1, 800, { sub: 'sub-bd-2' }); await payment(-7, 600, { sub: 'sub-bd-3' }); await payment(-7, 400, { sub: 'sub-bd-4' });
   await expense(0, 200); await expense(-1, 100, { currency: 'SAR', egp: 500 }); await expense(-7, 50);
   for (const [i, [due, paid, sub]] of [[-1, 0, 'a'], [-3, 0, 'b'], [-3, 1, 'c'], [5, 0, 'd']].entries()) {
-    await pool.query('INSERT INTO installment_entries (id, plan_id, tenant_id, seq, due_date, amount, paid, subscriber_id) VALUES (?, ?, ?, 0, ?, 100, ?, ?)',
+    await pool.query('SET STATEMENT foreign_key_checks=0 FOR INSERT INTO installment_entries (id, plan_id, tenant_id, seq, due_date, amount, paid, subscriber_id) VALUES (?, ?, ?, 0, ?, 100, ?, ?)',
       [`ie-bd-${i}`, `plan-bd-${i}`, T, addDaysToDateOnly(cairoToday(), due), paid, sub]);
   }
   const perf = require('../../lib/performanceMonitor');

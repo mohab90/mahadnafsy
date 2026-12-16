@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 14 Nov 2026, «في الطلبات والمدفوعات دفعات كتير بتظهر إنها منتظرة التأكيد وللأسف مش ظاهرة أصلًا في قيد المراجعة»: whatever route created a payment that is waiting,
  * every screen that counts it as waiting lists it, for every role that reviews: the Orders & payments «قيد المراجعة» tab, the payment review list, and — for a
@@ -164,7 +165,7 @@ test('the audit tool finds what waits in no review list, by cause, and never wri
     `INSERT INTO payments (id, subscriber_id, amount, currency, payment_type, payment_method, date, status, tenant_id, branch_id, source)
      VALUES ('pay-wq-stub', 'sub-wq-gone', 0, 'EGP', 'OTHER', 'historical', UTC_TIMESTAMP(), 'pending', ?, 'branch-other', 'reconciliation_stub')`, [T]);
   await pool.query(
-    `INSERT INTO payment_proofs (id, tenant_id, order_id, subscriber_id, item_type, amount, currency, payment_method, status, branch_id)
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO payment_proofs (id, tenant_id, order_id, subscriber_id, item_type, amount, currency, payment_method, status, branch_id)
      VALUES ('pp-wq-1', ?, 'ord-wq-gone', 'sub-wq-dokki', 'course', 100, 'EGP', 'instapay', 'PENDING', 'branch-daqqi')`, [T]);
   const found = {};
   for (const [cause, { sql, params }] of Object.entries(queries(T, 50))) found[cause] = (await pool.query(assertReadOnly(sql), params))[0];
