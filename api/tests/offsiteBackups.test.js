@@ -19,6 +19,8 @@ const test = require('node:test');
 // A frozen clock: what the test reads as now is the same on every run and at every hour of the day.
 require('node:test').mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-04T10:00:00Z') });
 
+const REAL_DATE = spawnSync('bash', ['-c', 'command -v date'], { encoding: 'utf8' }).stdout.trim() || 'date';
+
 const repoRoot = path.join(__dirname, '..', '..');
 const OFFSITE = path.join(repoRoot, 'deploy', 'mahad-offsite.sh');
 const BACKUP = path.join(repoRoot, 'deploy', 'mahad-db-backup.sh');
@@ -85,6 +87,17 @@ if [ -n "$out" ]; then run > "$out"; else run; fi`);
   stub(bin, 'logger', 'echo "logger $*" >> "$CALLS"');
   stub(bin, 'curl', 'echo "curl $*" >> "$CALLS"');
   stub(bin, 'mysqlbinlog', 'echo "mysqlbinlog $*" >> "$CALLS"');
+  // The script reads the frozen clock too: «now», and «-N days» counted from it. An absolute date or @epoch passes through.
+  stub(bin, 'date', `NOW='${new Date().toISOString()}'
+args=(); has_d=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -d) has_d=1; case "$2" in [-+]*) args+=(-d "$NOW $2") ;; *) args+=(-d "$2") ;; esac; shift 2 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+[ "$has_d" = 1 ] || args=(-d "$NOW" "\${args[@]}")
+exec ${REAL_DATE} "\${args[@]}"`);
 
   const env = (extra = '') => {
     const file = path.join(dir, 'offsite.env');

@@ -14,15 +14,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 
 for (const key of ['HOST', 'PORT', 'USER', 'PASSWORD', 'NAME']) {
   if (process.env[`TEST_DB_${key}`]) process.env[`DB_${key}`] = process.env[`TEST_DB_${key}`];
 }
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-test-jwt-secret-0123456789';
 const ADMIN = path.join(__dirname, '..', '..', '..', 'admin');
-// The package's own entry, run by node: .bin/esbuild is a shell shim a Windows machine cannot spawn.
-const ESBUILD = path.join(ADMIN, 'node_modules', 'esbuild', 'bin', 'esbuild');
+// esbuild's own API, the same on Windows and Linux (its bin/ file is a native binary on Linux and a script on Windows).
+const ESBUILD = path.join(ADMIN, 'node_modules', 'esbuild');
 const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 const skip = !ENABLED ? 'no DB_* configured' : !fs.existsSync(ESBUILD) && 'admin dependencies not installed';
 const T = 'tenant-lead-table-it';
@@ -44,8 +43,8 @@ function bundleBrowserFilter() {
     `export { useLeadEffectiveRecords } from ${JSON.stringify(path.join(tabs, 'leads', 'useLeadEffectiveRecords'))};`,
     `export { setStaleDays } from ${JSON.stringify(path.join(tabs, 'leadUtils'))};`,
   ].join('\n'));
-  execFileSync(process.execPath, [ESBUILD, path.join(dir, 'entry.ts'), '--bundle', '--platform=node', '--format=cjs',
-    `--alias:react=${path.join(dir, 'react.js')}`, `--outfile=${path.join(dir, 'browser.cjs')}`, '--log-level=error']);
+  require(ESBUILD).buildSync({ entryPoints: [path.join(dir, 'entry.ts')], bundle: true, platform: 'node', format: 'cjs',
+    alias: { react: path.join(dir, 'react.js') }, outfile: path.join(dir, 'browser.cjs'), logLevel: 'error' });
   return require(path.join(dir, 'browser.cjs'));
 }
 

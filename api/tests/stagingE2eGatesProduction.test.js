@@ -43,6 +43,11 @@ function laptop({ e2eInstalled = true, failSpec = '', env = {}, args = [] } = {}
   write(path.join(root, 'tools', 'check-staging-gate.mjs'), "console.error('[staging-gate] stub'); process.exit(Number(process.env.GATE_RC || 0));\n");
   write(path.join(root, 'client', 'public', 'brand', 'logo.png'), 'x');
   write(path.join(root, 'client', 'public', 'brand', 'og.jpg'), 'x');
+  // install_deps hashes each folder's lockfile and marks its node_modules (npm is a stub here and creates neither).
+  for (const part of ['api', 'admin', 'client']) {
+    write(path.join(root, part, 'package-lock.json'), '{}\n');
+    fs.mkdirSync(path.join(root, part, 'node_modules'), { recursive: true });
+  }
   if (e2eInstalled) fs.mkdirSync(path.join(root, 'e2e', 'node_modules', '@playwright', 'test'), { recursive: true });
   const releases = path.join(root, 'artifacts', 'releases');
   for (const part of ['api', 'admin', 'client']) {
