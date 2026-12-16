@@ -5,9 +5,6 @@ import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
 import type { ExportColumn } from '../../../../lib/exportUtils';
 import { branchLabels, normBranchKey } from '../../../unified-client/constants';
 
-/** How many requests the screen asks for; when that many come back, it says that older ones are not shown. */
-export const CERT_REQUESTS_LIMIT = 3000;
-
 export type CertStatus = 'pending' | 'priced' | 'paid' | 'in_progress' | 'not_sent' | 'issued' | 'in_warehouse' | 'shipped' | 'at_branch' | 'delivered' | 'returned';
 
 /** One request, as GET /api/admin/certificate-requests gives it. */

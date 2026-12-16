@@ -45,14 +45,3 @@ export const paymentTypeLabels: Record<PaymentItemType, string> = {
   other: 'أخرى',
 };
 
-
-const normalizeBranchId = (value?: string | null) =>
-  String(value || '').trim().toUpperCase().replace(/[-\s]/g, '_');
-
-export const branchMatches = (value: string | undefined | null, filter?: string) => {
-  if (!filter) return true;
-  const branch = normalizeBranchId(value);
-  const wanted = normalizeBranchId(filter);
-  if (wanted === 'DAQQI') return branch === 'DAQQI' || branch === 'DQI';
-  return branch === wanted;
-};

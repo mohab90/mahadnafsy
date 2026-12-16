@@ -16,17 +16,6 @@ export type OverviewBoardData = {
   anomalies: { key: string; text: string; to: string; tone: 'rose' | 'amber' | 'sky' }[];
 };
 
-export type BoardRow = { key: keyof Omit<PeriodFigures, 'day'>; label: string; lowerIsBetter?: boolean };
-export const BOARD_ROWS: BoardRow[] = [
-  { key: 'leads', label: 'ليدات جديدة' },
-  { key: 'bookings', label: 'حجوزات' },
-  { key: 'courseMoney', label: 'تحصيل الكورسات (ج)' },
-  { key: 'certificateMoney', label: 'تحصيل الشهادات (ج)' },
-  { key: 'otherMoney', label: 'استشارات وكارنيهات وكتب (ج)' },
-  { key: 'expenses', label: 'مصروفات (ج)', lowerIsBetter: true },
-  { key: 'net', label: 'الصافي (ج)' },
-];
-
 /** The change from `before` to `now` in whole percent; null when there was nothing before to compare with. */
 export function changePct(now: number, before: number): number | null {
   return before > 0 ? Math.round(((now - before) / before) * 100) : null;

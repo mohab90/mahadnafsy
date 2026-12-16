@@ -1,12 +1,11 @@
-// The arithmetic of «الطلبات والمدفوعات», on rows the screen holds: the filters, the three tabs, the head of the screen's figures.
+// The arithmetic of «الطلبات والمدفوعات», on rows the screen holds: the filters and the three tabs.
 //
 // The admin's desk gets all of this from the server (GET /api/admin/orders/page counts it in the database); this is what an employee who keeps the accounts through
 // GET /staff/payments still gets it from (their newest 500 payments, held in the browser), and what api/tests/integration/ordersPage.integration.test.js holds the server's
 // answer against — the old full merge, filtered and added up here, must give the numbers the server gives.
 
-import { cairoDay, cairoDaysAgo, cairoMonthOnly, cairoDateOnly, CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
+import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
 import { normalizePaymentMethod } from '../../../../../shared/paymentMethods';
-import { toEgp } from '../../../../lib/money';
 import type { OrderItem } from '../../../../types';
 
 export type ReviewTab = 'review' | 'accepted' | 'failed';
@@ -69,28 +68,6 @@ export interface OrdersKpi {
   last7: Array<{ ds: string; rev: number }>;
   todayEgp: number;
   monthEgp: number;
-}
-
-/** The head of the screen: the whole book, whatever the filters say. */
-export function ordersKpi(rows: OrderItem[]): OrdersKpi {
-  const paid = rows.filter(r => r.status === 'paid');
-  const sum = (list: OrderItem[]) => list.reduce((s, r) => s + toEgp(r.amount, r.currency), 0);
-  const today = cairoDateOnly();
-  const month = cairoMonthOnly();
-  return {
-    total: rows.length,
-    paid: paid.length,
-    pending: rows.filter(r => r.status === 'pending').length,
-    failedOrRefunded: rows.filter(r => r.status === 'failed' || r.status === 'refunded').length,
-    revenueEGP: paid.filter(r => r.currency === 'EGP').reduce((a, r) => a + r.amount, 0),
-    revenueSAR: paid.filter(r => r.currency === 'SAR').reduce((a, r) => a + r.amount, 0),
-    last7: Array.from({ length: 7 }, (_, i) => {
-      const ds = cairoDaysAgo(6 - i);
-      return { ds, rev: sum(paid.filter(r => cairoDay(r.createdAt) === ds)) };
-    }),
-    todayEgp: sum(paid.filter(r => cairoDay(r.createdAt) === today)),
-    monthEgp: sum(paid.filter(r => cairoDay(r.createdAt).startsWith(month))),
-  };
 }
 
 export const weekdayLabel = (ds: string) => new Date(ds).toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'short', timeZone: CAIRO_TIME_ZONE });

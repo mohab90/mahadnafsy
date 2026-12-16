@@ -11,9 +11,6 @@ export const overviewApi = {
     apiFetch(`/admin/overview/revenue`, {}, A),
   // «نظرة عامة»'s top board: today against yesterday and last week, the alerts, who is in now (api/lib/overviewBoard.js).
   getOverviewBoard:        () => apiFetch<import('../../pages/dashboard/tabs/overview/boardFigures').OverviewBoardData>(`/admin/overview/board`, {}, A),
-  // «تقارير الإدارة» on the overview page: what each employee did, and each branch's money (api/lib/managementReports.js). `query` is managementFigures.periodQuery.
-  getManagementEmployees:  (query: string) => apiFetch<import('../../pages/dashboard/tabs/overview/managementFigures').EmployeeReport>(`/admin/reports/management/employees?${query}`, {}, A),
-  getManagementBranches:   (query: string) => apiFetch<import('../../pages/dashboard/tabs/overview/managementFigures').BranchReport>(`/admin/reports/management/branches?${query}`, {}, A),
   // ── Content analytics ──
   getLessonAnalytics: (courseId: string) => apiFetch<AR[]>(`/admin/lesson-analytics/${encodeURIComponent(courseId)}`, {}, A),
 };
