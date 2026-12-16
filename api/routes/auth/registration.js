@@ -17,7 +17,6 @@ const {
   isString,
   isEmail,
   validateBody,
-  requireTenantQuota,
   resolveClientContext,
   ensureLeadForUser,
   createSessionBinding,
@@ -311,7 +310,7 @@ router.post('/api/auth/email/resend', requireAuth, otpLimiter, async (req, res) 
   }
 });
 
-router.post('/api/auth/register', registerLimiter, requireDb, requireTenantQuota('users'), validateSignup, signup);
-router.post('/api/user/signup', registerLimiter, requireDb, requireTenantQuota('users'), validateSignup, signup);
+router.post('/api/auth/register', registerLimiter, requireDb, validateSignup, signup);
+router.post('/api/user/signup', registerLimiter, requireDb, validateSignup, signup);
 
 module.exports = router;

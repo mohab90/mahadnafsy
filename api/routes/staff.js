@@ -22,7 +22,6 @@ const { handBackWork } = require('../lib/followUpPool');
 // order to refuse removing the last one.
 const SUPER_ADMIN_ROLES = ['admin', 'manager'];
 const { hasPermission, normalizeDataScope, resolveDataScope, resolvePermissions, DATA_SCOPE, PERMISSIONS } = require('../constants/permissions');
-const { requireTenantQuota } = require('../middleware/tenantQuota');
 const { mapTherapist } = require('../lib/mappers');
 const { consultationClock } = require('../lib/consultationRequests');
 const { onConsultationCompleted } = require('../lib/consultationCompletion');
@@ -174,7 +173,7 @@ router.patch('/api/staff/therapist-portal/consultations/:id', requireAuth, requi
 // found" to every caller including the owner, in about five milliseconds: adding
 // an employee from the HR screen had never once worked. It was the only route of
 // the 362 guarded this way that was missing it.
-router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermission('manage_staff'), requireTenantQuota('staff'), async (req, res) => {
+router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermission('manage_staff'), async (req, res) => {
   try {
     const s = req.body;
     const id = s.id || uuidv4();

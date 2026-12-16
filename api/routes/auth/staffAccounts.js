@@ -40,7 +40,6 @@ const {
   logPaymentAudit,
   assertWritable,
   hasPermission,
-  requireTenantQuota,
   recordPaymentCompensation,
   claimWhatsAppIdentity,
   isRealPhone,
@@ -66,7 +65,7 @@ const staffAccountCreator = (req, res, next) => {
   if (reach && !reach.all && reach.newRoles.includes(asked) && !req.body?.staffId) { req.branchAccountReach = reach; return next(); }
   return res.status(403).json({ error: 'Insufficient permissions', required: 'manage_staff' });
 };
-router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_staff', 'branch_hr'), staffAccountCreator, requireTenantQuota('staff'),
+router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_staff', 'branch_hr'), staffAccountCreator,
   validateBody({
     email:    v => isEmail(v)            || 'Email address is invalid',
     password: v => isString(v, 200) && (v || '').length >= 8 || 'Password must be at least 8 characters',
@@ -330,7 +329,7 @@ router.get('/api/admin/check-account', requireAuth, requireAdmin, async (req, re
 });
 
 // POST /api/admin/create-account — create or re-activate a subscriber's login account
-router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManager, requireTenantQuota('users'), async (req, res) => {
+router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManager, async (req, res) => {
   const { email, name, password, phone, courses, firstPayment } = req.body || {};
   const normEmail = (email || '').toLowerCase().trim();
   if (!normEmail || !normEmail.includes('@')) return res.status(400).json({ error: 'valid email required' });
@@ -737,7 +736,6 @@ router.get('/api/admin/missing-accounts', requireAuth, requireAdmin, async (req,
 router.post(
   '/api/admin/bulk-create-accounts',
   requireAuth, requireAdmin, bulkOperationLimiter,
-  requireTenantQuota('users', { increment: req => Math.min(parseInt(req.body?.limit) || 50, 200) }),
   async (req, res) => {
   const limit = Math.min(parseInt(req.body?.limit) || 50, 200);
   const conn = await pool.getConnection();

@@ -24,7 +24,7 @@ async function hire(id, body = {}, { owner = false } = {}) {
   assert.ok(layer);
   const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(payload) { this.body = payload; return this; }, set() { return this; } };
   const req = { params: { appId: id }, body, query: {}, headers: {}, tenantId: T, user: { uid: 'u', email: 'hr-hi@example.test', tenant_id: T }, staffRecord: owner ? null : HR, isSuperAdmin: owner, ip: '127.0.0.1', get: () => undefined };
-  for (const handle of layer.route.stack.map(entry => entry.handle).filter(fn => !['requireAuth', 'requireAdminOrStaff', 'tenantQuotaGuard'].includes(fn.name))) {
+  for (const handle of layer.route.stack.map(entry => entry.handle).filter(fn => !['requireAuth', 'requireAdminOrStaff'].includes(fn.name))) {
     let advanced = false;
     await handle(req, res, () => { advanced = true; });
     if (!advanced) break;

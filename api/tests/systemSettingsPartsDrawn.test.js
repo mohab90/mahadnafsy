@@ -69,12 +69,3 @@ test('the sign-in code section explains the emailed code and the sidebar lists e
   assert.match(html, /كل الإعدادات/);
   assert.match(html, /bg-amber-400/, 'a section with unsaved changes carries the amber dot');
 });
-
-test('the tenant domain section draws its form with no domain linked yet', t => {
-  const r = load('TenantDomainSection.tsx');
-  if (!r) return t.skip('admin dependencies are not installed here');
-  const html = draw(r, { notify() {} });
-  assert.match(html, /الدومين المخصص/);
-  assert.match(html, /إنشاء سجل التحقق/);
-  assert.doesNotMatch(html, /تحقق الآن/);
-});

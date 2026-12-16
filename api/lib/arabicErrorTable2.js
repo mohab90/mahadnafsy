@@ -224,7 +224,7 @@ module.exports = {
   'Salary structure not found': 'هيكل المرتب مش موجود.',
   'Search is too long': 'كلمة البحث طويلة زيادة.',
   'Self-service privacy requests are disabled': 'طلبات الخصوصية الذاتية موقوفة.',
-  'Sender address must use the SMTP account domain or the verified tenant domain': 'إيميل المرسل لازم يكون من دومين الإيميل المتظبط.',
+  'Sender address must use the SMTP account domain': 'إيميل المرسل لازم يكون من دومين الإيميل المتظبط.',
   'Sequence not found': 'السلسلة مش موجودة.',
   'Sequence steps must be an array with at most 30 items': 'السلسلة لازم تكون 30 خطوة بالكتير.',
   'Session expired, please sign in again': 'الجلسة انتهت — سجّل دخول تاني.',

@@ -19,7 +19,7 @@ const { sanitizeBody, sanitizeQuery, securityHeaders } = require('../middleware/
 const { resolveTenant } = require('../middleware/tenantContext');
 const { enforceAdminIpWhitelist } = require('../middleware/ipWhitelist');
 const { adminLimiter } = require('../middleware/rateLimits');
-const { adminFeatureGate, isPublicAdminPath } = require('./adminFeatureGate');
+const { isPublicAdminPath } = require('./publicAdminPaths');
 const { requireAuth, hasSignedToken } = require('../middleware/auth');
 const { deleteRightsGuard } = require('./deleteRights');
 const { cleanupMemoryPresence } = require('./onlineUsers');
@@ -360,7 +360,6 @@ function createHttpApp({ pool, brandAssetRoot }) {
     const pathname = req.originalUrl?.split('?')[0] || req.path || '';
     return isPublicAdminPath(pathname) ? next() : requireAuth(req, res, next);
   });
-  app.use('/api/admin', adminFeatureGate);
   // «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (the
   // owner, 12 Oct 2026). Every HTTP DELETE a member of staff can send goes
   // through this one door, ahead of every router, so a route added tomorrow is

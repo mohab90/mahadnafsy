@@ -102,10 +102,6 @@ async function seedTenantPair(pool, { tenantA = 'tenant-default', tenantB = 'ten
   await cleanTenantPair(pool, { a, b });
   await pool.query("INSERT IGNORE INTO tenants (id, slug, name, status, plan_key) VALUES (?, ?, 'Isolation B', 'active', 'enterprise-local')",
     [tenantB, tenantB]);
-  await pool.query(
-    `INSERT IGNORE INTO tenant_subscriptions (id, tenant_id, plan_id, status, starts_at)
-     SELECT ?, ?, id, 'active', UTC_TIMESTAMP() FROM saas_plans WHERE plan_key='enterprise-local' LIMIT 1`,
-    [`sub-${tenantB}`, tenantB]);
   await seedSide(pool, a, 1234);
   await seedSide(pool, b, 8765);
   return { a, b };
@@ -113,7 +109,6 @@ async function seedTenantPair(pool, { tenantA = 'tenant-default', tenantB = 'ten
 
 async function cleanTenantPair(pool, { a, b }) {
   for (const side of [a, b]) await cleanSide(pool, side);
-  await pool.query('DELETE FROM tenant_subscriptions WHERE tenant_id=?', [b.tenantId]).catch(() => {});
   await pool.query('DELETE FROM tenants WHERE id=?', [b.tenantId]).catch(() => {});
 }
 

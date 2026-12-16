@@ -19,7 +19,6 @@ const { DATA_SCOPE, VALID_BRANCHES, VALID_PAY_TYPES, VALID_SOURCES } = require('
 const { listOnlineUsers } = require('../../lib/onlineUsers');
 const { safeIsoString, safeDateOnly } = require('../../lib/dates');
 const { keyset } = require('../../lib/pagination');
-const { requireTenantQuota } = require('../../middleware/tenantQuota');
 const { certificateImpact, deleteCatalogItem } = require('../../lib/catalogItemDelete');
 const { textValue, numberValue, urlValue, sendFieldError } = require('../../lib/inputFields');
 
@@ -72,7 +71,7 @@ router.get('/api/staff/courses', requireAuth, requireAdminOrStaff, requireSelfSc
 });
 
 // POST /api/admin/courses
-router.post('/api/admin/courses', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), requireTenantQuota('courses'), async (req, res) => {
+router.post('/api/admin/courses', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
   try {
     const c = req.body || {};
     const id = textValue(c.id, { field: 'id', label: 'المعرف', max: 36 }) || uuidv4();

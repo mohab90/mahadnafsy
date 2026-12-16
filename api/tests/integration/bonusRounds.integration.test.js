@@ -41,7 +41,7 @@ const staff = (id, scheme = 'SALES_BOOKINGS') => pool.query(
 const ids = {};
 
 async function clean() {
-  for (const table of ['bonus_adjustments', 'employee_bonuses', 'payments', 'client_item_money', 'subscribers', 'courses', 'staff', 'users', 'tenant_settings', 'audit_logs', 'tenant_subscriptions']) {
+  for (const table of ['bonus_adjustments', 'employee_bonuses', 'payments', 'client_item_money', 'subscribers', 'courses', 'staff', 'users', 'tenant_settings', 'audit_logs']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
   }
 }
@@ -68,7 +68,6 @@ before(async () => {
   adjustments = require('../../lib/bonusAdjustments');
   await clean();
   await pool.query("INSERT IGNORE INTO tenants (id, slug, name, status) VALUES (?, ?, 'Rounds IT', 'active')", [T, T]);
-  await pool.query("INSERT INTO tenant_subscriptions (id, tenant_id, status, starts_at) VALUES (?, ?, 'active', '2025-01-01')", [`sub-${T}`, T]);
   const seeded = fs.readFileSync(path.join(__dirname, '..', '..', 'migrations', '381_v26_bonus_plan.sql'), 'utf8').match(/'bonus_plan', '(\{.*\})', 0/)[1];
   await require('../../lib/tenantSettings').setTenantSetting('bonus_plan', { ...JSON.parse(seeded), salesPeriod: 'HALF_MONTH' }, { tenantId: T });
   for (const [id, price] of [['c1', 3000], ['c3', 12000]]) {

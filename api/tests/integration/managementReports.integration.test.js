@@ -33,7 +33,7 @@ const PERIOD = { period: 'custom', from: '2026-03-09', to: '2026-03-15' };
 let pool; let reports; let app; let who;
 
 async function clean() {
-  for (const table of ['installment_entries', 'installment_plans', 'journal_entries', 'communications', 'leads', 'expenses', 'payments', 'subscribers', 'courses', 'staff', 'users', 'tenant_settings', 'tenant_subscriptions']) {
+  for (const table of ['installment_entries', 'installment_plans', 'journal_entries', 'communications', 'leads', 'expenses', 'payments', 'subscribers', 'courses', 'staff', 'users', 'tenant_settings']) {
     await pool.query(`DELETE FROM ${table} WHERE tenant_id=?`, [T]).catch(() => {});
   }
 }
@@ -65,7 +65,6 @@ before(async () => {
   reports = require('../../lib/managementReports');
   await clean();
   await pool.query("INSERT IGNORE INTO tenants (id, slug, name, status) VALUES (?, ?, 'Mgmt IT', 'active')", [T, T]);
-  await pool.query("INSERT INTO tenant_subscriptions (id, tenant_id, status, starts_at) VALUES (?, ?, 'active', '2025-01-01')", [`sub-${T}`, T]);
   for (const [id, title] of [['c1', 'كورس 1'], ['c2', 'كورس 2']]) {
     await pool.query(
       `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp)

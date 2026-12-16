@@ -3657,160 +3657,13 @@
   "class": "a"
  },
  {
-  "id": "saasEntitlements: plan feature switches are enforced by the API and tenant overrides win over global flags",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/lib/tenantScope.js",
-    "must": {
-     "source": "planLimits\\.features",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/tenantScope.js",
-    "must": {
-     "source": "ORDER BY tenant_id IS NOT NULL ASC",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/tenantScope.js",
-    "must": {
-     "source": "code: 'PLAN_FEATURE_DISABLED'",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/adminFeatureGate.js",
-    "must": {
-     "source": "requireTenantFeature\\(feature\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/httpApp.js",
-    "must": {
-     "source": "adminFeatureGate",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/tenantScope.js",
-    "must": {
-     "source": "tenant\\?\\.status === 'active' && entitlementIsCurrent",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/tenantScope.js",
-    "mustNot": {
-     "source": "\\.catch\\(\\(\\) => \\[\\[null\\]\\]\\)",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
-  "id": "saasEntitlements: quota checks are concurrency-safe and report machine-readable usage",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/middleware/tenantQuota.js",
-    "must": {
-     "source": "SELECT GET_LOCK\\(\\?, 5\\) AS acquired",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/middleware/tenantQuota.js",
-    "must": {
-     "source": "SELECT RELEASE_LOCK\\(\\?\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/middleware/tenantQuota.js",
-    "must": {
-     "source": "code: 'PLAN_QUOTA_EXCEEDED'",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/middleware/tenantQuota.js",
-    "must": {
-     "source": "requested",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/middleware/tenantQuota.js",
-    "must": {
-     "source": "WHERE tenant_id=\\?",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
-  "id": "saasEntitlements: platform plan API validates and persists limits plus module entitlements",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/routes/saas-admin.js",
-    "must": {
-     "source": "router\\.patch\\('\\/api\\/admin\\/saas\\/plans\\/:id'",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/saas-admin.js",
-    "must": {
-     "source": "allowedLimits = new Set\\(\\['branches', 'staff', 'courses', 'users'\\]\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/saas-admin.js",
-    "must": {
-     "source": "DEFAULT_FEATURES",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/saas-admin.js",
-    "must": {
-     "source": "feature_limits_json=\\?",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/saas-admin.js",
-    "must": {
-     "source": "clearTenantContextCache\\(\\)",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
-  "id": "saasEntitlements: branch settings update the canonical branch catalog atomically and enforce the plan quota",
+  "id": "branchSettings: branch settings update the canonical branch catalog atomically",
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
     "file": "api/routes/config.js",
     "must": {
      "source": "saveContentAndBranchCatalog",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/config.js",
-    "must": {
-     "source": "context\\.planLimits\\?\\.branches",
      "flags": ""
     }
    },
@@ -3832,69 +3685,6 @@
     "file": "api/routes/config.js",
     "must": {
      "source": "db: conn",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
-  "id": "saasEntitlements: SaaS schema prevents duplicate global flags and concurrent effective subscriptions",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/migrations/146_v25_saas_control_plane_integrity.sql",
-    "must": {
-     "source": "uq_feature_flags_scope_key",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/migrations/146_v25_saas_control_plane_integrity.sql",
-    "must": {
-     "source": "uq_tenant_subscription_active",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/migrations/146_v25_saas_control_plane_integrity.sql",
-    "must": {
-     "source": "chk_feature_flags_scope",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/migrations/146_v25_saas_control_plane_integrity.sql",
-    "must": {
-     "source": "chk_tenant_subscription_active_scope",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/migrations/146_v25_saas_control_plane_integrity.sql",
-    "mustNot": {
-     "source": "GENERATED ALWAYS",
-     "flags": "i"
-    }
-   },
-   {
-    "file": "api/routes/saas-admin.js",
-    "must": {
-     "source": "tenantId \\|\\| '__global__'",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/saas-admin.js",
-    "must": {
-     "source": "active_tenant_id",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/saas-admin.js",
-    "must": {
-     "source": "SELECT GET_LOCK\\(\\?, 5\\) AS acquired",
      "flags": ""
     }
    }
@@ -4325,28 +4115,7 @@
   "class": "b"
  },
  {
-  "id": "tenantDomains: only verified domains enter tenant routing and branding/email identity",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/lib/brandSettings.js",
-    "must": {
-     "source": "tenant_domains WHERE tenant_id=\\? AND status='verified'",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/lib/email.js",
-    "must": {
-     "source": "href=\"\\$\\{c\\.websiteUrl\\}\"",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
-  "id": "tenantDomains: sender identity cannot claim an unrelated unverified domain",
+  "id": "senderIdentity: the sender address must use the SMTP account domain",
   "why": "moved from a unit test that matched source text",
   "checks": [
    {
@@ -4359,7 +4128,7 @@
    {
     "file": "api/routes/config.js",
     "must": {
-     "source": "senderDomain !== smtpDomain && senderDomain !== verifiedDomain\\?\\.domain",
+     "source": "senderDomain !== smtpDomain && !require\\('\\.\\./lib/email'\\)\\.isManagedRelay",
      "flags": ""
     }
    }
@@ -10351,34 +10120,6 @@
     "file": "api/migrations/149_v25_customer_auth_geo_integrity.sql",
     "must": {
      "source": "active_session_ip_hash CHAR\\(64\\)",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
-  "id": "settingsHub: the SaaS setup is hidden unless the build turns it on",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
-    "must": {
-     "source": "\\{SAAS_UI && <SaasSetupWizard ",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/dashboard/tabs/SystemSettingsTab.tsx",
-    "must": {
-     "source": "\\{SAAS_UI && <TenantDomainSection ",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/lib/productMode.ts",
-    "must": {
-     "source": "SAAS_UI = import\\.meta\\.env\\.VITE_SAAS_UI === '1'",
      "flags": ""
     }
    }
@@ -18217,34 +17958,6 @@
   "class": "b"
  },
  {
-  "id": "saasEntitlements: staff, course and user creation paths use the server-side quota guard",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/routes/staff.js",
-    "must": {
-     "source": "requireTenantQuota\\('staff'\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/hr/talent.js",
-    "must": {
-     "source": "requireTenantQuota\\('staff'\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/admin/catalog.js",
-    "must": {
-     "source": "requireTenantQuota\\('courses'\\)",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "a"
- },
- {
   "id": "salesAccountJourney: «إحصائياتي» points at a tab the rep can actually open",
   "why": "moved from a unit test that matched source text",
   "checks": [
@@ -20314,41 +20027,6 @@
    }
   ],
   "class": "a"
- },
- {
-  "id": "tenantDomains: tenant domain workflow is permissioned, audited and cache coherent",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/routes/tenant-domains.js",
-    "must": {
-     "source": "tenant\\.domain\\.verification_requested",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/tenant-domains.js",
-    "must": {
-     "source": "tenant\\.domain\\.verified",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/tenant-domains.js",
-    "must": {
-     "source": "cacheInvalidate\\('tenant_index'\\)",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/tenant-domains.js",
-    "must": {
-     "source": "DOMAIN_IN_USE",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
  },
  {
   "id": "theBranchManagersHr: the routes it opens narrow to the branch; pay and the rest of HR stay closed",
@@ -28434,55 +28112,6 @@
   "class": "b"
  },
  {
-  "id": "platformAdminIsolation: SaaS control plane never accepts tenant super-admin middleware",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/routes/saas-admin.js",
-    "must": {
-     "source": "requirePlatformAdmin",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/routes/saas-admin.js",
-    "mustNot": {
-     "source": "requireSuperAdmin",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
-  "id": "platformAdminIsolation: platform access is fail-closed when its audit trail is unavailable",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "file": "api/middleware/auth.js",
-    "must": {
-     "source": "platform_access_granted",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/middleware/auth.js",
-    "must": {
-     "source": "PLATFORM_AUDIT_REQUIRED",
-     "flags": ""
-    }
-   },
-   {
-    "file": "api/middleware/auth.js",
-    "must": {
-     "source": "await writeAuditEvent",
-     "flags": ""
-    }
-   }
-  ],
-  "class": "b"
- },
- {
   "id": "problemsArchiveRefundsAndBrevo: «تحويل لاسترداد» opens the refund through the refund code, carries the history and closes the problem",
   "why": "moved from a unit test that matched source text",
   "checks": [
@@ -33804,34 +33433,6 @@
   "class": "b"
  },
  {
-  "id": "saasEntitlements: staff, course and user creation paths use the server-side quota guard",
-  "why": "moved from a unit test that matched source text",
-  "checks": [
-   {
-    "files": [
-     "api/routes/auth.js",
-     "api/routes/auth/_shared.js",
-     "api/routes/auth/registration.js",
-     "api/routes/auth/staffAccounts.js",
-     "api/routes/auth/session.js",
-     "api/routes/auth/whatsappLogin.js",
-     "api/routes/auth/passwordReset.js",
-     "api/routes/auth/profile.js",
-     "api/routes/auth/adminCredentials.js",
-     "api/routes/auth/refreshAndEmailCode.js",
-     "api/routes/auth/sessions.js"
-    ],
-    "count": {
-     "source": "requireTenantQuota\\('users'",
-     "flags": "g",
-     "op": ">=",
-     "n": 4
-    }
-   }
-  ],
-  "class": "b"
- },
- {
   "id": "salesAccountJourney: the personal page owns one heading and one tab bar, and every bar opens it from one icon",
   "why": "moved from a unit test that matched source text",
   "checks": [
@@ -33954,6 +33555,41 @@
      "flags": "g",
      "op": "==",
      "n": 2
+    }
+   }
+  ],
+  "class": "b"
+ },
+ {
+  "id": "oneInstitute: the SaaS control plane stays out (the owner, 16 Dec 2026: «خليه مركز علي معهد واحد»)",
+  "why": "the site serves one institute; the multi-institute copy lives elsewhere",
+  "checks": [
+   {
+    "file": "api/lib/registerRoutes.js",
+    "mustNot": {
+     "source": "saas-admin|tenant-domains",
+     "flags": ""
+    }
+   },
+   {
+    "file": "api/lib/httpApp.js",
+    "mustNot": {
+     "source": "adminFeatureGate|legacyTenantContainment",
+     "flags": ""
+    }
+   },
+   {
+    "file": "api/middleware/tenantContext.js",
+    "must": {
+     "source": "process\\.env\\.NODE_ENV === 'production'",
+     "flags": ""
+    }
+   },
+   {
+    "file": "api/middleware/tenantContext.js",
+    "mustNot": {
+     "source": "tenant_domains|SAAS_BASE_DOMAINS",
+     "flags": ""
     }
    }
   ],

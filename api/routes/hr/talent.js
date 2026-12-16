@@ -10,7 +10,6 @@ const {
   hrError,
 } = require('./_shared');
 const { writeAuditEvent } = require('../../lib/auditTrail');
-const { requireTenantQuota } = require('../../middleware/tenantQuota');
 const bcrypt = require('bcryptjs');
 const { toIdentity, identitySpellings } = require('../../lib/phoneNumber');
 const { PERMISSIONS, ROLES } = require('../../constants/permissions');
@@ -317,7 +316,7 @@ router.post('/api/admin/hr/join-us/:id/to-interview',
 
 router.post(
   '/api/admin/hr/applicants/:appId/hire',
-  requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), requireTenantQuota('staff'),
+  requireAuth, requireAdminOrStaff, requirePermission('manage_hr'),
   async (req, res) => {
   const conn = await pool.getConnection();
   try {

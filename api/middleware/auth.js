@@ -13,12 +13,7 @@ const { writeAuditEvent } = require('../lib/auditTrail');
 // against production confirms it — so nothing is open today. It opens the day a
 // key pair is introduced for anything, because a token signed HS256 using that
 // public key as its secret then verifies as though it were RS256.
-const {
-  listEnv,
-  PLATFORM_ADMIN_EMAILS,
-  PLATFORM_ADMIN_UIDS,
-  isPlatformAdminIdentity,
-} = require('../lib/platformAccess');
+const { listEnv } = require('../lib/envList');
 const {
   findActiveStaff: findTenantStaff,
   getTrustedTenantId,
@@ -35,7 +30,7 @@ const { getMfaPolicy, policyRequiresStaff } = require('../lib/mfaPolicy');
 const { getClientIp, hashClientIp } = require('../lib/clientContext');
 const { loadPreviewTarget } = require('../lib/staffPreview');
 
-// Lower-cased on both sides, like PLATFORM_ADMIN_EMAILS: an owner written
+// Lower-cased on both sides: an owner written
 // «Name@Gmail.com» in the environment was never recognised, because the token's
 // address is lower-case.
 const ADMIN_EMAILS = listEnv('ADMIN_EMAILS', value => value.toLowerCase());
@@ -43,11 +38,8 @@ const isAdminEmail = email => ADMIN_EMAILS.includes(String(email || '').trim().t
 const ADMIN_UIDS = listEnv('ADMIN_UIDS');
 const { DEFAULT_TENANT_ID } = require('../lib/tenantScope');
 
-// ADMIN_EMAILS / ADMIN_UIDS name the original institute's owners. They used to
-// count in every institute, so an account elsewhere that carried one of those
-// emails — set by that institute's own credential editor or HR screen — became
-// a full administrator there. Platform operators have their own list
-// (PLATFORM_ADMIN_EMAILS); this one stops at the original institute.
+// ADMIN_EMAILS / ADMIN_UIDS name the institute's owners, and count only in the
+// institute's own tenant.
 function isInstituteOwner({ email, uid, tenantId } = {}) {
   if (String(tenantId || DEFAULT_TENANT_ID) !== DEFAULT_TENANT_ID) return false;
   return isAdminEmail(email) || (!!uid && ADMIN_UIDS.includes(String(uid)));
@@ -161,38 +153,6 @@ function identityEmail(payload, identity) {
 // read from MySQL on every authenticated request so another instance/login
 // cannot remain valid behind a process-local cache.
 function invalidateIdentity() {}
-
-async function requirePlatformAdmin(req, res, next) {
-  const allowed = isPlatformAdminIdentity(req.user);
-  if (!allowed) {
-    writeAuditEvent({
-      action: 'platform_access_denied',
-      entityType: 'control_plane',
-      entityId: `${req.method} ${req.originalUrl || req.path || ''}`.slice(0, 255),
-      severity: 'warning',
-      metadata: { method: req.method, path: req.originalUrl || req.path || '' },
-      req,
-    }).catch(error => logger.error('[requirePlatformAdmin audit denied]', error.message));
-    return res.status(403).json({ error: 'Platform administrator only', code: 'PLATFORM_ADMIN_REQUIRED' });
-  }
-
-  req.isPlatformAdmin = true;
-  if (!await enforceMfa(req, res, null, [], true)) return;
-  try {
-    await writeAuditEvent({
-      action: 'platform_access_granted',
-      entityType: 'control_plane',
-      entityId: `${req.method} ${req.originalUrl || req.path || ''}`.slice(0, 255),
-      severity: ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? 'info' : 'critical',
-      metadata: { method: req.method, path: req.originalUrl || req.path || '' },
-      req,
-    });
-    return next();
-  } catch (error) {
-    logger.error('[requirePlatformAdmin audit]', error.message);
-    return res.status(503).json({ error: 'Platform audit unavailable', code: 'PLATFORM_AUDIT_REQUIRED' });
-  }
-}
 
 // The saved grid always travels with the record: a manager is held to it wherever a guard asks (isGridBound), and the admin-only guards used to load a record without it,
 // so a permission check after them saw a manager with no grid and let him through.
@@ -622,9 +582,9 @@ function requireAnyPermission(...permissions) {
 }
 
 module.exports = {
-  ADMIN_EMAILS, ADMIN_UIDS, PLATFORM_ADMIN_EMAILS, PLATFORM_ADMIN_UIDS,
-  ROLE_DEFAULT_PERMISSIONS_BE, holdsOwnerPowers, mayPreviewAccounts, isInstituteOwner, isOwnerAddress, isOwnerRequest, isPlatformAdminIdentity,
-  hasSignedToken, optionalAuth, requireAuth, requireAdmin, requireSuperAdmin, requirePlatformAdmin,
+  ADMIN_EMAILS, ADMIN_UIDS,
+  ROLE_DEFAULT_PERMISSIONS_BE, holdsOwnerPowers, mayPreviewAccounts, isInstituteOwner, isOwnerAddress, isOwnerRequest,
+  hasSignedToken, optionalAuth, requireAuth, requireAdmin, requireSuperAdmin,
   requireAdminOrOnlineManager, requireAdminOrOnlineManagerOrCollection,
   requireAdminOrStaff, requirePermission, requirePermissionOrSelf, requirePermissionOrOwnRows, requireSelfScope, requireChannel,
   requireAnyPermission, enforceMfa, invalidateIdentity, applyPreview,

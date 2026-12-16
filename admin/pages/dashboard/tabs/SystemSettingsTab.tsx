@@ -12,8 +12,6 @@ import {
 } from './systemSettingsSchema';
 import { CountriesSection, CurrenciesSection, ListSection } from './systemSettingsListSections';
 import { FinancialSection, GeneralSection } from './systemSettingsCoreSections';
-import SaasSetupWizard from './SaasSetupWizard';
-import { SAAS_UI } from '../../../lib/productMode';
 import { GrowthOpsSection } from './GrowthOpsSection';
 import { MeetingIntegrationSection } from './MeetingIntegrationSection';
 import { DriveSettingsSection } from './DriveSettingsSection';
@@ -23,7 +21,6 @@ import SystemSettingsSidebar from './system-settings/SystemSettingsSidebar';
 import ExchangeRatesSection from './system-settings/ExchangeRatesSection';
 import Security2FASection from './system-settings/Security2FASection';
 import BackupSection from './system-settings/BackupSection';
-import TenantDomainSection from './system-settings/TenantDomainSection';
 import CustomerPaymentChannels from './system-settings/CustomerPaymentChannels';
 import type { NotifyFn } from './system-settings/systemSettingsApi';
 
@@ -67,8 +64,6 @@ const SystemSettingsTab: React.FC<Props> = ({ notify }) => {
 
       {/* Main content */}
       <main className="flex-1 min-w-0">
-        {SAAS_UI && <SaasSetupWizard data={data} setActive={setActive} />}
-
         {/* Section header */}
         <div className={`${c.bg} border ${c.border} rounded-2xl p-4 mb-4 flex items-center justify-between`}>
           <div className="flex items-center gap-3">
@@ -105,7 +100,6 @@ const SystemSettingsTab: React.FC<Props> = ({ notify }) => {
         {/* Body */}
         {active === 'general'            && <>
           <GeneralSection data={data.general as General} mutateField={(f,v) => mutateField('general', f, v)}/>
-          {SAAS_UI && <TenantDomainSection notify={notify} />}
         </>}
         {active === 'financial'          && <FinancialSection   data={data.financial as Financial}       mutateField={(f,v) => mutateField('financial', f, v)}/>}
         {active === 'exchange_rates'     && <ExchangeRatesSection data={data.exchange_rates as ExchangeRates} mutateField={(f,v) => mutateField('exchange_rates', f, v)}/>}

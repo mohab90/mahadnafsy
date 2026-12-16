@@ -35,7 +35,6 @@ const { assertWritable } = require('../../lib/periodLock');
 const { logLoginAttempt } = require('../../lib/loginAudit');
 const { hasPermission, FULL_ACCESS_ROLES, isGridBound, resolvePermissions } = require('../../constants/permissions');
 const { getMfaPolicy, policyRequiresStaff } = require('../../lib/mfaPolicy');
-const { requireTenantQuota } = require('../../middleware/tenantQuota');
 const { resolveClientContext, getClientIp, hashClientIp } = require('../../lib/clientContext');
 const { ensureLeadForUser } = require('../../lib/registrationLead');
 const { recordPaymentCompensation } = require('../../lib/paymentCompensation');
@@ -117,7 +116,6 @@ module.exports = {
   resolvePermissions,
   getMfaPolicy,
   policyRequiresStaff,
-  requireTenantQuota,
   resolveClientContext,
   getClientIp,
   hashClientIp,
