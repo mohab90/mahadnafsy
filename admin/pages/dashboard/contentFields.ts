@@ -373,7 +373,6 @@ export const pageBundleDetailsFields: ContentField[] = [
   { key: 'bundleDetails.sidebar.featureCoursesSuffix', label: 'العمود الجانبي — ميزة: لاحقة عدد الدبلومات', multiline: false },
   { key: 'bundleDetails.sidebar.featureCertificates', label: 'العمود الجانبي — ميزة: الشهادات', multiline: false },
   { key: 'bundleDetails.sidebar.featureSupervision', label: 'العمود الجانبي — ميزة: الإشراف', multiline: false },
-  { key: 'bundleDetails.sidebar.featureAccess', label: 'العمود الجانبي — ميزة: مدة الوصول', multiline: false },
   { key: 'bundleDetails.sidebar.guarantee', label: 'العمود الجانبي — نص الضمان', multiline: false },
   { key: 'bundleDetails.cert.sampleName', label: 'الشهادة — اسم الطالب (نموذج)', multiline: false },
   { key: 'bundleDetails.cert.sampleNameEn', label: 'الشهادة — اسم الطالب بالإنجليزية (نموذج)', multiline: false },

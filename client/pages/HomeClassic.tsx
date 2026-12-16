@@ -478,7 +478,7 @@ const HomeClassic: React.FC = () => {
                       {[
                         { title: content['home.feature1.title'] || 'اعتماد مهني حقيقي', desc: content['home.feature1.desc'] || 'جميع برامجنا معتمدة مهنياً وتحمل شهادات تستحق وزناً حقيقياً في سوق العمل.' },
                         { title: content['home.feature2.title'] || 'تدريب تطبيقي مكثف', desc: content['home.feature2.desc'] || '70% من البرنامج تدريب عملي مع نماذج حالات حقيقية وجلسات إشراف مباشر.' },
-                        { title: content['home.feature3.title'] || 'محتوى لمدى الحياة', desc: content['home.feature3.desc'] || 'بعد الاشتراك تحتفظ بوصول كامل لجميع المحاضرات والمراجع مدى الحياة بدون رسوم إضافية.' },
+                        { title: content['home.feature3.title'] || 'وصول كامل للمحتوى', desc: content['home.feature3.desc'] || 'بعد الاشتراك بتوصل لكل المحاضرات والمراجع لمدة سنة من تاريخ اشتراكك، وسنة ونص في مسار المعالج النفسي المحترف، وسنتين في مسار العلاج النفسي المتكامل، من غير رسوم إضافية.' },
                         { title: content['home.feature4.title'] || 'مجتمع متخصصين', desc: fillFigures(content['home.feature4.desc'] || 'انضم لأكثر من {الخريجين} متخصص من جميع أنحاء الوطن العربي وتبادل الخبرات.', instituteFigures(content)) },
                       ].map((f, i) => (
                         <div key={i} className="flex gap-4 items-start">

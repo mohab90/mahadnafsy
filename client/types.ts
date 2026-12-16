@@ -133,6 +133,8 @@ export interface Bundle {
   sortOrder?: number;
   seo_title?: string;
   seo_description?: string;
+  // Months of access a subscription to the track gets (bundles.access_months); none means each course's own, a year.
+  accessMonths?: number;
 }
 
 export interface ConsultationItem {
