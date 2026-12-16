@@ -16,6 +16,20 @@ test('the customer service inbox has no delete button', () => {
   assert.doesNotMatch(inbox, /deleteTicketApi/);
 });
 
+test('the conversations on the inbox are forwarded and archived, never deleted (16 Dec 2026)', () => {
+  const section = read('admin/pages/dashboard/tabs/inbox/ConversationsSection.tsx');
+  assert.doesNotMatch(section, /adminDelete\(|method: 'DELETE'/);
+  assert.match(section, /\/unified\?/);
+  assert.match(section, /\/threads\/\$\{encodeURIComponent\(row\.id\)\}\/\$\{path\}/);
+  const inbox = read('admin/pages/dashboard/tabs/CustomerInboxTab.tsx');
+  assert.match(inbox, /<ConversationsSection /);
+  assert.match(inbox, /value="conversation"/);
+  const routes = read('api/routes/team-inbox.js');
+  assert.match(routes, /router\.get\('\/api\/admin\/team-inbox\/unified', \.\.\.guard,/);
+  assert.match(routes, /router\.post\('\/api\/admin\/team-inbox\/threads\/:id\/department', \.\.\.guard,/);
+  assert.doesNotMatch(routes, /DELETE FROM inbox_threads/);
+});
+
 test('the permanent delete is in the archive, shown to an admin who may delete', () => {
   const archive = read('admin/pages/dashboard/tabs/ArchivedClientsTab.tsx');
   assert.match(archive, /\/purge`/);

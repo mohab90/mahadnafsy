@@ -24,6 +24,8 @@ import { INBOX_PAGE, assignOk, closeReasonError, inboxQuery, pageRange, readInbo
 import { NewTicketModal } from './inbox/NewTicketModal';
 import { InboxKindSwitch, OriginBadge, type OriginCounts } from './inbox/InboxKindSwitch';
 import { InternalCasePanel } from './inbox/InternalCasePanel';
+import { ConversationsSection } from './inbox/ConversationsSection';
+import { useAccess } from '../../../hooks/useAccess';
 
 // «محتاجين نطور صفحه تذاكر الدعم … تكون بخلاص صفحه الانبوكس اللى بتيجي المشاكل
 // من الموقع لان نفس المشاكل كدا بتتعرض مرتين … ازرار اجراءات لكل مشكله وللادارة
@@ -52,11 +54,17 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const [busy, setBusy] = useState('');
   const [query, setQuery] = useState('');
   const [view, setView] = useState<InboxView>('waiting');
-  const [sourceFilter, setSourceFilter] = useState<'all' | InboxSource>('all');
+  // «محادثات»: the WhatsApp, Messenger and Instagram conversations alone (16 Dec 2026).
+  const [sourceFilter, setSourceFilter] = useState<'all' | InboxSource | 'conversation'>('all');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [ownerFilter, setOwnerFilter] = useState('');
-  const [department, setDepartment] = useState<'' | 'all'>('');
+  // '' the customer service and the administration's queue, 'all' every department, else one department (lib/ticketRouting.js DEPARTMENT_LABEL).
+  const [department, setDepartment] = useState('');
+  const [departmentLabels, setDepartmentLabels] = useState<Record<string, string>>({});
+  // The conversations are the inbox's: shown to whoever holds «صندوق الرسائل».
+  const seesConversations = useAccess().can('use_team_inbox');
+  const conversationsOnly = sourceFilter === 'conversation';
   const [branchQueue, setBranchQueue] = useState<SupportBranchQueue>('');
   const [creating, setCreating] = useState(false);
   // The clients' own problems, or the internal cases an employee raised (19 Nov 2026), each counted by the server.
@@ -106,7 +114,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
   const loadRemote = useCallback(async () => {
     setLoading(true);
     try {
-      const text = inboxQuery({ department, branchQueue, kind, archived, pageNo, view, source: sourceFilter, category: categoryFilter, priority: priorityFilter, owner: ownerFilter, search });
+      const text = inboxQuery({ department, branchQueue, kind, archived, pageNo, view, source: sourceFilter === 'conversation' ? 'all' : sourceFilter, category: categoryFilter, priority: priorityFilter, owner: ownerFilter, search });
       const read = readInbox(await mysqlAdmin.adminGet(`/admin/cs/inbox?${text}`));
       // A page that emptied (its last problem was solved) steps back to the one before.
       if (!read.tickets.length && pageNo > 0 && read.total > 0) { setPageNo(Math.max(0, pageNo - 1)); return; }
@@ -411,6 +419,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
           <option value="all">كل المصادر</option>
           <option value="ticket">تذاكر</option>
           <option value="contact">رسائل الموقع</option>
+          {seesConversations && <option value="conversation">محادثات (واتساب وماسنجر وانستجرام)</option>}
         </select>
         <select value={categoryFilter} onChange={event => narrow(() => setCategoryFilter(event.target.value))} className={selectCls} aria-label="النوع">
           <option value="">كل الأنواع</option>
@@ -431,12 +440,13 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
           <select value={department} onChange={event => narrow(() => setDepartment(event.target.value as typeof department))} className={selectCls} aria-label="القسم">
             <option value="">خدمة العملاء والإدارة</option>
             <option value="all">كل الأقسام</option>
+            {Object.entries(departmentLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         )}
         </div>
       </div>
 
-      {items.length === 0 ? (
+      {conversationsOnly ? null : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-14 text-center text-sm text-slate-400">
           <MessageSquare size={30} className="mx-auto mb-2" />
           {loading ? 'جاري التحميل…' : 'مفيش مشاكل بالفلاتر دي.'}
@@ -501,11 +511,11 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
         </div>
       )}
 
-      {contactsTotal > contacts.length && (
+      {!conversationsOnly && contactsTotal > contacts.length && (
         <p className="text-center text-xs font-bold text-slate-500">ظاهر أحدث {contacts.length} رسالة من الموقع من {contactsTotal} — ابحث لتوصل لباقيهم.</p>
       )}
 
-      {total > INBOX_PAGE && (
+      {!conversationsOnly && total > INBOX_PAGE && (
         <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600">
           <span>{range.from}–{range.to} من {total}</span>
           <span className="flex gap-1">
@@ -515,6 +525,10 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
               className="rounded-lg border border-slate-200 bg-white px-3 py-1 hover:bg-slate-50 disabled:opacity-40">التالي</button>
           </span>
         </div>
+      )}
+
+      {seesConversations && kind !== 'staff' && (sourceFilter === 'all' || conversationsOnly) && (
+        <ConversationsSection notify={notify} archived={archived} department={department} owner={ownerFilter} search={search} onDepartments={setDepartmentLabels} />
       )}
 
       {detailItem && (() => {

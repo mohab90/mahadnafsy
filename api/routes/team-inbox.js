@@ -185,7 +185,7 @@ router.get('/api/admin/team-inbox/threads', ...guard, async (req, res) => {
 router.get('/api/admin/team-inbox/unified', ...guard, async (req, res) => {
   try {
     const access = await inboxAccess(req);
-    const where = ['t.tenant_id = ?'];
+    const where = [];
     const params = [req.tenantId];
     const scope = threadScopeSql(access);
     if (scope.sql) { where.push(scope.sql); params.push(...scope.params); }
@@ -204,8 +204,8 @@ router.get('/api/admin/team-inbox/unified', ...guard, async (req, res) => {
       params.push(like, like, like, like, like, like);
     }
     const [[rows], [[{ total }]]] = await Promise.all([
-      pool.query(`SELECT ${THREAD_COLUMNS} FROM inbox_threads t ${THREAD_JOINS} WHERE ${where.join(' AND ')} ORDER BY t.last_message_at DESC LIMIT 100`, params),
-      pool.query(`SELECT COUNT(*) AS total FROM inbox_threads t ${THREAD_JOINS} WHERE ${where.join(' AND ')}`, params),
+      pool.query(`SELECT ${THREAD_COLUMNS} FROM inbox_threads t ${THREAD_JOINS} WHERE t.tenant_id = ? AND ${where.join(' AND ')} ORDER BY t.last_message_at DESC LIMIT 100`, params),
+      pool.query(`SELECT COUNT(*) AS total FROM inbox_threads t ${THREAD_JOINS} WHERE t.tenant_id = ? AND ${where.join(' AND ')}`, params),
     ]);
     res.json({ conversations: rows.map(present), total: Number(total) || 0, departments: DEPARTMENT_LABEL, seesAll: access.wide });
   } catch (error) { fail(res, error, '[team-inbox unified]'); }
