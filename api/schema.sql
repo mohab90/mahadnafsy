@@ -2931,6 +2931,7 @@ CREATE TABLE `inbox_threads` (
   `contact_name` varchar(255) DEFAULT NULL,
   `assigned_staff_id` varchar(36) DEFAULT NULL,
   `assigned_at` datetime DEFAULT NULL,
+  `department` varchar(40) DEFAULT NULL,
   `status` enum('open','closed') NOT NULL DEFAULT 'open',
   `unread_count` int(11) NOT NULL DEFAULT 0,
   `last_direction` enum('IN','OUT') DEFAULT NULL,
@@ -2946,6 +2947,7 @@ CREATE TABLE `inbox_threads` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_inbox_thread_contact` (`tenant_id`,`platform`,`contact_key`),
   KEY `idx_inbox_thread_recent` (`tenant_id`,`status`,`last_message_at`),
+  KEY `idx_inbox_thread_department` (`tenant_id`,`status`,`department`),
   KEY `idx_inbox_thread_staff` (`tenant_id`,`assigned_staff_id`,`last_message_at`),
   KEY `idx_inbox_thread_lead` (`tenant_id`,`lead_id`),
   KEY `idx_inbox_thread_subscriber` (`tenant_id`,`subscriber_id`)
