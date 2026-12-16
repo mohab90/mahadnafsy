@@ -36,7 +36,9 @@ const fs = require('fs');
 const path = require('path');
 
 const ON_SERVER = fs.existsSync('/var/www/mahad-api/lib');
-const apiDir = ON_SERVER ? '/var/www/mahad-api' : path.join(__dirname, '..');
+// MAHAD_API_DIR runs the tool with another copy of the code (the server: this branch's clientMerge, whose merge joins a course both files hold instead of leaving it
+// behind on the closed file), with the live .env given by DOTENV_CONFIG_PATH.
+const apiDir = process.env.MAHAD_API_DIR || (ON_SERVER ? '/var/www/mahad-api' : path.join(__dirname, '..'));
 if (require.main === module) require('dotenv').config({ path: path.join(apiDir, '.env') });
 const { PAID_SQL, clientTables, moneyOf, mergeClient, undoClient, realNumber, samePerson } = require(path.join(apiDir, 'lib', 'clientMerge.js'));
 const { TEST_NAME, sameName, arabicWords, latinWords } = require(path.join(apiDir, 'tools', 'merge-same-person-3dec.cjs'));
