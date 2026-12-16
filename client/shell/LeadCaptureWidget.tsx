@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Loader2, Send, User } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { trackLead } from '../lib/tracking';
-import { instituteWhatsApp } from '../lib/whatsappLink';
+import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import {
   ENQUIRY_TOKEN_KEY, askAssistant, greeting, sendEnquiry,
   type ChatMessage, type EnquiryForm, type Handoff,
@@ -15,6 +15,7 @@ import {
 const HANDOFF_NOTE: Record<Handoff['kind'], string> = {
   lead: '✅ سؤالك وصل لفريق المعهد وهيتواصلوا معاك على رقمك.',
   ticket: '✅ اتفتحلك طلب لخدمة العملاء — تقدر تتابعه من «حسابي > الدعم».',
+  enquiry: '✅ طلبك اتضاف لاستفسارك، وفريق المعهد هيرد عليك على رقمك.',
 };
 const SUGGESTIONS = ['إيه الكورسات المتاحة وأسعارها؟', 'إزاي أحجز وأدفع؟', 'إيه مواعيد الدورات الحضورية؟', 'إيه سياسة الاسترجاع؟'];
 const FIELD = 'w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:border-primary-400 outline-none';
@@ -91,7 +92,8 @@ export const LeadCaptureWidget: React.FC<{ initialOpen?: boolean }> = ({ initial
       const { token } = await sendEnquiry(form);
       // Kept so a returning visitor finds the conversation; the token proves nothing except that this browser opened this one enquiry.
       writeToken(token);
-      trackLead({ source: `enquiry:${form.department}` });
+      // Only a sales enquiry is a Lead for the ads (QA 53): a complaint or a job question counted as one taught the ads to bring more of them.
+      if (form.department === 'sales') trackLead({ source: 'enquiry:sales' });
       const opening: ChatMessage[] = [{ id: 'welcome', role: 'assistant', content: greeting(form.name, { filed: true }) }];
       setMessages(opening);
       setEnquiryToken(token);

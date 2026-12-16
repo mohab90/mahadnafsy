@@ -56,8 +56,8 @@ test('a refusal with a reason is the reason, not a check', { skip }, async () =>
   assert.equal(asked, false);
 });
 
-test('both payment saves go through the check, and the server answers it by id', () => {
+test('every payment save goes through the check, and the server answers it by id', () => {
   const api = read('admin/lib/api/paymentsApi.ts');
-  assert.equal((api.match(/saveOnce\(/g) || []).length, 2, 'saveSubscriberPayment and saveLeadPayment');
+  assert.equal((api.match(/saveOnce\(/g) || []).length, 3, 'saveSubscriberPayment, saveLeadPayment and saveReceipt (a whole receipt, 13 Dec 2026)');
   assert.match(read('api/routes/subscriber-payments.js'), /router\.get\('\/api\/admin\/payments\/:id\/saved', requireAuth, requireAdminOrStaff, requirePermission\('manage_payments'\)/);
 });

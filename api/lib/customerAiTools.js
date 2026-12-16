@@ -187,7 +187,32 @@ function buildCustomerTools(ctx, { db = pool, today = cairoToday() } = {}) {
         const email = subscriber?.email || ctx.email || null;
         const whatsapp = clipText((await getTenantSetting('content', { tenantId, fallback: {} }).catch(() => ({})))['footer.whatsapp'], 20) || null;
         let result;
-        if (subscriber?.id && topic === 'support') {
+        if (ctx.visitor?.ticketId) {
+          // A visitor who came through «استفسر الآن» already has a ticket (QA 53): the hand-off goes on it, as his own next message, and no lead is
+          // filed beside it — a complaint or an HR question turned into a sales lead and an ad conversion.
+          const { logTicketEvent, reopenTicketSql } = require('./ticketRouting');
+          const { randomUUID: uuidv4 } = require('crypto');
+          const conn = await db.getConnection();
+          let ticket;
+          try {
+            await conn.beginTransaction();
+            [[ticket]] = await conn.query(
+              'SELECT id, subject, assigned_to FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE', [ctx.visitor.ticketId, tenantId]);
+            if (ticket) {
+              const body = `طلب يكلّم حد من الفريق عن طريق المساعد الذكي (${topic === 'sales' ? 'استفسار حجز' : 'مشكلة'}): ${summary}`;
+              await conn.query('INSERT INTO ticket_replies (id, tenant_id, ticket_id, author_type, author_name, body) VALUES (?,?,?,?,?,?)',
+                [uuidv4(), tenantId, ticket.id, 'CLIENT', name, body]);
+              await conn.query(`UPDATE support_tickets SET ${reopenTicketSql()}, status=IF(status IN ('resolved','closed'),'open',status), updated_at=NOW() WHERE id=? AND tenant_id=?`, [ticket.id, tenantId]);
+              await logTicketEvent(conn, { tenantId, ticketId: ticket.id, type: 'replied', actorName: name, detail: body.slice(0, 200) });
+            }
+            await conn.commit();
+          } catch (error) { await conn.rollback().catch(() => {}); throw error; } finally { conn.release(); }
+          if (ticket) {
+            require('./ticketAlerts').notifyClientMessage({ tenantId, ticketId: ticket.id, subject: ticket.subject || 'استفسار', who: name, text: summary, assigneeId: ticket.assigned_to }).catch(() => {});
+            result = { done: true, kind: 'enquiry', ticketId: ticket.id, note: 'اتضاف لاستفساره، والفريق هيرد عليه على رقمه' };
+          }
+        }
+        if (result) { /* added to the enquiry above */ } else if (subscriber?.id && topic === 'support') {
           const { createRoutedTicket } = require('./tickets');
           const conn = await db.getConnection();
           try {

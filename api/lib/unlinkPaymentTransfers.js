@@ -5,7 +5,8 @@
  * had confirmed goes back to «بانتظار المراجعة» the way tools/return-dokki-manager-payments-to-review.cjs takes one back:
  * its journal lines mirrored by a payment_unconfirm entry, its unpaid commission and instructor share dropped, its order
  * pending again, its certificate request re-read, and an audit row. A payment on an item with an instalment plan, or whose
- * commission or instructor share is already in a payroll, is refused: that one is undone by the accountant by hand.
+ * commission or instructor share is already in a payroll, is refused: that one is undone by the accountant by hand (or by the owner).
+ * A course or track payment gives back what it paid on the item's instalment plans by its amount (lib/planFollowsMoney.js), parts included.
  * Runs inside the caller's transaction.
  */
 const { postJournalEntry, logPaymentAudit, logFinancialAudit } = require('./finance');
@@ -15,6 +16,8 @@ const { dateOnlyInTimeZone } = require('./dates');
 const { netPaymentLines, mirrorOf } = require('./paymentJournalNet');
 const { reopenEntriesOfPayment } = require('./installmentMath');
 const { syncPlanEntries } = require('./installmentEntries');
+const { planFollowsMoney, itemRemaining } = require('./planFollowsMoney');
+const { isItemPaymentType } = require('./agreedPrice');
 
 const PAYROLL_COMMISSION = new Set(['INCLUDED_IN_PAYROLL', 'PAID']);
 const PAYROLL_FEE = new Set(['included_in_payroll', 'paid']);
@@ -68,6 +71,12 @@ async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, r
   }
   await conn.query('UPDATE payments SET linked_transfer_id=NULL WHERE tenant_id=? AND id=?', [tenantId, paymentId]);
 
+  // The item's instalment plans give back what this payment paid on them, by its amount, the same way a deleted or refunded payment does
+  // (lib/planFollowsMoney.js), once the payment is back to review below. Matching the payment's id alone missed a part of an instalment, which
+  // records no id: the part stayed paid (QA 26). A plan with no course or track is still matched by the id.
+  const planItem = wasPaid && isItemPaymentType(payment.payment_type) && (payment.course_id || payment.bundle_id)
+    ? { tenantId, subscriberId: payment.subscriber_id, courseId: payment.bundle_id ? null : payment.course_id, bundleId: payment.bundle_id || null } : null;
+  const planBefore = planItem ? await itemRemaining(conn, planItem) : null;
   if (wasPaid) {
     // What the payment still holds, taken back once (lib/paymentJournalNet.js): mirroring every confirmation it ever had reversed it twice.
     const held = await netPaymentLines(conn, tenantId, paymentId);
@@ -77,13 +86,15 @@ async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, r
         { branch: held.branch || payment.branch || null, branchId: held.branchId || null });
       if (!journalId) throw refused('تعذر عكس قيد الدفعة — جرّب تاني', 500, 'REVERSAL_REFUSED');
     }
-    const [plans] = await conn.query('SELECT * FROM installment_plans WHERE tenant_id=? AND subscriber_id=? AND JSON_CONTAINS(payment_ids, JSON_QUOTE(?)) FOR UPDATE', [tenantId, payment.subscriber_id, paymentId]);
-    for (const plan of plans) {
-      const back = reopenEntriesOfPayment(plan, { paymentId, amount: payment.amount });
-      if (!back.changed) continue;
-      await conn.query('UPDATE installment_plans SET paid_dates=?, payment_ids=?, paid_amounts=?, paid_count=?, status=? WHERE tenant_id=? AND id=?',
-        [JSON.stringify(back.paidDates), JSON.stringify(back.paymentIds), JSON.stringify(back.paidAmounts), back.paidCount, back.status, tenantId, plan.id]);
-      await syncPlanEntries(conn, tenantId, plan.id);
+    if (!planItem) {
+      const [plans] = await conn.query('SELECT * FROM installment_plans WHERE tenant_id=? AND subscriber_id=? AND JSON_CONTAINS(payment_ids, JSON_QUOTE(?)) FOR UPDATE', [tenantId, payment.subscriber_id, paymentId]);
+      for (const plan of plans) {
+        const back = reopenEntriesOfPayment(plan, { paymentId, amount: payment.amount });
+        if (!back.changed) continue;
+        await conn.query('UPDATE installment_plans SET paid_dates=?, payment_ids=?, paid_amounts=?, paid_count=?, status=? WHERE tenant_id=? AND id=?',
+          [JSON.stringify(back.paidDates), JSON.stringify(back.paymentIds), JSON.stringify(back.paidAmounts), back.paidCount, back.status, tenantId, plan.id]);
+        await syncPlanEntries(conn, tenantId, plan.id);
+      }
     }
     await conn.query("DELETE FROM crm_commissions WHERE tenant_id=? AND payment_id=? AND status='PENDING'", [tenantId, paymentId]);
     await conn.query("DELETE FROM instructor_fees WHERE tenant_id=? AND source_payment_id=? AND status IN ('pending','approved')", [tenantId, paymentId]);
@@ -94,6 +105,9 @@ async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, r
   await conn.query(
     `UPDATE payments SET status=IF(status='paid','pending',status), note=CONCAT(COALESCE(note,''), IF(COALESCE(note,'')='', '', ' | '), ?) WHERE tenant_id=? AND id=?`,
     [note, tenantId, paymentId]);
+  if (planItem) {
+    await planFollowsMoney(conn, { ...planItem, before: planBefore, voided: { id: paymentId, amount: Number(payment.amount), currency: payment.currency || 'EGP' } });
+  }
   if (payment.certificate_request_id) await syncCertificateRequest(conn, tenantId, payment.certificate_request_id, { takenBack: wasPaid ? payment.amount : 0 });
   if (wasPaid) await syncLeadDealValue(conn, payment.subscriber_id, tenantId);
   await logPaymentAudit(paymentId, 'update', payment.status, wasPaid ? 'pending' : payment.status, payment.amount, payment.subscriber_id, who, tenantId, conn, true);

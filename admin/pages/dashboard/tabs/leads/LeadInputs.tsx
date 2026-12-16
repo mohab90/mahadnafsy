@@ -6,8 +6,6 @@
 
 import React, { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import type { LeadItem, LeadStatus, CommunicationRecord, Course, Bundle } from '../../../../types';
-import { courseBadgeLabel, isRawCourse } from './leadCourseLabel';
 import {
   PRESET_TAGS,
 } from '../leadUtils';

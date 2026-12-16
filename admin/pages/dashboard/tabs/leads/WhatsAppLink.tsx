@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { toDialable } from '../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 
 /**

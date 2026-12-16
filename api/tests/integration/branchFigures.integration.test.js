@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 6 Nov 2026: GET /api/admin/subscribers/stats?branchFigures=1 gives «اسأل الذكاء» what it counted out of every client and every payment history it had downloaded (up to
  * 50,000 clients): per branch, the clients who joined today and the paid payments recorded today, with what they, this month and all time came to in EGP. Against a real
@@ -35,7 +36,7 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, data_scope, permissions_json) VALUES
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, data_scope, permissions_json) VALUES
        ('bf-s1', ?, 'bf-admin', 'مدير', ?, '01055550001', 'ADMIN', 1, '2025-01-01', 'all', '[]'),
        ('bf-s2', ?, 'bf-dokki', 'مدير الدقي', ?, '01055550002', 'DAQQI_MANAGER', 1, '2025-01-01', 'branch:DAQQI', ?)`,
     [T, accounts.admin.email, T, accounts.dokki.email, JSON.stringify(['view_subscribers'])]);

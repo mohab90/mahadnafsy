@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان سواء نشوى
  * او خلود حذف عميل او حذف موظف او حذف حتي شخص منضم» — the owner, 12 Oct 2026.
@@ -71,7 +72,7 @@ before(async () => {
   ]);
   for (const [index, row] of staffRows.entries()) {
     await pool.query(
-      `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at)
+      `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 1, '2025-01-01')`,
       [row.id, T, `u-${row.id}`, row.name, row.email, `10123400${String(index).padStart(2, '0')}`, row.id.startsWith('dr-target') ? 'SALES' : 'MANAGER']);
   }

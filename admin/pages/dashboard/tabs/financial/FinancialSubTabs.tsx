@@ -5,7 +5,6 @@ import {
   CalendarDays,
   CheckCircle2,
   CreditCard,
-  Eye,
   Percent,
   PieChart,
   Receipt,

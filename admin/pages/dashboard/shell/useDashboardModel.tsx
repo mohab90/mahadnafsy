@@ -57,6 +57,7 @@ export function useDashboardModel() {
     reloadLeads,
     reloadSubscribers,
     recordSubscriberPayment,
+    recordSubscriberReceipt,
     deleteOrder,
     setContentValue,
     setContentValues,
@@ -108,7 +109,7 @@ export function useDashboardModel() {
       notify,
       subPayRow: panel.subPayRow, leadPayRow: panel.leadPayRow, subscribers, bundles, courses, branchLabelMap, currentStaff,
       isAdmin, isSalesOnly, isDaqqiManager, isReceptionDaqqi,
-      recordSubscriberPayment, reloadLeads, reloadSubscribers, fetchSalesData: staffPanel.fetchSalesData, setActiveTab,
+      recordSubscriberPayment, recordSubscriberReceipt, reloadLeads, reloadSubscribers, fetchSalesData: staffPanel.fetchSalesData, setActiveTab,
     },
   });
 

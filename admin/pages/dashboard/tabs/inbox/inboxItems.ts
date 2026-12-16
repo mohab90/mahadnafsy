@@ -17,6 +17,8 @@ export function inboxItemsOf(tickets: any[], contacts: any[]): InboxItem[] {
       email: row.subscriber_email || '',
       clientCode: row.client_code || '',
       subscriberId: row.subscriber_id || '',
+      suggestedSubscriberId: row.subscriber_id ? '' : (row.suggested_subscriber_id || ''),
+      suggestedClient: row.suggested_client || '',
       rootCause: row.root_cause || '',
       nextContactAt: row.next_contact_at ? String(row.next_contact_at).slice(0, 10) : '',
       branch: row.branch || '',

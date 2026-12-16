@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 14 Nov 2026, «عاوزين نخلي في عمود المسجلين على الدبلومة غير الحضور الفعلي … عداد لكل روند عدد الحضور الفعلي ودا بيتغير كل محاضرة»: the Dokki schedule shows how many are registered on a round;
  * next to it it must show how many actually came to each lecture. presentBySession answers that for a list of rounds in one query: per round, per lecture number, the clients marked present —
@@ -18,7 +19,7 @@ const T = 'tenant-dokki-actual-it';
 let pool; let presentBySession;
 
 const mark = (round, subscriber, session, status = 'PRESENT') => pool.query(
-  `INSERT INTO daqqi_attendance_events (id, tenant_id, round_id, subscriber_id, session_number, status) VALUES (UUID(), ?, ?, ?, ?, ?)`,
+  `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO daqqi_attendance_events (id, tenant_id, round_id, subscriber_id, session_number, status) VALUES (UUID(), ?, ?, ?, ?, ?)`,
   [T, round, subscriber, session, status]);
 
 before(async () => {

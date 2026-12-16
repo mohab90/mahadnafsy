@@ -28,13 +28,16 @@ after(async () => {
   await pool.end().catch(() => {});
 });
 
+// Picks are answered one at a time, and the order they are answered in is the order the turns were taken — not the order they were asked in,
+// since each first waits for its own connection and read (under a busy test run the second can reach its pick first).
+let answered = 0;
 async function pickInOpenTransaction() {
   const conn = await pool.getConnection();
   await conn.beginTransaction();
   // The caller has already read something, as a lead's own insert does: its snapshot is older than the others' turns.
   await conn.query('SELECT COUNT(*) FROM staff WHERE tenant_id=?', [T]);
   const rep = await assignment.getNextSalesRep(T, conn, {});
-  return { conn, rep };
+  return { conn, rep, turn: answered++ };
 }
 
 test('three leads at once go to three reps, and the next one starts the round again', { skip }, async () => {
@@ -44,5 +47,6 @@ test('three leads at once go to three reps, and the next one starts the round ag
   assert.equal(new Set(ids).size, 3, `each lead its own rep: ${ids}`);
   const next = await pickInOpenTransaction();
   await next.conn.rollback(); next.conn.release();
-  assert.equal(next.rep.id, ids[0], 'the fourth is the first one\'s turn again');
+  const first = picks.reduce((a, b) => (b.turn < a.turn ? b : a)).rep.id;
+  assert.equal(next.rep.id, first, 'the fourth is the first one\'s turn again');
 });

@@ -72,6 +72,7 @@ export function DashboardPaymentOverlays({
             subject={{
               id: subscriber.id,
               name: subscriber.name,
+              nameEn: subscriber.nameEn,
               phone: subscriber.phone,
               enrolledCourseIds: subscriber.enrolledCourseIds, enrolledBundleIds: subscriber.enrolledBundleIds,
               paymentHistory: subscriber.paymentHistory,

@@ -73,7 +73,7 @@ router.post('/api/admin/subscribers/:subscriberId/installment-plans', requireAut
     const { courseId, bundleId, title, totalAmount, currency, entries, notes } = req.body || {};
     if (!Array.isArray(entries) || !entries.length) return res.status(400).json({ error: 'entries (schedule) is required' });
     const total = Number(totalAmount);
-    if (!total || total <= 0) return res.status(400).json({ error: 'totalAmount must be positive' });
+    if (!Number.isFinite(total) || total <= 0) return res.status(400).json({ error: 'totalAmount must be positive' });
 
     const sub = await requireScopedSubscriber(req, subscriberId);
     if (!sub) return res.status(404).json({ error: 'Subscriber not found' });

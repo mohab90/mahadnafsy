@@ -19,6 +19,7 @@ const { detectAnomalies } = require('./anomalies');
 const { paymentEgpSql } = require('./paymentEgp');
 
 const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
+const { BOOKING_COUNT_SQL } = require('./managementReportsMoney');
 
 const COURSE_MONEY = salesPaymentSql('p');
 const OTHER_MONEY = otherMoneySql('p');
@@ -41,7 +42,7 @@ async function periods(tenantId, today) {
       COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${COURSE_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS ${key}_course,
       COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND UPPER(p.payment_type) = 'CERTIFICATE' THEN ${paymentEgpSql('p')} END), 0) AS ${key}_cert,
       COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${OTHER_MONEY} THEN ${paymentEgpSql('p')} END), 0) AS ${key}_other,
-      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 END), 0) AS ${key}_bookings`).join(',');
+      COALESCE(SUM(CASE WHEN ${onDay('p.date')} AND ${BOOKING_COUNT_SQL} THEN 1 END), 0) AS ${key}_bookings`).join(',');
   const leadSums = Object.keys(days).map(key => `COALESCE(SUM(l.created_at >= ? AND l.created_at < ?), 0) AS ${key}`).join(', ');
   const expenseSums = Object.keys(days).map(key => `COALESCE(SUM(CASE WHEN ${onDay('e.date')} THEN COALESCE(e.amount_egp, IF(e.currency = 'EGP', e.amount, 0)) END), 0) AS ${key}`).join(', ');
   const moneyParams = Object.keys(days).flatMap(key => {

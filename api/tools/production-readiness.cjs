@@ -178,35 +178,6 @@ async function main() {
       sslCipher ? `cipher=${sslCipher}` : 'Ssl_cipher is empty'
     );
     const [tenants] = await pool.query("SELECT id FROM tenants WHERE status='active'");
-    const [[saasIssues]] = await pool.query(`
-      SELECT
-        SUM(active_subscription_count<>1) AS invalid_subscription_count,
-        SUM(active_subscription_count=1 AND (
-          plan_id IS NULL
-          OR subscription_status='past_due'
-          OR (subscription_status='trialing' AND trial_ends_at IS NOT NULL AND trial_ends_at<NOW())
-          OR (subscription_status='active' AND ends_at IS NOT NULL AND ends_at<NOW())
-        )) AS expired_or_planless_count
-      FROM (
-        SELECT t.id,
-               COUNT(ts.id) AS active_subscription_count,
-               MAX(ts.plan_id) AS plan_id,
-               MAX(ts.status) AS subscription_status,
-               MAX(ts.trial_ends_at) AS trial_ends_at,
-               MAX(ts.ends_at) AS ends_at
-        FROM tenants t
-        LEFT JOIN tenant_subscriptions ts
-          ON ts.tenant_id=t.id AND ts.status IN ('active','trialing','past_due')
-        WHERE t.status='active'
-        GROUP BY t.id
-      ) readiness`);
-    check(
-      'saas-entitlements',
-      Number(saasIssues?.invalid_subscription_count || 0) === 0
-        && Number(saasIssues?.expired_or_planless_count || 0) === 0,
-      'Every active tenant must have exactly one current, plan-backed subscription',
-      JSON.stringify(saasIssues || {})
-    );
     const requiredMigrations = [
       '144_v25_support_workflow_integrity.sql',
       '145_v25_notification_recipient_reads.sql',
@@ -291,7 +262,6 @@ async function main() {
     check('database', false, 'Database is not reachable or tenant configuration cannot be read', e.message);
     check('database-tls-live', false, 'Live MySQL TLS could not be verified', e.message);
     check('fx-rates', false, 'FX readiness could not be verified', e.message);
-    check('saas-entitlements', false, 'SaaS entitlement readiness could not be verified', e.message);
     check('latest-integrity-migrations', false, 'Integrity migrations could not be verified', e.message);
     check('localized-catalog-prices', false, 'Localized catalog price coverage could not be verified', e.message);
     check('mfa-policy', false, 'MFA policy readiness could not be verified', e.message);

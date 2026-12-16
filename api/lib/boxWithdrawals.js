@@ -65,7 +65,7 @@ async function directionOf(db, tenantId, input) {
 
 /**
  * Take money out of a box. Runs inside the caller's transaction; resolves { id, before, after, journalId }.
- * input: { method, currency, amount, kind, partner?, toMethod?, accountCode?, note?, date?, force? }
+ * input: { method, currency, amount, kind, partner?, toMethod?, accountCode?, note?, date?, force?, forceReason? (needed when it takes the box below zero) }
  */
 async function withdraw(db, { tenantId, actor = null, today, input }) {
   const kind = KINDS.includes(input.kind) ? input.kind : null;
@@ -89,7 +89,7 @@ async function withdraw(db, { tenantId, actor = null, today, input }) {
   const toMethod = kind === 'transfer' ? applyAlias(String(input.toMethod || '').trim(), aliases) : null;
   if (kind === 'transfer' && (!toMethod || toMethod === method)) throw fail('اختار خزنة تانية للتحويل', 'WITHDRAW_TARGET');
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(input.date || '')) ? String(input.date) : today;
-  const note = String(input.note || '').trim().slice(0, 500) || null;
+  let note = String(input.note || '').trim().slice(0, 500) || null;
   // Every kind of withdrawal is a dated movement of money — a transfer too, which posts no entry of its own — so the period is checked here by that date, once, and answers
   // the period's own message (409). Left to postJournalEntry it answered a generic 500 for the kinds that post, and the transfer was never checked at all.
   await assertWritable(date, db, tenantId);
@@ -107,6 +107,14 @@ async function withdraw(db, { tenantId, actor = null, today, input }) {
   if (amount > before + 0.001 && !input.force) {
     throw fail(`الرصيد (${before}) أقل من المبلغ المسحوب. لو الرصيد غلط عدّله الأول، أو أكّد السحب.`, 'BOX_INSUFFICIENT', 409);
   }
+  // Confirmed past the balance, it is a decision with a reason, as an expense is (lib/boxBalances.js assertBoxCovers): the withdrawal, a salary payment or an
+  // advance took the box below zero with nothing saying why (QA 49). The reason is kept on the withdrawal's note.
+  const overdrawReason = String(input.forceReason || '').trim().slice(0, 300);
+  const overdrawn = amount > before + 0.001;
+  if (overdrawn && !overdrawReason) {
+    throw fail('اكتب سبب السحب بأكتر من رصيد الخزنة.', 'BOX_OVERDRAW_REASON_REQUIRED', 400);
+  }
+  if (overdrawn) note = `${note ? `${note} — ` : ''}أكتر من الرصيد: ${overdrawReason}`.slice(0, 500);
   const direction = await directionOf(db, tenantId, { ...input, kind });
   const id = uuidv4();
   let journalId = null;
@@ -140,7 +148,9 @@ async function voidWithdrawal(db, { tenantId, id, actor = null, today }) {
   // The cancellation is a movement dated today, whatever the withdrawal's own date was.
   await assertWritable(today, db, tenantId);
   if (row.journal_entry_id) {
-    const egp = await finance.toEgp(Number(row.amount), row.currency, tenantId);
+    // Reversed at the pounds its own entry booked, not today's rate: a riyal withdrawal cancelled a month later left a difference in the books (QA 49).
+    const [[booked]] = await db.query('SELECT COALESCE(SUM(debit), 0) AS egp FROM journal_entry_lines WHERE entry_id = ?', [row.journal_entry_id]);
+    const egp = Number(booked?.egp) > 0 ? round2(booked.egp) : await finance.toEgp(Number(row.amount), row.currency, tenantId);
     const reversed = await finance.postJournalEntry('box_withdrawal_void', row.id, today, `إلغاء سحب من خزنة ${row.method} — ${row.account_name}`,
       [
         { account_code: CASH.code, account_name: CASH.name, debit: egp, credit: 0 },
@@ -178,19 +188,30 @@ async function listWithdrawals(db, { tenantId, from = null, to = null, kind = nu
     date: typeof row.withdrawn_on === 'string' ? row.withdrawn_on : new Date(row.withdrawn_on).toISOString().slice(0, 10),
     actor: row.actor || '', voided: Boolean(row.voided_at), at: row.created_at,
   }));
+  // The partners' totals are the database's, over the whole period: summed from the listed rows, they stopped at the first 500 (QA 49).
+  const sumWhere = ['tenant_id = ?', "kind = 'partner'", 'voided_at IS NULL'];
+  const sumParams = [tenantId];
+  if (from) { sumWhere.push('withdrawn_on >= ?'); sumParams.push(from); }
+  if (to) { sumWhere.push('withdrawn_on <= ?'); sumParams.push(to); }
+  if (partnerOf(partner)) { sumWhere.push('partner = ?'); sumParams.push(partner); }
+  const [sums] = await db.query(
+    `SELECT partner, method, currency, SUM(amount) AS total, COUNT(*) AS n FROM box_withdrawals WHERE ${sumWhere.join(' AND ')} GROUP BY partner, method, currency`, sumParams);
   const partners = PARTNERS.map(partnerInfo => {
-    const mine = list.filter(row => row.kind === 'partner' && row.partner === partnerInfo.key && !row.voided);
+    const mine = sums.filter(row => row.partner === partnerInfo.key);
     const totals = {};
     const boxes = new Map();
+    let count = 0;
     for (const row of mine) {
-      totals[row.currency] = round2((totals[row.currency] || 0) + row.amount);
-      const key = `${row.box}|${row.currency}`;
-      boxes.set(key, round2((boxes.get(key) || 0) + row.amount));
+      const amount = Number(row.total) || 0;
+      count += Number(row.n) || 0;
+      totals[row.currency] = round2((totals[row.currency] || 0) + amount);
+      const key = `${applyAlias(row.method, aliases)}|${row.currency}`;
+      boxes.set(key, round2((boxes.get(key) || 0) + amount));
     }
     return {
       key: partnerInfo.key, name: partnerInfo.name, account: partnerInfo.account, totals,
       boxes: [...boxes].map(([key, total]) => ({ box: key.slice(0, key.lastIndexOf('|')), currency: key.slice(key.lastIndexOf('|') + 1), total })).sort((a, b) => b.total - a.total),
-      count: mine.length,
+      count,
     };
   });
   return { rows: list, partners };

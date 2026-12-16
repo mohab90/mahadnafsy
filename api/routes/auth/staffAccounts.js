@@ -40,11 +40,9 @@ const {
   logPaymentAudit,
   assertWritable,
   hasPermission,
-  requireTenantQuota,
   recordPaymentCompensation,
   claimWhatsAppIdentity,
   isRealPhone,
-  identitySpellings,
   cairoToday,
 } = require('./_shared');
 const { hrReach } = require('../../lib/branchHr');
@@ -52,6 +50,7 @@ const { entryStatus } = require('../../lib/paymentApprovalPolicy');
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../../lib/paymentEntitlementAccess');
 const { escapeHtml } = require('../../lib/html');
 const { requireAnyPermission, holdsOwnerPowers, isOwnerAddress, isOwnerRequest } = require('../../middleware/auth');
+const { privilegedAccountRefusal } = require('../../lib/privilegedAccountGuard');
 
 const router = Router();
 
@@ -66,7 +65,7 @@ const staffAccountCreator = (req, res, next) => {
   if (reach && !reach.all && reach.newRoles.includes(asked) && !req.body?.staffId) { req.branchAccountReach = reach; return next(); }
   return res.status(403).json({ error: 'Insufficient permissions', required: 'manage_staff' });
 };
-router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_staff', 'branch_hr'), staffAccountCreator, requireTenantQuota('staff'),
+router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_staff', 'branch_hr'), staffAccountCreator,
   validateBody({
     email:    v => isEmail(v)            || 'Email address is invalid',
     password: v => isString(v, 200) && (v || '').length >= 8 || 'Password must be at least 8 characters',
@@ -114,6 +113,12 @@ router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requir
     const [[staffByEmail]] = await conn.execute(
       'SELECT id, role, branch_id, is_active FROM staff WHERE tenant_id=? AND LOWER(TRIM(email))=? AND deleted_at IS NULL LIMIT 1',
       [tenantId, normalizedEmail]);
+    // A MANAGER passes as a super admin, and the block below is for the others: the owner's login and the administrators' are
+    // re-passworded here only by whoever holds the owner's powers (12 Dec 2026 QA, item 11; lib/privilegedAccountGuard.js).
+    if (req.isSuperAdmin) {
+      const accountRefusal = privilegedAccountRefusal(req, { email: normalizedEmail, role: staffByEmail?.role });
+      if (accountRefusal) return refuse(accountRefusal.status, accountRefusal.body);
+    }
     if (!req.isSuperAdmin) {
       // This route switches the row on (is_active=1): an employee whose service ended comes back through the administration, not through a new
       // login (7 Dec 2026 review, S8).
@@ -324,11 +329,20 @@ router.get('/api/admin/check-account', requireAuth, requireAdmin, async (req, re
 });
 
 // POST /api/admin/create-account — create or re-activate a subscriber's login account
-router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManager, requireTenantQuota('users'), async (req, res) => {
+router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManager, async (req, res) => {
   const { email, name, password, phone, courses, firstPayment } = req.body || {};
   const normEmail = (email || '').toLowerCase().trim();
   if (!normEmail || !normEmail.includes('@')) return res.status(400).json({ error: 'valid email required' });
   if (courses !== undefined && !Array.isArray(courses)) return res.status(400).json({ error: 'courses must be an array' });
+  // The owner, 13 Dec 2026: «مينفعش يفتح كورسات بدون دفع دا كان زمان متاح عشان كنا بننقل العملاء من السيستم القديم الي الجديد - اقفله علي كل الناس الا الادمن».
+  // Courses with no first payment are the old move from the previous system: only the owner or an administrator opens them now.
+  const grantsCourses = Array.isArray(courses) && courses.some(c => String(c?.courseId || '').trim());
+  if (grantsCourses && !(firstPayment && Number(firstPayment.amount) > 0) && !holdsOwnerPowers(req)) {
+    return res.status(403).json({
+      error: 'فتح كورس من غير دفعة للأدمن بس — سجّل الدفعة الأولى مع الكورس.',
+      code: 'COURSES_NEED_PAYMENT',
+    });
+  }
   if (firstPayment && Number(firstPayment.amount) > 0) {
     // No money against a client who cannot be reached (lib/phoneNumber isRealPhone).
     if (!isRealPhone(phone)) {
@@ -400,6 +414,46 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
       if (require('../../constants/permissions').VALID_BRANCHES.has(leadBranch) && !await require('../../lib/enabledBranches').isBranchDisabled(leadBranch, tenantId, conn)) defaultBranch = leadBranch;
     }
 
+    // The client this login is for (13 Dec 2026, the owner: no client twice by phone, email or code): by the address,
+    // else the client on the number (first or second, any spelling) who has no email or this one. A client on the number
+    // under ANOTHER email is somebody else on a shared number. Found by address alone, a sheet or desk client kept
+    // under their number got a second record. The one found keeps their file and takes the address when they had none.
+    const numberSpellings = phoneVal ? require('../../lib/phoneDuplicates').spellingsOf(phoneVal) : [];
+    const findClient = async () => {
+      const [[byMail]] = await conn.execute('SELECT id, branch_id FROM subscribers WHERE tenant_id=? AND LOWER(TRIM(email))=? LIMIT 1', [tenantId, normEmail]);
+      if (byMail || !numberSpellings.length) return byMail || null;
+      const [onNumber] = await conn.query(
+        `SELECT id, branch_id, email FROM subscribers
+          WHERE tenant_id=? AND deleted_at IS NULL AND (phone IN (?) OR phone2 IN (?)) ORDER BY created_at ASC LIMIT 5`,
+        [tenantId, numberSpellings, numberSpellings]);
+      const theirs = onNumber.find(row => !String(row.email || '').trim());
+      if (!theirs) return null;
+      await conn.execute("UPDATE subscribers SET email=? WHERE id=? AND tenant_id=? AND (email IS NULL OR email='')", [normEmail, theirs.id, tenantId]);
+      return { id: theirs.id, branch_id: theirs.branch_id };
+    };
+    // A new client is opened with a code, their lead's own when no client holds it (as at the desk's conversion,
+    // routes/admin/leads/convert.js), and linked to that lead. It was opened with neither.
+    const openClient = async () => {
+      const id = uuidv4();
+      let code = null;
+      if (theirLead?.id) {
+        const [[leadCode]] = await conn.query('SELECT client_code FROM leads WHERE tenant_id=? AND id=?', [tenantId, theirLead.id]);
+        if (leadCode?.client_code) {
+          const [[taken]] = await conn.query('SELECT id FROM subscribers WHERE tenant_id=? AND client_code=? LIMIT 1', [tenantId, leadCode.client_code]);
+          if (!taken) code = leadCode.client_code;
+        }
+      }
+      if (!code) code = await require('../../lib/mappers').getNextClientCode(conn, tenantId);
+      const branchId = branchIdForBranch(defaultBranch);
+      await conn.execute(
+        `INSERT INTO subscribers
+           (id, tenant_id, client_code, lead_id, email, name, phone, branch, branch_id, is_active, created_at, updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,1,NOW(),NOW())`,
+        [id, tenantId, code, theirLead?.id || null, normEmail, displayName, phoneVal, defaultBranch, branchId]
+      );
+      return { id, branch_id: branchId };
+    };
+
     // This handler writes across users/subscribers/enrollments/payments — wrap in a
     // transaction so a mid-way failure (e.g. the enrollments loop) can't leave a user
     // account with no subscriber row, or a subscriber with a partial course list.
@@ -418,20 +472,17 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
       // Found by address alone, a login whose record carried another address
       // (or none) took no courses, and its first payment failed the whole
       // request with «Payment subscriber not found» — five times on 5 Oct.
-      let [[reSub]] = await conn.execute('SELECT id, branch_id FROM subscribers WHERE tenant_id=? AND LOWER(TRIM(email))=? LIMIT 1', [tenantId, normEmail]);
+      let reSub = await findClient();
+      // A login being brought back is that person's own: their record is found by the number even under another address
+      // (5 Oct: «Payment subscriber not found» five times when it was looked for by address alone).
       if (!reSub && phoneVal) {
         [[reSub]] = await conn.query(
-          'SELECT id, branch_id FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND phone IN (?) LIMIT 1',
-          [tenantId, [...new Set([phoneVal, ...identitySpellings(phoneVal)])]]);
+          `SELECT id, branch_id FROM subscribers
+            WHERE tenant_id=? AND deleted_at IS NULL AND (phone IN (?) OR phone2 IN (?)) ORDER BY created_at ASC LIMIT 1`,
+          [tenantId, numberSpellings, numberSpellings]);
       }
       if (!reSub) {
-        reSub = { id: uuidv4(), branch_id: branchIdForBranch(defaultBranch) };
-        await conn.execute(
-          `INSERT INTO subscribers
-             (id, tenant_id, email, name, phone, branch, branch_id, is_active, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?,1,NOW(),NOW())`,
-          [reSub.id, tenantId, normEmail, displayName, phoneVal, defaultBranch, reSub.branch_id]
-        );
+        reSub = await openClient();
         createdSubscriberId = reSub.id;
       }
       targetSubId = reSub.id;
@@ -457,15 +508,9 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
         [newUserId, tenantId, normEmail, phoneForUser, hash, displayName, 'user']
       );
       // Create subscriber record if not exists
-      const [[subExists]] = await conn.execute('SELECT id, branch_id FROM subscribers WHERE tenant_id=? AND LOWER(TRIM(email))=? LIMIT 1', [tenantId, normEmail]);
+      const subExists = await findClient();
       if (!subExists) {
-        targetSubId = uuidv4();
-        await conn.execute(
-          `INSERT INTO subscribers
-             (id, tenant_id, email, name, phone, branch, branch_id, is_active, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?,1,NOW(),NOW())`,
-          [targetSubId, tenantId, normEmail, displayName, phoneVal, defaultBranch, branchIdForBranch(defaultBranch)]
-        );
+        targetSubId = (await openClient()).id;
       } else {
         targetSubId = subExists.id;
         if (phoneVal && canEditClientIdentity(req)) await fillClientPhone(conn, { tenantId, where: 'id=?', params: [targetSubId], phone: phoneVal });
@@ -602,7 +647,6 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
     try {
       await mailer.sendMail({
         tenantId: req.tenantId,
-        from: `"معهد الدراسات النفسية" <${process.env.SMTP_USER || 'info@mahadnafsy.com'}>`,
         to: normEmail,
         subject: 'بيانات دخولك لمنصة معهد الدراسات النفسية',
         html: `<div dir="rtl" style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
@@ -692,7 +736,6 @@ router.get('/api/admin/missing-accounts', requireAuth, requireAdmin, async (req,
 router.post(
   '/api/admin/bulk-create-accounts',
   requireAuth, requireAdmin, bulkOperationLimiter,
-  requireTenantQuota('users', { increment: req => Math.min(parseInt(req.body?.limit) || 50, 200) }),
   async (req, res) => {
   const limit = Math.min(parseInt(req.body?.limit) || 50, 200);
   const conn = await pool.getConnection();
@@ -754,7 +797,6 @@ router.post(
           if (!normEmail) throw new Error('no email');
           await mailer.sendMail({
             tenantId: req.tenantId,
-            from: `"معهد الدراسات النفسية" <${process.env.SMTP_USER || 'info@mahadnafsy.com'}>`,
             to: normEmail,
             subject: 'بيانات دخولك لمنصة معهد الدراسات النفسية',
             html: `<div dir="rtl" style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">

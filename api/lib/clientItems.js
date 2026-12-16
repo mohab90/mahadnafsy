@@ -15,6 +15,8 @@
 
 const { resolveAgreedDetail } = require('./agreedPrice');
 const { heldTracks } = require('./heldTracks');
+const { isSmallLeftover } = require('./smallLeftover');
+const { isRetakePayment } = require('./retakeMark');
 
 const itemKeyOf = payment => (payment.bundleId ? `bundle:${payment.bundleId}` : (payment.courseId || ''));
 const isCollected = payment => !payment?.status || payment.status === 'paid';
@@ -32,6 +34,13 @@ function paidFor(client, item, currency) {
   return fromCents((client.paymentHistory || [])
     .filter(payment => isCollected(payment) && isCoursePayment(payment) && itemKeyOf(payment) === item && (!currency || payment.currency === currency))
     .reduce((sum, payment) => sum + cents(payment.amount), 0));
+}
+
+/** What was paid, and is waiting, for one item by «إعادة» (lib/retakeMark.js). */
+function retakeMoney(client, item, currency) {
+  const own = (client.paymentHistory || []).filter(payment => isRetakePayment(payment) && isCoursePayment(payment) && itemKeyOf(payment) === item && (!currency || payment.currency === currency));
+  const sum = rows => fromCents(rows.reduce((total, payment) => total + cents(payment.amount), 0));
+  return { paid: sum(own.filter(isCollected)), pending: sum(own.filter(payment => payment.status === 'pending')) };
 }
 
 function pendingFor(client, item, currency) {
@@ -113,22 +122,29 @@ function clientItems(client, catalogue, fallbackCurrency = 'EGP') {
     const track = row.isTrack ? undefined : trackOf.get(row.item);
     if (!track) return true;
     const owner = built.find(candidate => candidate.item === track);
+    // A «إعادة» of the course (lib/courseRetake.js) is the course's own money, at half the course's price: it stays on the course's line, and only
+    // the rest counts toward the track. It was folded in, so a paid track read as paid above its price — a balance the client never had.
+    const retake = retakeMoney(client, row.item, row.currency);
     // what was paid for it in the track's currency, or money that names no payment (paid before the system), counts toward the track
     if (owner && (!row.fromPayment || owner.currency === row.currency)) {
       const entry = carried.get(track) || { paidHere: 0, priorPaid: 0, pending: 0 };
-      entry.paidHere += cents(row.paidHere); entry.priorPaid += cents(row.priorPaid); entry.pending += cents(row.pending);
+      entry.paidHere += cents(row.paidHere) - cents(retake.paid); entry.priorPaid += cents(row.priorPaid); entry.pending += cents(row.pending) - cents(retake.pending);
       carried.set(track, entry);
     }
-    return false;
+    if (!(retake.paid > 0 || retake.pending > 0)) return false;
+    Object.assign(row, { paidHere: retake.paid, priorPaid: 0, pending: retake.pending });
+    return true;
   });
   return shown.map(row => {
     const extra = carried.get(row.item) || { paidHere: 0, priorPaid: 0, pending: 0 };
     const paidHere = cents(row.paidHere) + extra.paidHere;
     const priorPaid = cents(row.priorPaid) + extra.priorPaid;
     const paid = paidHere + priorPaid;
-    // Money above the client's own price is the client's credit (9 Dec 2026, the owner: «تتسجل رصيد»). Only against a price saved for them: a booking's
-    // price is never read below what was paid, and today's list price is not what an old payment was for.
-    const credit = row.source === 'client' && row.expected > 0 ? Math.max(0, paid - cents(row.expected)) : 0;
+    // Money above the client's own price. Only against a price saved for them: a booking's price is never read below what was paid, and today's list
+    // price is not what an old payment was for. A leftover under 200 EGP is not a balance (13 Dec 2026, the owner: «اي فرق اقل من ٢٠٠ جنيه مينحسبش رصيد» —
+    // lib/smallLeftover.js).
+    const above = row.source === 'client' && row.expected > 0 ? Math.max(0, paid - cents(row.expected)) : 0;
+    const credit = above > 0 && !isSmallLeftover(fromCents(above), row.currency, catalogue.rates) ? above : 0;
     return {
       ...(credit > 0 ? { credit: fromCents(credit) } : {}),
       item: row.item, title: row.title, isTrack: row.isTrack, partOf: row.partOf || null, courseIds: row.courseIds, currency: row.currency, catalogue: row.catalogue, expected: row.expected, source: row.source,

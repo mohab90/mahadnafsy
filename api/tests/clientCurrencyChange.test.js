@@ -108,7 +108,9 @@ test('converting needs a rate: no rate, no guess', async () => {
 });
 
 test('a figure that was something never rounds down to nothing', () => {
-  assert.equal(convertAmount(3, 'EGP', 'USD', RATES), 1);
+  assert.equal(convertAmount(3, 'EGP', 'USD', RATES), 0.06, 'under a dollar keeps its cents');
+  assert.equal(convertAmount(10, 'EGP', 'USD', RATES), 0.21);
+  assert.equal(convertAmount(0.1, 'EGP', 'USD', RATES), 0.01, 'never rounded to nothing');
   assert.equal(convertAmount(0, 'EGP', 'USD', RATES), 0);
   assert.equal(convertAmount(480, 'EGP', 'EGP', RATES), 480);
 });

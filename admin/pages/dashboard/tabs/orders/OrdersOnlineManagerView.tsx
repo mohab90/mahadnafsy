@@ -2,7 +2,7 @@
 import { confirmAccept } from './confirmAccept';
 import { plainNote } from '../../../../constants/branches';
 import { paymentMethodLabel } from '../../../../../shared/paymentMethods';
-import { cairoDateOnly, cairoMonthOnly, cairoDay } from '../../../../../shared/cairoDate';
+import { cairoDay } from '../../../../../shared/cairoDate';
 import { askRejectionReason } from '../../../../lib/rejectionReason';
 import { paymentOrigin, PAYMENT_ORIGIN, PAYMENT_ORIGIN_CLASS } from '../../../../lib/paymentOrigin';
 import { Search } from 'lucide-react';

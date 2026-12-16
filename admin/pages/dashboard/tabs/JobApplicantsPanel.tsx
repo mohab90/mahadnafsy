@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Modal } from '../../../../shared/ui/Modal';
 import {
-  X, Loader2, Phone, PhoneOff, CalendarPlus, Check, Ban,
+  Loader2, Phone, PhoneOff, CalendarPlus, Check, Ban,
   GraduationCap, Building2, Briefcase, Mail, FileText,
 } from 'lucide-react';
 
@@ -10,7 +10,7 @@ import { EXPERIENCE_YEARS as YEARS, BRANCH_LABELS as BRANCHES, STAGE_LABELS as S
 import { promptDialog } from '../../../../shared/ui/promptDialog';
 import { CAIRO_TIME_ZONE, cairoDateOnly } from '../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
-import { webLink } from '../../../lib/webLink';
+import { webLink } from '../../../../shared/links/webLink';
 import { phoneShown } from '../../../../shared/phoneDisplay';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;

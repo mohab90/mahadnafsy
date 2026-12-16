@@ -135,13 +135,13 @@ test('the payment saves hand the handlers exactly the values they need, loaded o
     dashboardPaymentHandlers: { handleSubPaymentFn: async (draft, deps) => { calls.push(['sub', draft, Object.keys(deps).sort()]); }, handleLeadPaymentFn: async (draft, deps) => { calls.push(['lead', draft, Object.keys(deps).sort()]); } },
   });
   if (!r) return skip(t);
-  const host = r.host(r.module.useDashboardPayments, { notify() {}, subPayRow: null, leadPayRow: null, subscribers: [], bundles: [], courses: [], branchLabelMap: {}, currentStaff: null, isAdmin: true, isSalesOnly: false, isDaqqiManager: false, isReceptionDaqqi: false, recordSubscriberPayment() {}, reloadLeads() {}, reloadSubscribers() {}, fetchSalesData() {}, setActiveTab() {} });
+  const host = r.host(r.module.useDashboardPayments, { notify() {}, subPayRow: null, leadPayRow: null, subscribers: [], bundles: [], courses: [], branchLabelMap: {}, currentStaff: null, isAdmin: true, isSalesOnly: false, isDaqqiManager: false, isReceptionDaqqi: false, recordSubscriberPayment() {}, recordSubscriberReceipt() {}, reloadLeads() {}, reloadSubscribers() {}, fetchSalesData() {}, setActiveTab() {} });
   const { handleSubPayment, handleLeadPayment } = host.render();
   await handleSubPayment({ a: 1 });
   await handleLeadPayment({ b: 2 });
-  assert.deepEqual(calls[0], ['sub', { a: 1 }, ['bundles', 'courses', 'currentStaff', 'notify', 'recordSubscriberPayment', 'reloadSubscribers', 'subPayRow', 'subscribers']]);
+  assert.deepEqual(calls[0], ['sub', { a: 1 }, ['bundles', 'courses', 'currentStaff', 'notify', 'recordSubscriberPayment', 'recordSubscriberReceipt', 'reloadSubscribers', 'subPayRow', 'subscribers']]);
   assert.deepEqual(calls[1], ['lead', { b: 2 }, [
     'branchLabelMap', 'bundles', 'courses', 'currentStaff', 'fetchSalesData', 'isAdmin', 'isDaqqiManager', 'isReceptionDaqqi', 'isSalesOnly', 'leadPayRow', 'notify',
-    'recordSubscriberPayment', 'reloadLeads', 'reloadSubscribers', 'setActiveTab',
+    'recordSubscriberPayment', 'recordSubscriberReceipt', 'reloadLeads', 'reloadSubscribers', 'setActiveTab',
   ]]);
 });

@@ -39,7 +39,7 @@ async function call(router, method, path, { staff = HR_MANAGER, query = {}, para
   return res;
 }
 
-const TABLES = ['instructor_fees', 'instructor_rates', 'payroll_items', 'payroll_runs', 'payroll_period_locks', 'attendance_logs', 'salary_structures', 'courses', 'staff'];
+const TABLES = ['instructor_fees', 'instructor_rates', 'payroll_items', 'payroll_runs', 'payroll_period_locks', 'attendance_logs', 'salary_structures', 'courses', 'staff', 'subscribers'];
 const feeSum = async (where = '1=1') => {
   const [[row]] = await pool.query(`SELECT COALESCE(SUM(total_amount), 0) AS total FROM instructor_fees WHERE tenant_id=? AND ${where}`, [T]);
   return Number(row.total);
@@ -138,6 +138,8 @@ test('the employees\' month sheet and the payroll run leave out a lecturer with 
 });
 
 test('a rotation bonus recorded by hand for a client and a course is recorded once', { skip }, async () => {
+  // The client the bonus is for is on file: a fee may name only a client that exists (table links, migration 492).
+  await pool.query("INSERT IGNORE INTO subscribers (id, tenant_id, name, phone, is_active, created_at) VALUES ('sub-y', ?, 'عميل التدوير', '01012349999', 1, UTC_TIMESTAMP())", [T]);
   const body = { staff_id: 'lt-lect', fee_type: 'retention', course_id: 'lt-course', subscriber_id: 'sub-y', trigger_payment_id: 'pay-y', fixed_amount: 100, lecture_date: '2026-09-20', note: 'مكافأة تدوير' };
   const first = await call(compensation(), 'post', '/api/admin/hr/instructor-fees', { body });
   assert.equal(first.statusCode, 200, JSON.stringify(first.body));

@@ -23,6 +23,17 @@ import { ROLE_DATA_SCOPE } from '../../constants/permissions';
 import { cairoMonthStart } from '../../../shared/cairoDate';
 import { canPreviewAccounts, previewUrl } from '../../lib/previewMode';
 import { isSalesJob } from '../../constants/permissions';
+import StaffInsuranceBox from './StaffInsuranceBox';
+
+/** The pay fields of the form that differ from what the account holds, in the server's names; none when nothing moved. */
+export function payChanges(draft: StaffMember, saved: StaffMember): Record<string, number | string> {
+  const changes: Record<string, number | string> = {};
+  if ((Number(draft.commissionRate) || 0) !== (Number(saved.commissionRate) || 0)) changes.commission_rate = Number(draft.commissionRate) || 0;
+  if ((Number(draft.monthlyTarget) || 0) !== (Number(saved.monthlyTarget) || 0)) changes.monthly_target = Number(draft.monthlyTarget) || 0;
+  if ((draft.monthlyTargetType || 'egp') !== (saved.monthlyTargetType || 'egp')) changes.monthly_target_type = draft.monthlyTargetType || 'egp';
+  if ((Number(draft.monthlyBonus) || 0) !== (Number(saved.monthlyBonus) || 0)) changes.monthly_bonus = Number(draft.monthlyBonus) || 0;
+  return changes;
+}
 
 const createStaffAccount = async (staff: StaffMember, password: string): Promise<void> => {
   await mysqlAdmin.createStaffAccount({ ...staff, staffId: staff.id, password } as unknown as Record<string, unknown>);
@@ -90,6 +101,10 @@ export default function StaffSettingsPanel({
       !== JSON.stringify([...effectivePerms].sort());
     const scopeChanged = (draft.dataScope || '') !== (staff.dataScope || '');
     const notMyOwnRecord = currentStaff?.id !== draft.id;
+    if (permsChanged && (!isAdmin || !notMyOwnRecord)) {
+      setSaveMsg(!isAdmin ? '❌ تعديل الصلاحيات متاح لمدير النظام بس — رجّع الشبكة زي ما كانت' : '❌ مينفعش تعدّل صلاحيات حسابك بنفسك');
+      return;
+    }
     setSaving(true);
     setSaveMsg('');
     const payload: StaffMember = { ...draft };
@@ -117,10 +132,9 @@ export default function StaffSettingsPanel({
           national_id: payload.nationalId || null,
           address: payload.address || null,
           hr_notes: payload.hrNotes || null,
-          commission_rate: Number(payload.commissionRate) || 0,
-          monthly_target: Number(payload.monthlyTarget) || 0,
-          monthly_target_type: payload.monthlyTargetType || 'egp',
-          monthly_bonus: Number(payload.monthlyBonus) || 0,
+          // The pay fields travel only when they moved (QA 14): sent on every save, the server refused a person saving their own file
+          // (409, «لا يجوز تعديل بياناتك التعويضية») for fields they had not touched.
+          ...payChanges(payload, staff),
           ...(isAdmin ? { role: payload.role } : {}),
           // Access control travels with the save; the server drops both unless
           // the caller is a super admin. Before this, the permission grid and
@@ -167,6 +181,9 @@ export default function StaffSettingsPanel({
   };
 
   if (!draft) return null;
+  // The grid only HR's owner can save, on another person's account (the server drops the rest), stands still for everyone else (QA 14):
+  // it could be filled in and «تم الحفظ» shown for a change that was never sent.
+  const permsLocked = !isAdmin || currentStaff?.id === draft.id;
   return (
         <div className="space-y-6">
           {saveMsg && (
@@ -309,6 +326,8 @@ export default function StaffSettingsPanel({
             )}
           </div>
 
+          {isAdmin && currentStaff?.id !== draft.id && <StaffInsuranceBox staffId={draft.id} />}
+
           {/* ── Permissions ── */}
           <div className="bg-white border border-indigo-100 rounded-2xl shadow-sm overflow-hidden">
 
@@ -337,11 +356,13 @@ export default function StaffSettingsPanel({
               <div className="flex gap-2">
                 <button type="button"
                   className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-bold hover:bg-indigo-700 transition"
+                  disabled={permsLocked}
                   onClick={() => setDraft({ ...draft, permissions: Object.keys(PERMISSION_LABELS) as StaffPermission[] })}>
                   تحديد الكل
                 </button>
                 <button type="button"
                   className="text-xs bg-gray-100 text-gray-600 px-3 py-1.5 rounded-lg font-bold hover:bg-gray-200 transition"
+                  disabled={permsLocked}
                   onClick={() => setDraft({ ...draft, permissions: [] })}>
                   إلغاء الكل
                 </button>
@@ -355,7 +376,7 @@ export default function StaffSettingsPanel({
                 {ROLE_PRESETS.map(preset => {
                   const isActive = draft.role === preset.role;
                   return (
-                    <button key={preset.role} type="button"
+                    <button key={preset.role} type="button" disabled={permsLocked}
                       onClick={() => setDraft({ ...draft, permissions: presetKeepingPersonal(ROLE_DEFAULT_PERMISSIONS[preset.role] || [], draft.permissions || []) })}
                       className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border transition text-center group ${
                         isActive
@@ -504,7 +525,7 @@ export default function StaffSettingsPanel({
                         </span>
                       </div>
                       {free.length > 0 && (
-                        <button type="button"
+                        <button type="button" disabled={permsLocked}
                           className={`text-[11px] font-bold ${cat.text} opacity-80 hover:opacity-100 transition border ${cat.border} bg-white rounded-lg px-2.5 py-0.5`}
                           onClick={() => {
                             if (allChecked) {
@@ -537,7 +558,7 @@ export default function StaffSettingsPanel({
                             }`}>
                             <label title={forced?.reason}
                               className={`flex items-center gap-2.5 px-3 py-2 ${forced ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'} ${isChecked ? 'font-medium' : ''}`}>
-                              <input type="checkbox" className="accent-indigo-600 w-3.5 h-3.5 flex-shrink-0" checked={isChecked} disabled={Boolean(forced)}
+                              <input type="checkbox" className="accent-indigo-600 w-3.5 h-3.5 flex-shrink-0" checked={isChecked} disabled={Boolean(forced) || permsLocked}
                                 onChange={() => {
                                   setDraft({
                                     ...draft,

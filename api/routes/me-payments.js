@@ -78,7 +78,10 @@ router.get('/api/me/installments', requireAuth, async (req, res) => {
       title: plan.course_title || plan.title || '',
       totalAmount: Number(plan.total_amount) || 0,
       currency: plan.currency || 'EGP',
-      entries: planEntries(plan).map((entry, index) => {
+      // The plan's own index of each entry, which checkout and the receipt review use: the place in this list moved past an entry with no date, and the row
+      // showed one entry's amount while paying took another's (QA 31).
+      entries: planEntries(plan).map(entry => {
+        const { index } = entry;
         let due = 0;
         try { due = entryDue(plan, index).amount; } catch { due = 0; }
         const order = pending.get(`${plan.id}:${index}`);
@@ -140,7 +143,7 @@ router.post('/api/me/installments/:planId/entries/:index/checkout', requireAuth,
     }
     // The order already open for this entry, while it still asks for what the entry owes.
     let orderId = open && Math.abs(Number(open.amount) - due.amount) < 0.01 && String(open.currency) === due.currency ? open.id : null;
-    const count = planEntries(plan).length;
+    const count = Number(plan.installments_count) || planEntries(plan).length;
     const itemTitle = `القسط ${index + 1} من ${count} — ${plan.course_title || plan.title || 'خطة أقساط'}`.slice(0, 500);
     if (!orderId) {
       orderId = uuidv4();

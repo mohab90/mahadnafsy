@@ -3,25 +3,7 @@
 // The components that used to live here are in their own files now; they are
 // re-exported below so the ten importing files did not have to change.
 
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Clock,
-  ExternalLink,
-  Inbox,
-  Link2,
-  MapPin,
-  MessageCircle,
-  MessageSquare,
-  Phone,
-  Plus,
-  Tag,
-  UserPlus,
-  Wallet,
-  X,
-} from 'lucide-react';
-import type { LeadItem, LeadStatus, CommunicationRecord, Course, Bundle } from '../../../../types';
-import { toDialable } from '../../../../lib/whatsappLink';
-import { courseBadgeLabel, isRawCourse } from './leadCourseLabel';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import {
   STATUS_CFG,
 } from '../leadUtils';

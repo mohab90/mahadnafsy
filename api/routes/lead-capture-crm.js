@@ -11,12 +11,12 @@ const { uuidv4 } = require('../lib/id');
 const { paymentLinkState } = require('../lib/paymentLinkSpent');
 const { getNextClientCode } = require('../lib/mappers');
 const { sqlCairoDayStartUtc, sqlCairoDayEndUtc } = require('../lib/dates');
-const { normalizePhone } = require('../lib/helpers');
+const { normalizePhone, failRoute } = require('../lib/helpers');
 const { LEAD_STATUSES, isOpenLeadStatus } = require('../lib/leadStatuses');
 const { branchIdForBranch, normalizeBranch } = require('../lib/branches');
-const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
+const { scopedTenantId } = require('../lib/tenantScope');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
-const { publicLimiter } = require('../middleware/rateLimits');
+const { leadFormLimiter, publicLimiter } = require('../middleware/rateLimits');
 const { getTenantSetting, setTenantSetting } = require('../lib/tenantSettings');
 const { logLeadEvent } = require('../lib/crm');
 const { getNextSalesRep, listDistributableReps, SINGLE_LEAD_LOADS_TTL_MS } = require('../lib/leadAssignment');
@@ -31,6 +31,7 @@ const { resolveAudience, storeNationalId } = require('../lib/egyptianPricing');
 const { priceMatches } = require('../lib/catalogPrice');
 const { maskNationalId } = require('../lib/egyptianNationalId');
 const { leadPhoneClause, findLeadByContact } = require('../lib/leadMatching');
+const { spellingsOf } = require('../lib/phoneDuplicates');
 const { bringBackReturningLead } = require('../lib/leadReturn');
 const { handOutInChunks, notifyReps } = require('../lib/leadHandout');
 const { isRealPhone, phoneProblem, storedPhone } = require('../lib/phoneNumber');
@@ -43,14 +44,7 @@ const metaCapi = require('../lib/metaCapi');
 const { certificateAsk } = require('../lib/certificatePayments');
 const { scalarFields } = require('../lib/inputFields');
 
-function routeError(res, error, message = 'lead capture crm route failed') {
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
-}
-
-function scopedTenantId(req) {
-  return req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
-}
+const routeError = (res, error, message = 'lead capture crm route failed') => failRoute(res, error, message);
 
 // What a public form may say about itself. Everything else in the body was
 // spread into the lead's crm_json, so an anonymous visitor who knew a client's
@@ -83,7 +77,7 @@ function publicCrmFields(item) {
   return out;
 }
 
-router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', 'email', 'source', 'notes', 'branch', 'enrolledCourseId', 'leadType', 'preferredPaymentType'), async (req, res) => {
+router.post('/api/registrations', publicLimiter, leadFormLimiter, scalarFields('name', 'phone', 'email', 'source', 'notes', 'branch', 'enrolledCourseId', 'leadType', 'preferredPaymentType'), async (req, res) => {
   let conn;
   let transactionStarted = false;
   let registrationLock = null;
@@ -131,7 +125,50 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
       );
       if (existing) id = existing.id;
     }
-    let code = existing?.client_code || null;
+    // No lead on the number, but a client on the books holds it (first or second number, any spelling): this is that
+    // client, not a stranger. Their lead (by the link on the client, then by their code) takes the submission; with
+    // none, the new lead carries the client's own code. Before this a client imported from a sheet or added at the
+    // desk got a second lead and a new code from the site's form (13 Dec 2026, the owner: no client twice by phone,
+    // email or code).
+    let clientCode = null;
+    if (!existing) {
+      const spellings = spellingsOf(phone, normPhone);
+      const [[holder]] = spellings.length ? await conn.query(
+        `SELECT id, client_code, lead_id FROM subscribers
+          WHERE tenant_id=? AND deleted_at IS NULL AND (phone IN (?) OR phone2 IN (?))
+          ORDER BY created_at ASC LIMIT 1`,
+        [tenantId, spellings, spellings]) : [[null]];
+      if (holder) {
+        const LEAD = `SELECT id, name, status, hidden, client_code, crm_json, assigned_sales_id, assigned_sales_name
+                        FROM leads WHERE tenant_id=? AND merged_into_lead_id IS NULL AND `;
+        if (holder.lead_id) [[existing]] = await conn.query(`${LEAD} id=? LIMIT 1 FOR UPDATE`, [tenantId, holder.lead_id]);
+        if (!existing && holder.client_code) [[existing]] = await conn.query(`${LEAD} client_code=? LIMIT 1 FOR UPDATE`, [tenantId, holder.client_code]);
+        if (existing) id = existing.id;
+        else clientCode = holder.client_code || null;
+      }
+    }
+    // No one on the number: the same email is the same person (2 Nov 2026, the owner: «مينفعش أبداً إيميل أو رقم تليفون يكون مكرر»; 14 Dec 2026:
+    // 34 emails were on two leads on the live data, «انها ما تتكرررش تاني»). The lead that has the email takes the submission, as one with the
+    // number does: its own number, name and rep stay, and the number typed now goes into the note for the rep to see. A client with the email
+    // and no lead gives the new lead their code, as the number does above.
+    let sameEmailOnly = false;
+    const typedEmail = text(item.email, 160).trim().toLowerCase();
+    if (!existing && !clientCode && typedEmail) {
+      [[existing]] = await conn.query(
+        `SELECT id, name, status, hidden, client_code, crm_json, assigned_sales_id, assigned_sales_name
+           FROM leads
+          WHERE tenant_id=? AND LOWER(TRIM(email))=? AND merged_into_lead_id IS NULL
+          ORDER BY hidden ASC, created_at ASC LIMIT 1 FOR UPDATE`,
+        [tenantId, typedEmail]);
+      if (existing) { id = existing.id; sameEmailOnly = true; }
+      else {
+        const [[holder]] = await conn.query(
+          'SELECT client_code FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL AND email=? ORDER BY created_at ASC LIMIT 1',
+          [tenantId, typedEmail]);
+        if (holder?.client_code) clientCode = holder.client_code;
+      }
+    }
+    let code = existing?.client_code || clientCode || null;
     if (!code) code = await getNextClientCode(conn, tenantId);
     const email = text(item.email, 160).toLowerCase() || null;
     const source = text(item.source, 50) || null;
@@ -211,7 +248,7 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
          utm_term=COALESCE(NULLIF(utm_term,''),VALUES(utm_term)), fbclid=COALESCE(NULLIF(fbclid,''),VALUES(fbclid)),
          gclid=COALESCE(NULLIF(gclid,''),VALUES(gclid))`,
       [id, tenantId, code, name, email, storedPhone(phone, branchVal), source || 'تسجيل اهتمام',
-       'new', existing ? [`[نموذج الموقع] ${name}${email ? ` · ${email}` : ''}`, notes].filter(Boolean).join(' — ').slice(0, 1000) : notes,
+       'new', existing ? [`[نموذج الموقع] ${name}${email ? ` · ${email}` : ''}${sameEmailOnly ? ` · رقم تاني: ${phone}` : ''}`, notes].filter(Boolean).join(' — ').slice(0, 1000) : notes,
        branchVal, branchIdForBranch(branchVal), salesId, salesName, JSON.stringify(crmPayload),
        ...attributionValues(attributionFromRequest(req)), quotedPounds(req.body)]
     );
@@ -235,7 +272,7 @@ router.post('/api/registrations', publicLimiter, scalarFields('name', 'phone', '
   if (created) await require('../lib/lifecycle').trigger('lead_created', created);
 });
 
-router.post('/api/leads-public', publicLimiter, scalarFields('name', 'phone', 'notes', 'source', 'branch'), async (req, res) => {
+router.post('/api/leads-public', publicLimiter, leadFormLimiter, scalarFields('name', 'phone', 'notes', 'source', 'branch'), async (req, res) => {
   try {
     const body = req.body || {};
     const name = text(body.name, 120);
@@ -252,7 +289,8 @@ router.post('/api/leads-public', publicLimiter, scalarFields('name', 'phone', 'n
     const lead = await capturePublicLead({ tenantId: scopedTenantId(req), name, phone, notes, source, branch, attribution: attributionFromRequest(req) });
     if (lead.busy) return res.status(409).json({ error: 'Lead submission is already being processed' });
     void metaCapi.trackLead(req, { name, phone, leadId: lead.id, contentName: source || 'lead' });
-    res.json(lead.existing ? { ok: true, id: lead.id, existing: true } : { ok: true, id: lead.id });
+    // One answer whoever sends it (QA 55): «existing: true», or no lead id, told anyone who typed a number that it belonged to a client of the institute.
+    res.json({ ok: true });
   } catch (e) {
     routeError(res, e);
   }
@@ -528,6 +566,7 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
       quote = basePrice > 0 ? await resolveEffectivePrice(conn, {
         type: 'course', itemId, currency: expectedCurrency, tenantId, payMode: normalizedPayMode,
         promoCode: wantedCode, base: basePrice, context: pricingContext, egyptian: audience?.egyptian === true,
+        promoHolder: { phone: contactPhone, email: normalizedEmail },
       }) : null;
       expectedAmount = quote ? quote.dueNow : 0;
       canonicalTitle = course.title_ar || course.title || canonicalTitle;
@@ -541,6 +580,7 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
       quote = basePrice > 0 ? await resolveEffectivePrice(conn, {
         type: 'bundle', itemId, currency: expectedCurrency, tenantId, payMode: normalizedPayMode,
         promoCode: wantedCode, base: basePrice, context: pricingContext, egyptian: audience?.egyptian === true,
+        promoHolder: { phone: contactPhone, email: normalizedEmail },
       }) : null;
       expectedAmount = quote ? quote.dueNow : 0;
       canonicalTitle = bundle.title || canonicalTitle;

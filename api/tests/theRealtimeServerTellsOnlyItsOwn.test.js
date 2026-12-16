@@ -84,7 +84,8 @@ async function connect(token) {
 test('a student joins their own rooms, staff their tenant\'s staff room', async () => {
   const student = await connect(jwt.sign({ uid: 'u-1', email: 'A@x.test', tid: 't-1', stf: false }, SECRET, { algorithm: 'HS256' }));
   assert.equal(student.error, undefined);
-  assert.deepEqual(student.rooms.sort(), ['tenant:t-1', 'user:a@x.test', 'user:u-1']);
+  // Never a room named by the email in the token (QA 56): an unconfirmed account with someone's email would hear them.
+  assert.deepEqual(student.rooms.sort(), ['tenant:t-1', 'user:u-1']);
   const staff = await connect(jwt.sign({ uid: 'u-2', tid: 't-1', stf: true }, SECRET, { algorithm: 'HS256' }));
   assert.ok(staff.rooms.includes('staff:t-1'));
 });

@@ -1,4 +1,4 @@
-import type { PaymentDraft } from '../components/PaymentModal';
+import type { PaymentDraft } from '../components/payment-modal/paymentDraft';
 
 export type PhotoNeed = 'required' | 'optional';
 

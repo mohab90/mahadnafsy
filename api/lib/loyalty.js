@@ -211,7 +211,55 @@ async function awardPointsForPayment(payment) {
   }
 }
 
+/**
+ * Takes back the points a payment earned, in the share of it that was refunded
+ * (QA 34): a refunded payment kept its points, so a client could buy, earn,
+ * refund and keep the reward. Runs inside the refund's own transaction.
+ *
+ * The share counts every approved refund on the payment, this one included,
+ * less what earlier refunds already took back, so two partial refunds together
+ * take back what one full refund would. Points already spent are not taken
+ * below zero: what is left of the balance is taken, and the rest is let go.
+ * One ledger row per refund (uniq_loyalty_subscriber_reference keeps it once).
+ */
+async function takeBackPointsForRefund(conn, { tenantId, subscriberId, paymentId, refundId, paymentAmount }) {
+  const scopedTenantId = requireTenantId(tenantId);
+  if (!subscriberId || !paymentId || !refundId || !(Number(paymentAmount) > 0)) return { skipped: true };
+  const [[earned]] = await conn.query(
+    `SELECT COALESCE(SUM(points),0) AS points FROM loyalty_ledger
+      WHERE tenant_id=? AND subscriber_id=? AND reference_type='payment' AND reference_id=? AND points>0`,
+    [scopedTenantId, subscriberId, paymentId]);
+  const awarded = Number(earned?.points) || 0;
+  if (awarded <= 0) return { skipped: true };
+  const [[refunded]] = await conn.query(
+    `SELECT COALESCE(SUM(refunded_amount),0) AS amount FROM refund_requests
+      WHERE tenant_id=? AND payment_id=? AND status IN ('APPROVED','REFUNDED')`,
+    [scopedTenantId, paymentId]);
+  const [[taken]] = await conn.query(
+    `SELECT COALESCE(-SUM(l.points),0) AS points FROM loyalty_ledger l
+       JOIN refund_requests rr ON rr.id=l.reference_id AND rr.tenant_id=l.tenant_id
+      WHERE l.tenant_id=? AND l.subscriber_id=? AND l.reference_type='refund' AND rr.payment_id=?`,
+    [scopedTenantId, subscriberId, paymentId]);
+  const share = Math.min(1, (Number(refunded?.amount) || 0) / Number(paymentAmount));
+  const due = Math.floor(awarded * share + 1e-9) - (Number(taken?.points) || 0);
+  if (due <= 0) return { skipped: true };
+  const [[subscriber]] = await conn.query(
+    'SELECT loyalty_points FROM subscribers WHERE id=? AND tenant_id=? FOR UPDATE', [subscriberId, scopedTenantId]);
+  if (!subscriber) return { skipped: true };
+  const current = Number(subscriber.loyalty_points || 0);
+  const points = Math.min(due, current);
+  if (points <= 0) return { skipped: true, reason: 'points already spent' };
+  const balanceAfter = current - points;
+  await conn.query('UPDATE subscribers SET loyalty_points=? WHERE id=? AND tenant_id=?', [balanceAfter, subscriberId, scopedTenantId]);
+  await addLedger(conn, {
+    tenantId: scopedTenantId, subscriberId, points: -points, balanceAfter,
+    reason: 'refund', referenceType: 'refund', referenceId: refundId, createdBy: 'system',
+  });
+  return { subscriberId, points: -points, balance: balanceAfter };
+}
+
 module.exports = {
+  takeBackPointsForRefund,
   awardPoints,
   awardPointsForPayment,
   redeemPoints,

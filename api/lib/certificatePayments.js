@@ -47,12 +47,18 @@ async function dokkiForeignPrice(db, { tenantId, branch, type, nationality }) {
 const freezeDokkiPrice = (db, { tenantId, subscriberId, requestId, price }) => setItemMoney(db, { tenantId, subscriberId, itemKey: certificateKey(requestId), price });
 const branchOf = async (db, tenantId, subscriberId) => (await db.query('SELECT branch FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]))[0]?.[0]?.branch || null;
 
-function conflict(message) {
+function conflict(message, code) {
   const error = new Error(message);
   error.statusCode = 409;
   error.status = 409;
+  if (code) error.code = code;
   return error;
 }
+
+// «كل الشهادات مسعره … ازاي السيستم يقبل انه يدفع حاجه مجهوله ؟؟ لازم تترفض لازم اي رفع فلوس يكون واضح لإيه» (13 Dec 2026, the owner; QA 5):
+// money is taken for a certificate only against its price — the client's agreed one, the price list's, or one stated on the payment by whoever may set it.
+// A certificate with none used to take «whatever was paid» as its price: an instalment was booked «paid in full» and the next one refused.
+const unpriced = () => conflict('الشهادة دي ملهاش سعر في السيستم — حدد سعرها الأول (تسعير الشهادات أو سعر العميل) وبعدين سجّل الدفعة', 'CERTIFICATE_PRICE_MISSING');
 
 function needed(message, code) {
   const error = new Error(message);
@@ -82,13 +88,14 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
     if (request.currency && String(request.currency).toUpperCase() !== currency) {
       throw conflict('Certificate request currency does not match payment currency');
     }
-    if (!settle) return requestId;
-    const previousPaid = Number(request.paid_amount) || 0;
     // The price agreed for this client's certificate, else the price list's, else the request's own; a request still without one takes the
-    // certificate's, not "whatever was paid is the price".
+    // certificate's, not "whatever was paid is the price" — and with none at all, no money is taken.
     const agreed = await certificatePrices(db, { tenantId, subscriberIds: [request.subscriber_id] });
     const price = certificateDue(await certificatePricing(db, tenantId), { ...request, currency }, agreed.get(requestId))
       || await certificatePrice(db, tenantId, { stated: payment.price, type: request.type, currency, nationality: request.nationality });
+    if (!(price > 0)) throw unpriced();
+    if (!settle) return requestId;
+    const previousPaid = Number(request.paid_amount) || 0;
     // A correction replaces a payment already counted here: the old one is voided in the same transaction, and what is paid is re-read from the rows left.
     if (!options.replacing && price > 0 && previousPaid >= price) throw conflict('Certificate request is already fully paid');
     const paidAmount = previousPaid + amount;
@@ -108,10 +115,8 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
     if (!certificateTypeCodes(await certificatePricing(db, tenantId)).has(requestedType)) {
       throw conflict('اختار نوع الشهادة قبل تسجيل دفعها');
     }
-    // Never «whatever was paid is the price» for an INSTALMENT (8 Oct 2026): with no stated price and none on the
-    // price list, a part payment leaves the request without a price, and it is not «PAID» until the desk gives
-    // it one. A payment not marked as an instalment is the whole of it, and is its price.
-    const isInstallment = Boolean(Number(payment.is_installment) || payment.isInstallment === true);
+    // Never «whatever was paid is the price» (8 Oct 2026 for an instalment; 13 Dec 2026 for any payment, the owner): with no stated price and none on the
+    // price list, the payment is refused — not a request left without a price, nor a whole payment taken as its price.
     // The client's own nationality prices it and is kept on the request, so the price list is read the same way afterwards.
     const [[client]] = await db.query('SELECT name, name_ar, name_en, name_en_source, name_en_auto, nationality FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [payment.subscriber_id, tenantId]).catch(() => [[]]);
     const nationality = client?.nationality || null;
@@ -133,11 +138,12 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
       details = assertCertificateRequestDetails({ nameEn, startDate: payment.course_start_date, endDate: payment.course_end_date });
     }
     const converted = currency === 'EGP' && pricedAbroad(nationality) ? await dokkiForeignPrice(db, { tenantId, branch: await branchOf(db, tenantId, payment.subscriber_id), type: requestedType, nationality }) : null;
-    const price = await certificatePrice(db, tenantId, { stated: Number(payment.price) > 0 ? payment.price : converted, type: requestedType, currency, nationality }) || (isInstallment ? null : amount);
+    const price = await certificatePrice(db, tenantId, { stated: Number(payment.price) > 0 ? payment.price : converted, type: requestedType, currency, nationality });
+    if (!(price > 0)) throw unpriced();
     await withFreshCode(code => db.query(
       `INSERT INTO certificate_requests
-         (id, certificate_code, subscriber_id, course_id, bundle_id, type, status, price, paid_amount, currency, note, tenant_id, requested_at, name_ar, name_en, nationality, course_start_date, course_end_date)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         (id, certificate_code, subscriber_id, course_id, bundle_id, type, status, price, paid_amount, currency, note, tenant_id, requested_at, name_ar, name_en, nationality)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         // The course, or the track when it was paid on one (course_id is a foreign key to courses, so a track has its own column).
         requestId, code, payment.subscriber_id, courseId, bundleId, requestedType,
@@ -149,12 +155,10 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
         client?.name_ar || certificateNameOf(client?.name),
         details?.nameEn || nameEn,
         nationality,
-        details?.startDate || null,
-        details?.endDate || null,
       ]
     ));
     if (converted && price > 0) await freezeDokkiPrice(db, { tenantId, subscriberId: payment.subscriber_id, requestId, price });
-    // The dates and the name typed in the payment are the client's (30 Nov 2026, lib/certificateData.js): kept on the request alone, no other screen showed them.
+    // The dates and the name typed in the payment are the client's (30 Nov 2026, lib/certificateData.js), kept in one place only (13 Dec 2026, the owner: «خليه مكان واحد فقط»).
     await setItemDates(db, { tenantId, subscriberId: payment.subscriber_id, itemId: bundleId || courseId || requestId, start: details?.startDate, end: details?.endDate });
     if (nameEn && (!isEnglish(client?.name_en) || certificateName(payment.name_en))) {
       if (nameEn !== String(client?.name_en || '').trim().toUpperCase() || client?.name_en_source === 'auto') await setClientEnglishName(db, { tenantId, subscriberId: payment.subscriber_id, nameEn });

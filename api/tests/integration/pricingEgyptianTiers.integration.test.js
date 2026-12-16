@@ -218,11 +218,15 @@ test('ON checkout: a valid ID is the Egyptian price, stored on the client, recor
     [cashDue(2800), 'ONLINE_EGYPT', 3400, 600, 'national_id']);
   const [[client]] = await pool.query("SELECT national_id, nationality FROM subscribers WHERE id='s-new'");
   assert.deepEqual([client.national_id, client.nationality], [ID_A, 'EGYPTIAN']);
-  const { paymobCharge } = require('../../lib/paymobGateway');
-  assert.deepEqual(await paymobCharge(res.body.orderId, TENANT, { amount: order.amount, currency: 'EGP' }), { amount: cashDue(2800), currency: 'EGP' });
   // His record now holds the ID: the next checkout needs none, and the same pending order is re-priced by the same function.
   const again = await intent('uid-new', { shownAmount: cashDue(2800) });
   assert.deepEqual([again.statusCode, again.body.orderId, again.body.amount], [200, res.body.orderId, cashDue(2800)]);
+  const { paymobCharge } = require('../../lib/paymobGateway');
+  assert.deepEqual(await paymobCharge(res.body.orderId, TENANT, { amount: order.amount, currency: 'EGP' }), { amount: cashDue(2800), currency: 'EGP' });
+  // Once a card page is open on it (its figure fixed, QA 22), it keeps its terms: a new checkout gets an order of its own.
+  const afterCard = await intent('uid-new', { shownAmount: cashDue(2800) });
+  assert.equal(afterCard.statusCode, 200, JSON.stringify(afterCard.body));
+  assert.notEqual(afterCard.body.orderId, res.body.orderId);
 });
 
 test('ON checkout: an instalment plan totals the Egyptian price', { skip }, async () => {

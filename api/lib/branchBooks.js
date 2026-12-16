@@ -18,6 +18,9 @@ const { paymentEgpSql } = require('./paymentEgp');
 const PHYSICAL_BRANCH_OF_ROLE = Object.fromEntries(Object.values(PHYSICAL_BRANCHES).map(branch => [branch.managerRole, branch.key]));
 
 const { otherMoneySql, salesPaymentSql } = require('./salesMoney');
+// One meaning of «حجز» (QA 48): the payment that opened the client's booking of an item, as the management report counts it — a second payment on
+// the same course that is not on a plan is not a second booking.
+const { BOOKING_COUNT_SQL } = require('./managementReportsMoney');
 
 const COURSE_MONEY = salesPaymentSql('p');
 const PAYMENT_EGP = paymentEgpSql('p');
@@ -232,7 +235,7 @@ async function branchMonthSummary(tenantId, branch, { period: periodKey = 'month
     // A branch's money is its own clients' money: the payment filed under the branch and the client in it (as the boxes report reads it).
     pool.query(
       `SELECT CASE WHEN ${COURSE_MONEY} THEN 'course' WHEN ${otherMoneySql('p')} THEN 'other' ELSE 'certificate' END AS kind,
-              SUM(CASE WHEN ${COURSE_MONEY} AND p.is_installment = 0 AND p.amount > 0 THEN 1 ELSE 0 END) AS bookings,
+              SUM(CASE WHEN ${BOOKING_COUNT_SQL} THEN 1 ELSE 0 END) AS bookings,
               SUM(CASE WHEN p.amount > 0 THEN 1 ELSE 0 END) AS payments, COALESCE(SUM(${PAYMENT_EGP}), 0) AS egp
          FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
         WHERE p.tenant_id = ? AND p.status = 'paid' AND p.deleted_at IS NULL AND p.branch_id = ? AND (s.id IS NULL OR s.branch_id = p.branch_id)

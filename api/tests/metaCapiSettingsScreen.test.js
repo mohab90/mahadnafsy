@@ -127,7 +127,6 @@ test('the routes are admin-only, the save clears the cache, and the screen keeps
   const routes = read('api/routes/connector-diagnostics.js');
   assert.match(routes, /router\.get\('\/api\/admin\/meta-capi', requireAuth, requireAdmin, async/);
   assert.match(routes, /router\.post\('\/api\/admin\/meta-capi\/test', requireAuth, requireAdmin, connectorDiagnosticLimiter, async/);
-  assert.match(read('api/lib/adminFeatureGate.js'), /'\/api\/admin\/meta-capi'\]/);
   assert.match(read('api/routes/config.js'), /hasOwnProperty\.call\(req\.body \|\| \{\}, 'metaCapi'\)\) invalidateMetaCapiConfig\(req\.tenantId\)/);
   // accessToken is one of the keys GET /api/admin/settings blanks and PUT keeps.
   const { redactSecrets, preserveStoredSecrets } = require('../lib/configSecrets');

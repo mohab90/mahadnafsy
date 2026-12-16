@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * A partial refund takes back the same share of the instructor's fee as of the
  * rep's commission, and the refund that finishes the payment off leaves no fee
@@ -51,7 +52,7 @@ before(async () => {
   await pool.query(
     "INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, status, enrolled_at) VALUES ('enr-pr-1', ?, 'sub-pr-1', 'co-pr-1', 'active', NOW())", [TENANT]);
   await pool.query(
-    `INSERT INTO instructor_fees (id, tenant_id, staff_id, course_id, source_payment_id, fee_type, fixed_amount, total_amount, currency, period_month, period_year, status)
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO instructor_fees (id, tenant_id, staff_id, course_id, source_payment_id, fee_type, fixed_amount, total_amount, currency, period_month, period_year, status)
      VALUES (UUID(), ?, 'st-dr', 'co-pr-1', 'pay-pr-1', 'fixed', 600, 600, 'EGP', MONTH(CURDATE()), YEAR(CURDATE()), 'approved')`, [TENANT]);
   await pool.query(
     `INSERT INTO crm_commissions (id, tenant_id, branch_id, staff_id, payment_id, client_id, client_type, payment_amount, commission_amount, month, year, status)

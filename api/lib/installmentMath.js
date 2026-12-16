@@ -25,6 +25,8 @@ function planEntries(plan) {
     if (!dueDates[i]) continue;
     entries.push({
       id: `${plan.id}-${i + 1}`,
+      // The entry's place in the plan's own arrays: an entry with no date is skipped above, so the place in this list is not it (QA 31).
+      index: i,
       amount: Number(amounts[i] ?? fallback) || 0,
       currency: plan.currency || 'EGP',
       dueDate: String(dueDates[i]).slice(0, 10),
@@ -56,7 +58,7 @@ function applyInstallmentPayment(plan, { index, paidAmount, paidDate, paymentId 
   if (!Number.isInteger(index) || index < 0) {
     const e = new Error('Invalid entry index'); e.statusCode = 400; throw e;
   }
-  if (!paidAmount || paidAmount <= 0) {
+  if (!Number.isFinite(paidAmount) || paidAmount <= 0) {
     const e = new Error('amount must be positive'); e.statusCode = 400; throw e;
   }
 
@@ -140,7 +142,7 @@ function editInstallmentEntry(plan, { index, amount, dueDate, force = false }) {
   if (!force && (paidDates[index] || Number(paidAmounts[index]) > 0)) { const e = new Error('القسط ده اتدفع — تعديله للأدمن بس'); e.statusCode = 409; throw e; }
   if (amount != null) {
     const value = Math.round(Number(amount) * 100) / 100;
-    if (!(value > 0)) { const e = new Error('المبلغ لازم يكون أكبر من صفر'); e.statusCode = 400; throw e; }
+    if (!Number.isFinite(value) || !(value > 0)) { const e = new Error('المبلغ لازم يكون أكبر من صفر'); e.statusCode = 400; throw e; }
     amounts[index] = value;
   }
   if (dueDate != null) {

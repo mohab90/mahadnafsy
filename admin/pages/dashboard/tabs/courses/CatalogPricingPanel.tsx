@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Gift, Loader2, Save, Tag } from 'lucide-react';
 import {
   BONUS_ROLE_LABELS, CURRENCY_LABELS, getItemPricing, saveItemPricing,

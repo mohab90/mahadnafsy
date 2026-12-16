@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CalendarCog, ChevronDown, ChevronUp } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { cairoDaysAhead } from '../../../../../shared/cairoDate';
+import OfficialHolidaysPanel from './OfficialHolidaysPanel';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type Policy = {
@@ -142,6 +143,7 @@ export default function HrPolicyPanel({ notify }: { notify: Notify }) {
               </span>
             </label>
           )}
+          <OfficialHolidaysPanel notify={notify} canManage />
           <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-2 mb-3">
             الحفظ ينشئ نسخة جديدة مؤرخة ولا يغيّر السياسات التاريخية المرتبطة بالطلبات السابقة.
           </p>

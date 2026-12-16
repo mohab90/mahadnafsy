@@ -198,7 +198,7 @@ test('confirming an order with linkedTransferIds ties them all; short is refused
 
 test('a collection request approved with several transfers (one of them typed in) ties them all', { skip }, async () => {
   const a = await newTransfer(1200, { reference: 'REQ-A' });
-  const body = { subscriber_id: 'sub-sv-1', payment: { amount: 2000, currency: 'EGP', paymentType: 'other', paymentMethod: 'فودافون كاش', transactionId: 'TXN-REQ-SV' } };
+  const body = { subscriber_id: 'sub-sv-1', payment: { amount: 2000, currency: 'EGP', paymentType: 'other', note: 'رسوم إدارية', paymentMethod: 'فودافون كاش', transactionId: 'TXN-REQ-SV' } };
   await pool.query(
     "INSERT INTO subscriber_requests (id, tenant_id, requested_by, requested_by_name, name, phone, amount, currency, body_json, status) VALUES ('req-sv-1', ?, 'st-sv-acc', 'محاسب', 'عميل', '01019700011', 2000, 'EGP', ?, 'pending')",
     [T, JSON.stringify(body)]);

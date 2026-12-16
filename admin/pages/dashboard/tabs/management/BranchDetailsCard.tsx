@@ -1,5 +1,5 @@
 import { Landmark } from 'lucide-react';
-import { Card, ChangeBadge, Stat, dueInstalments, egp, num } from '../ManagementHubTab';
+import { Card, ChangeBadge, Stat, dueInstalments, egp, num } from './hubKit';
 import type { Change } from './managementTypes';
 
 /**

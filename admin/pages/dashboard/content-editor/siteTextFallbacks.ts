@@ -20,7 +20,6 @@ export const SITE_TEXT_FALLBACKS: Record<string, string> = {
   'bundleDetails.hero.ctaPay': 'احجز مكانك الآن',
   'bundleDetails.hero.support': 'إشراف مهني شامل',
   'bundleDetails.sidebar.ctaLead': 'سجل بياناتك للتواصل',
-  'bundleDetails.sidebar.featureAccess': 'وصول لمدة سنتين للمحتوى',
   'bundleDetails.sidebar.guarantee': 'ضمان استرداد خلال 14 يوم — بشرط عدم مشاهدة أكثر من 20% من المحتوى',
   'bundleDetails.testimonials.title': 'آراء الطلاب والخريجين',
   'bundleDetails.video.label': 'شاهد نبذة عن هذا المسار التدريبي',
@@ -52,7 +51,6 @@ export const SITE_TEXT_FALLBACKS: Record<string, string> = {
   'home.express.subtitle': 'جلسة خاصة عبر الإنترنت. احجز في دقائق واحصل على دعم فوري.',
   'home.express.title': 'تحدث مع معالج نفسي متخصص الآن',
   'home.offer.formBranchAbroad': 'أونلاين دولي',
-  'home.offer.formBranchOther': 'أخرى',
   'home.offer.formBranchPlaceholder': 'اختر الفرع الأقرب إليك',
   'home.offer.formBranchSaudi': 'أونلاين سعودي',
 };

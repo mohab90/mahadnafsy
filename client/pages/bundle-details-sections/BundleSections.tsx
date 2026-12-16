@@ -7,6 +7,7 @@ import { VideoSurface } from '../../components/VideoSurface';
 import { youtubeEmbedUrl } from '../../lib/lectureVideo';
 import { formatAmount, formatPrice, isDiscounted } from '../../../shared/priceFormat';
 import { amountDueNow, enrollmentRates, installmentTotal, percentLabel } from '../../../shared/enrollmentPricing';
+import { accessPeriodLine } from '../../../shared/accessPeriod';
 import { SectionHead } from '../course-details-sections/PainPointsAndAboutSection';
 import { scrollToLeadForm } from '../course-details-sections/CourseHeroSection';
 
@@ -280,7 +281,7 @@ export const BundleValueSection: React.FC<{
     { icon: PlayCircle, text: `${count} ${content['bundleDetails.sidebar.featureCoursesSuffix'] || 'دبلومات كاملة'}` },
     { icon: Award, text: content['bundleDetails.sidebar.featureCertificates'] || 'شهادات فردية + شهادة مجمعة' },
     { icon: BadgeCheck, text: content['bundleDetails.sidebar.featureSupervision'] || 'إشراف مهني لمدة 3 أشهر' },
-    { icon: Clock, text: content['bundleDetails.sidebar.featureAccess'] || 'وصول لمدة سنتين للمحتوى' },
+    { icon: Clock, text: accessPeriodLine(bundle.accessMonths) },
     { icon: Route, text: 'ترتيب دراسة مدروس من الأساس للممارسة' },
     { icon: ShieldCheck, text: 'دعم ومتابعة طول المسار' },
   ];

@@ -94,3 +94,18 @@ test('customer service and the Dokki desk — and no one else — book and open 
 
 
 
+
+test('a message goes only to an employee on file; when none of the named people is on file the managers\' bell hears it', async () => {
+  const sent = [];
+  const bell = [];
+  const onFile = async ids => ids.filter(id => id === 'cs1');
+  const count = await notifyPaymentRejected({ tenantId: 't1', reason: 'سبب واضح', recordedBy: 'أحمد', assignedCsId: 'cs1', rejectedBy: 'acc1' },
+    { notify: async (...args) => { bell.push(args); }, message: async input => { sent.push(input); }, onFile });
+  assert.equal(count, 1);
+  assert.deepEqual(sent.map(input => input.staffId), ['cs1']);
+  assert.deepEqual(bell, []);
+  await notifyPaymentRejected({ tenantId: 't1', reason: 'سبب واضح', recordedBy: 'أحمد', rejectedBy: 'acc1' },
+    { notify: async (...args) => { bell.push(args); }, message: async input => { sent.push(input); }, onFile });
+  assert.equal(bell.length, 1, 'nobody on file: the bell');
+  assert.equal(sent.length, 1, 'no message to a name that is not an employee');
+});

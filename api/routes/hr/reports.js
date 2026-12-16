@@ -7,6 +7,7 @@ const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaff
 const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
 const { buildStaffTargetBoard } = require('../../lib/staffTargetBoard');
 const { departmentOf } = require('../../lib/staffDepartment');
+const { seesHrPay } = require('../../lib/branchHr');
 const { hasPermission } = require('../../constants/permissions');
 const { cached } = require('../../lib/db');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
@@ -121,7 +122,10 @@ router.get('/api/admin/hr/reports/department-stats', requireAuth, requireAdminOr
       into.headcount += Number(row.headcount) || 0;
       byName.set(name, into);
     }
-    res.json([...byName.values()].sort((a, b) => b.headcount - a.headcount));
+    // The salary figures are pay, the administration's and the HR manager's only (lib/branchHr.js seesHrPay, plan item 1.16): view_hr alone sees the headcount.
+    const pay = seesHrPay(req);
+    res.json([...byName.values()].sort((a, b) => b.headcount - a.headcount)
+      .map(row => (pay ? row : { ...row, avg_salary: null, total_salary: null })));
   } catch (e) { hrError(res, e); }
 });
 
@@ -190,6 +194,8 @@ router.get('/api/admin/hr/reports/performance', requireAuth, requireAdminOrStaff
       [req.tenantId, start, endDate, req.tenantId, Number(period.slice(0, 4)), Number(period.slice(5, 7)),
         req.tenantId, start, endDate, req.tenantId]
     );
+    // Commission and bonus are pay: the administration's and the HR manager's only (seesHrPay, plan item 1.16). view_hr alone sees the work, not the pay.
+    const pay = seesHrPay(req);
     res.json(rows.map(row => {
       const revenue = Number(row.revenue || 0);
       const converted = Number(row.converted_count || 0);
@@ -211,6 +217,7 @@ router.get('/api/admin/hr/reports/performance', requireAuth, requireAdminOrStaff
         target_pct: targetPct,
         target_hit: target > 0 && progress >= target,
         bonus: target > 0 && progress >= target ? Number(row.monthly_bonus || 0) : 0,
+        ...(pay ? {} : { commission: null, bonus: null, monthly_bonus: null }),
       };
     }));
   } catch (e) {

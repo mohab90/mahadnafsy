@@ -3,7 +3,7 @@
 // A signed-in client goes straight to the assistant: his details are on his account.
 
 export type ChatMessage = { id: string; role: 'user' | 'assistant' | 'note'; content: string };
-export type Handoff = { kind: 'lead' | 'ticket'; topic?: string };
+export type Handoff = { kind: 'lead' | 'ticket' | 'enquiry'; topic?: string };
 export type EnquiryForm = { name: string; phone: string; email: string; message: string; department: 'support' | 'sales' | 'hr' };
 type Fetch = typeof fetch;
 

@@ -18,8 +18,10 @@ const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
 /** @returns {{ year: number, month: number, payYear: number }} or throws a 400 */
 function periodOf({ year, month, payYear }) {
   const y = Number(year);
-  const m = month === undefined || month === null || month === '' ? 12 : Number(month);
-  const py = payYear === undefined || payYear === null || payYear === '' ? y : Number(payYear);
+  // 14 Dec 2026, the owner: «في يناير اللي به رصيد إجازات بياخذه مكافاه» — paid in January of the next year unless HR picks another month.
+  const unset = value => value === undefined || value === null || value === '';
+  const m = unset(month) ? 1 : Number(month);
+  const py = unset(payYear) ? (unset(month) ? y + 1 : y) : Number(payYear);
   if (!(Number.isInteger(y) && y >= 2020 && y <= 2100)) throw Object.assign(new Error('اختار السنة'), { statusCode: 400 });
   if (!(Number.isInteger(m) && m >= 1 && m <= 12)) throw Object.assign(new Error('اختار شهر الصرف'), { statusCode: 400 });
   if (!(Number.isInteger(py) && py >= y && py <= y + 1)) throw Object.assign(new Error('سنة الصرف لازم تكون نفس السنة أو اللي بعدها'), { statusCode: 400 });
@@ -52,6 +54,8 @@ async function encashmentList(db, { tenantId, year, month, payYear }) {
     rows.push({
       staffId: person.id, name: person.name, role: person.role,
       entitlement: earned, used: Number(balance.used) || 0, remaining,
+      // What the system counted (approved leaves, free days, absences «من الرصيد») and what HR entered by hand for the year.
+      systemDays: round2((Number(balance.used) || 0) - (Number(balance.enteredDays) || 0)), enteredDays: Number(balance.enteredDays) || 0, enteredNote: balance.enteredNote || null,
       dayRate: dayRate > 0 ? round2(dayRate) : null, amount,
       noSalary: !(dayRate > 0),
       saved: row ? { status: row.status, amount: Number(row.amount) } : null,

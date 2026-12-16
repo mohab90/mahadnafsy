@@ -4,7 +4,7 @@ import { keepRatesOf } from '../lib/money';
 import { BUNDLES, COURSES, TESTIMONIALS, THERAPISTS } from '../constants';
 import type { CertificateChoice } from './site-data-hooks/useCatalogState';
 import { AuthUser, Bundle, ConsultationItem, ContactMessage, Course, Currency, DaqqiRound, DiscountRule, ExpenseItem, JoinUsApplication, NotificationBroadcast, Therapist, LeadItem, NewLeadDraft, StaffMember, SubscriberItem, CourseLectureItem, CourseChapterItem, OrderItem, TestimonialItem, CommunityPostItem, CommunityLibraryItem, CommunityVideoItem, CommunityEventItem, ActivityLogItem, AutomationWorkflow, AdminAiConfig, AiAgentConfig, MessagingChannelsConfig, InboxConversation, FacebookLeadAdsConfig, CourseQuiz, QuizAttempt, LiveStream, LeadStats } from '../types';
-import { mysqlCatalog, mysqlAdmin } from '../lib/mysqlapi';
+import { mysqlCatalog } from '../lib/mysqlapi';
 import { useAuth } from './AuthContext';
 import { StaticDataContext, CrmDataContext, FinanceDataContext } from './siteDataSlices';
 import { useDiscountsState } from './site-data-hooks/useDiscountsState';
@@ -43,7 +43,6 @@ import {
   defaultSubscribers,
   seedData,
 } from './siteDataSeed';
-import { hasPermission, type PermissionKey, type RoleKey } from '../constants/permissions';
 
 export interface SiteDataShape {
   courses: Course[];
@@ -224,6 +223,11 @@ export interface SiteDataShape {
     subscriberId: string,
     payment: Record<string, unknown>,
   ) => Promise<{ ok: boolean; id: string; status: string; approvalRequired?: boolean; housed?: string }>;
+  /** A receipt of several items saved whole or not at all (api POST /admin/subscriber-payments/receipt): each item's answer. */
+  recordSubscriberReceipt: (
+    subscriberId: string,
+    payments: Record<string, unknown>[],
+  ) => Promise<Array<{ ok: boolean; id: string; status: string; approvalRequired?: boolean; housed?: string }>>;
   logout: () => void;
   refreshAuth: () => void;
   // Scoped data for non-admin staff (set by Dashboard after fetchSalesData)
@@ -299,15 +303,14 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     staffScopedSubscribers, setStaffScopedSubscribers,
     staffScopedLeads, setStaffScopedLeads,
     leads, setLeads,
-    leadStats, refreshLeadStats,
-    consultations, setConsultations,
+    leadStats, consultations, setConsultations,
     orders, setOrders,
     joinUsApplications, setJoinUsApplications,
     addSubscriber, updateSubscriber, deleteSubscriber,
     addLead, addPublicLead, updateLead, markLeadsConverted, deleteLead, bulkAssignClientCodes, bulkRedistributeLeads,
     updateOrderStatus, deleteOrder,
     addJoinUsApplication, updateJoinUsApplication, deleteJoinUsApplication, reloadJoinUsApplications,
-    reloadLeads, reloadSubscribers, reloadOrders, recordSubscriberPayment,
+    reloadLeads, reloadSubscribers, reloadOrders, recordSubscriberPayment, recordSubscriberReceipt,
   } = useCrmCoreState(
     initial.subscribers || defaultSubscribers,
     initial.leads || defaultLeads,
@@ -649,6 +652,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     reloadStaffMembers,
     reloadOrders,
     recordSubscriberPayment,
+    recordSubscriberReceipt,
     logout,
     refreshAuth,
     staffScopedSubscribers,

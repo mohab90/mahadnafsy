@@ -51,6 +51,9 @@ test('an old expense in «مصروفات أخرى» is moved to its account, and
   tool('--apply');
   assert.deepEqual(await balances(), { 1100: -650, 5300: 650, 5900: 0 });
   assert.match(tool(), /^0 expenses to move/m, 'a second run finds nothing');
+  // created_at is kept to the second, so the posting and the move can tie, or even read in the wrong order: the delete still comes out of the
+  // account the entries leave the expense in, not out of whichever entry reads as newest.
+  await pool.query("UPDATE journal_entries SET created_at=IF(ref_type='expense_reclass', '2026-12-01 09:59:59', '2026-12-01 10:00:00') WHERE tenant_id=?", [T]);
   await finance.postExpenseJournal({ ...expense, amount_egp: 650 }, -1, 'it', pool, T);
   assert.deepEqual(await balances(), { 1100: 0, 5300: 0, 5900: 0 }, 'the delete comes out of the account the expense is in now');
 });

@@ -8,22 +8,17 @@ const { pool } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
 const { getWaCfg, invalidateWaCfg, resolveProvider, sendWhatsApp } = require('../lib/whatsapp');
 const { branchIdForBranch, defaultDigitalBranch } = require('../lib/branches');
-const { toIdentity, identitySpellings, cleanImportedPhone } = require('../lib/phoneNumber');
+const { toIdentity, identitySpellings, cleanImportedPhone, storedPhone } = require('../lib/phoneNumber');
 const { getFbLeadConfig } = require('../lib/facebookLeadAds');
-const { DEFAULT_TENANT_ID, platformFallback, resolveTenantId } = require('../lib/tenantScope');
+const { platformFallback, scopedTenantId } = require('../lib/tenantScope');
 const { setTenantSetting } = require('../lib/tenantSettings');
+const { knownLeadOrClientEmails } = require('../lib/registrationLead');
 const { redactSecrets } = require('../lib/configSecrets');
-const { requireAuth, requireAdmin } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 const { whatsappSendLimiter, bulkOperationLimiter } = require('../middleware/rateLimits');
+const { failRoute } = require('../lib/helpers');
 
-function routeError(res, error, message = 'communication admin route failed') {
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
-}
-
-function scopedTenantId(req) {
-  return req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
-}
+const routeError = (res, error, message = 'communication admin route failed') => failRoute(res, error, message);
 
 async function greenApiConfig(req) {
   const cfg = await getWaCfg(scopedTenantId(req));
@@ -188,10 +183,15 @@ router.post('/api/admin/leads/import', requireAuth, requireAdmin, async (req, re
       const existIdentities = new Set();
       if (spellings.length) {
         const ph = spellings.map(() => '?').join(',');
-        const [subRows] = await pool.query(`SELECT phone FROM subscribers WHERE phone IN (${ph}) AND tenant_id=?`, [...spellings, tenantId]);
-        const [leadRows] = await pool.query(`SELECT phone FROM leads WHERE phone IN (${ph}) AND hidden=0 AND tenant_id=?`, [...spellings, tenantId]);
-        [...subRows, ...leadRows].map(r => toIdentity(r.phone)).filter(Boolean).forEach(identity => existIdentities.add(identity));
+        // A client's second number is theirs too, and an archived lead is still that person (13 Dec 2026, the owner: no
+        // lead twice by phone or email). Hidden leads were left out, so an archived person came in again as new.
+        const [subRows] = await pool.query(`SELECT phone, phone2 FROM subscribers WHERE (phone IN (${ph}) OR phone2 IN (${ph})) AND tenant_id=?`, [...spellings, ...spellings, tenantId]);
+        const [leadRows] = await pool.query(`SELECT phone FROM leads WHERE phone IN (${ph}) AND merged_into_lead_id IS NULL AND tenant_id=?`, [...spellings, tenantId]);
+        [...subRows, ...leadRows].flatMap(r => [r.phone, r.phone2]).map(toIdentity).filter(Boolean).forEach(identity => existIdentities.add(identity));
       }
+      // The email is the person too, on a lead or a client, in any letter case.
+      const emails = [...new Set(valid.map(l => l.email.toLowerCase()).filter(Boolean))];
+      const knownEmails = await knownLeadOrClientEmails(pool, tenantId, emails);
       // A row with no number is told apart by its name (a lead already kept with no number, by that name, is the same one).
       const bareNames = valid.filter(l => !l.phone).map(l => l.name);
       const knownBare = new Set();
@@ -207,20 +207,24 @@ router.post('/api/admin/leads/import', requireAuth, requireAdmin, async (req, re
       for (const l of valid) {
         const identity = toIdentity(l.phone);
         const bareKey = !l.phone ? `name:${l.name.toLowerCase()}` : '';
+        const mailKey = l.email ? `mail:${l.email.toLowerCase()}` : '';
         if ((identity && (existIdentities.has(identity) || seenInFile.has(identity)))
+          || (mailKey && (knownEmails.has(l.email.toLowerCase()) || seenInFile.has(mailKey)))
           || (bareKey && (knownBare.has(l.name.toLowerCase()) || seenInFile.has(bareKey)))) {
           skipped++;
           errors.push(`${l.phone || l.name} موجود بالفعل`);
           continue;
         }
         if (identity) seenInFile.add(identity);
+        if (mailKey) seenInFile.add(mailKey);
         if (bareKey) seenInFile.add(bareKey);
         const importBranch = l.branch ? defaultDigitalBranch(l.branch) : (l.saudi ? 'ONLINE_SAUDI' : defaultDigitalBranch(l.branch));
         const notes = [l.problems.length ? `⚠ مشاكل في الاستيراد: ${l.problems.join(' ، ')}` : '', l.notes?.trim() || ''].filter(Boolean).join(' | ').slice(0, 2000) || null;
         if (l.problems.length) { flagged++; if (errors.length < 20) errors.push(`${l.name}: ${l.problems.join(' ، ')}`); }
         insertRows.push('(?,?,?,?,?,?,?,?,?,?,?)');
         insertParams.push(
-          uuidv4(), tenantId, l.name, l.email || null, l.phone || null,
+          // Kept in the one shape every lead has (lib/phoneNumber.js storedPhone), so every later check meets it.
+          uuidv4(), tenantId, l.name, l.email || null, storedPhone(l.phone, importBranch) || null,
           l.source?.trim() || 'استيراد CSV', l.status || 'new',
           notes, JSON.stringify({ branch: importBranch }), importBranch, branchIdForBranch(importBranch)
         );
@@ -278,6 +282,68 @@ router.post('/api/admin/whatsapp-proxy/send', requireAuth, requireAdmin, whatsap
     if (result.ok) res.json(result);
     else res.status(400).json({ ok: false, reason: result.reason });
   } catch (e) { routeError(res, e); }
+});
+
+// Moved here from the removed SaaS control-plane routes (16 Dec 2026): it is the institute's own delivery health.
+/**
+ * Whether the institute can actually reach anybody.
+ *
+ * The outbox has been announcing this all along — «⚠️ قناة إيميل متوقفة», 77
+ * times, the latest today — and not one of the 1,190 delivery notices has ever
+ * been read. A notification in a bell is not where a three-month outage should
+ * live: the email channel has never delivered a single message, 2,152 attempts
+ * to 844 recipients have failed on `535 authentication failed` since 21 June,
+ * and 145 of them were «تأكيد الدفع وتفعيل وصولك» to somebody who had paid.
+ *
+ * So it is a standing fact you can ask for, and a monitor can poll, rather than
+ * one more unread notice. The fix for the failure itself is the SMTP password —
+ * that is not something code can supply.
+ */
+router.get('/api/admin/channel-health', requireAuth, requireAdminOrStaff, requirePermission('view_settings'), async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT channel,
+              SUM(status = 'sent')  AS sent,
+              SUM(status = 'dead')  AS dead,
+              MAX(CASE WHEN status = 'sent' THEN sent_at END)    AS last_sent_at,
+              MAX(CASE WHEN status = 'dead' THEN created_at END) AS last_failure_at,
+              SUBSTRING_INDEX(GROUP_CONCAT(
+                CASE WHEN status = 'dead' THEN last_error END
+                ORDER BY created_at DESC SEPARATOR '||'), '||', 1) AS latest_error
+         FROM message_outbox
+        WHERE tenant_id = ?
+        GROUP BY channel`,
+      [req.tenantId]
+    );
+
+    const channels = rows.map(row => {
+      const sent = Number(row.sent) || 0;
+      const dead = Number(row.dead) || 0;
+      const attempted = sent + dead;
+      return {
+        channel: row.channel,
+        sent,
+        failed: dead,
+        // Never delivered anything is a different problem from stopped working.
+        state: sent === 0 && dead > 0 ? 'never_worked'
+          : dead > sent ? 'failing'
+            : dead > 0 ? 'degraded' : 'ok',
+        failureRate: attempted ? Math.round((dead / attempted) * 100) : 0,
+        lastSentAt: row.last_sent_at || null,
+        lastFailureAt: row.last_failure_at || null,
+        latestError: row.latest_error ? String(row.latest_error).slice(0, 200) : null,
+      };
+    });
+
+    res.json({
+      channels,
+      healthy: channels.every(c => c.state === 'ok'),
+      checkedAt: new Date().toISOString(),
+    });
+  } catch (e) {
+    logger.error('[channel-health]', e.message);
+    res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 module.exports = router;

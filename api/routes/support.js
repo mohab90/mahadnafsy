@@ -26,7 +26,7 @@ const { findSubscriberForIdentity } = require('../lib/privacyService');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { phoneIdentityClause } = require('../lib/leadMatching');
 const { logClientEvent } = require('../lib/clientHistory');
-const { branchForId, normalizeBranch } = require('../lib/branches');
+const { branchForId, branchIdForBranch, normalizeBranch } = require('../lib/branches');
 const { DEPARTMENT_BRANCH, administrationQueue } = require('../lib/ticketBranchQueue');
 // Where a client writes on the site: the contact form, the enquiry box, their dashboard, the assistant.
 // «مشكلة رفعها موظف» vs «مشكلة العميل»: an employee opened it (from a client's row, or a call taken by phone) —
@@ -43,6 +43,7 @@ const { escapeHtml } = require('../lib/html');
 const { ticketCodeOf, TEXT_LIMITS, VALID_PRIORITIES, cleanText, departmentsForStaff, ticketScope, canAccessTicket, canReachTicket, createRoutedTicket } = require('../lib/tickets');
 const { autoResolveSweep, staleSweep, scheduleSlaSweep } = require('../lib/ticketSweeps');
 const { scalarFields } = require('../lib/inputFields');
+const { DEFAULT_SITE_URL, publicSiteUrl } = require('../lib/siteUrl');
 
 const hashCsatToken = token => createHash('sha256').update(String(token || '')).digest('hex');
 const normalizedEmail = value => String(value || '').trim().toLowerCase();
@@ -309,6 +310,10 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
                 -- The refund it became, and where that stands: a ticket closed into a refund still waiting is not a problem solved (2 Dec 2026).
                 (SELECT rr.status FROM refund_requests rr WHERE rr.id = t.refund_request_id AND rr.tenant_id = t.tenant_id) AS refund_status,
                 sb.phone AS subscriber_phone, sb.client_code,
+                -- A website enquiry whose phone or email matches a client: the match, for the employee to confirm (item 52).
+                t.suggested_subscriber_id,
+                (SELECT CONCAT_WS(' — ', sg.name, sg.client_code) FROM subscribers sg
+                  WHERE sg.id = t.suggested_subscriber_id AND sg.tenant_id = t.tenant_id AND sg.deleted_at IS NULL) AS suggested_client,
                 IF(${STAFF_ORIGIN_SQL}, 'staff', 'client') AS origin,
                 s.name AS assignee_name,
                 COALESCE(t.branch, sb.branch) AS branch,
@@ -709,6 +714,52 @@ router.put('/api/admin/tickets/:id/route', requireAuth, requireAdminOrStaff, req
   }
 });
 
+// A website enquiry's suggested client (item 52): the employee who knows the caller links it to that file, or says it is someone else.
+// Only the suggestion can be linked, never a client named in the request, and only while the ticket has no client yet.
+router.put('/api/admin/tickets/:id/link-client', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+  const action = String(req.body?.action || '');
+  if (!['link', 'dismiss'].includes(action)) return res.status(400).json({ error: 'اختار ربط أو ليس هو' });
+  let conn;
+  try {
+    conn = await pool.getConnection(); await conn.beginTransaction();
+    const [[t]] = await conn.query(
+      `SELECT id, subscriber_id, suggested_subscriber_id, branch, department, assigned_to, category, created_by_id, escalated_at
+         FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`, [req.params.id, req.tenantId]);
+    if (!t || !await canReachTicket(req, t)) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'Not found' }); }
+    if (t.subscriber_id || !t.suggested_subscriber_id) {
+      await conn.rollback(); conn.release(); conn = null;
+      return res.status(409).json({ error: 'التذكرة دي مفيهاش عميل مقترح', code: 'NO_SUGGESTION' });
+    }
+    const actor = await actorOf(req);
+    if (action === 'dismiss') {
+      await conn.query('UPDATE support_tickets SET suggested_subscriber_id=NULL, updated_at=NOW() WHERE id=? AND tenant_id=?', [t.id, req.tenantId]);
+      await logTicketEvent(conn, { tenantId: req.tenantId, ticketId: t.id, type: 'client_dismissed', actorId: actor.id, actorName: actor.name });
+      await conn.commit(); conn.release(); conn = null;
+      return res.json({ ok: true, linked: false });
+    }
+    const [[client]] = await conn.query(
+      'SELECT id, name, email, branch FROM subscribers WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [t.suggested_subscriber_id, req.tenantId]);
+    if (!client) {
+      await conn.query('UPDATE support_tickets SET suggested_subscriber_id=NULL WHERE id=? AND tenant_id=?', [t.id, req.tenantId]);
+      await conn.commit(); conn.release(); conn = null;
+      return res.status(409).json({ error: 'العميل المقترح مبقاش موجود', code: 'CLIENT_GONE' });
+    }
+    // The client's branch, when the enquiry had none: the same as a ticket opened on the client's file from the start.
+    const clientBranch = !t.branch && client.branch ? normalizeBranch(client.branch, null) : null;
+    await conn.query(
+      `UPDATE support_tickets SET subscriber_id=?, suggested_subscriber_id=NULL,
+              branch=COALESCE(branch, ?), branch_id=COALESCE(branch_id, ?), updated_at=NOW() WHERE id=? AND tenant_id=?`,
+      [client.id, clientBranch ? String(clientBranch).toUpperCase().slice(0, 16) : null,
+       clientBranch ? branchIdForBranch(clientBranch) : null, t.id, req.tenantId]);
+    await logTicketEvent(conn, { tenantId: req.tenantId, ticketId: t.id, type: 'client_linked', actorId: actor.id, actorName: actor.name, to: client.name || client.email || client.id });
+    await conn.commit(); conn.release(); conn = null;
+    res.json({ ok: true, linked: true, subscriberId: client.id });
+  } catch (e) {
+    if (conn) { await conn.rollback().catch(() => {}); conn.release(); }
+    logger.error('[cs/link-client]', e.message); res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.put('/api/admin/cs/contact/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
   const status = String(req.body?.status || '').toUpperCase();
   if (!['NEW', 'READ', 'REPLIED'].includes(status)) {
@@ -836,7 +887,7 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
     if (t?.subscriber_email) {
       await outbox.enqueue({
         channel: 'email', recipient: t.subscriber_email, subject: `رد جديد على تذكرتك — ${t.subject || 'دعم'}`,
-        payload: { html: `<div dir="rtl"><h2>مرحباً ${escapeHtml(t.subscriber_name || 'عزيزنا')}</h2><p>تم الرد على تذكرتك: <strong>${escapeHtml(t.subject)}</strong></p><div>${escapeHtml(body).replace(/\n/g, '<br>')}</div><p><a href="${escapeHtml(process.env.CLIENT_URL || 'https://mahadnafsy.com')}/dashboard">افتح لوحة التحكم</a></p></div>` },
+        payload: { html: `<div dir="rtl"><h2>مرحباً ${escapeHtml(t.subscriber_name || 'عزيزنا')}</h2><p>تم الرد على تذكرتك: <strong>${escapeHtml(t.subject)}</strong></p><div>${escapeHtml(body).replace(/\n/g, '<br>')}</div><p><a href="${escapeHtml(process.env.CLIENT_URL || DEFAULT_SITE_URL)}/dashboard">افتح لوحة التحكم</a></p></div>` },
         tenantId: req.tenantId, dedupeKey: `ticket-reply:${req.tenantId}:${replyId}`, refType: 'support_ticket', refId: req.params.id,
       }, conn);
     }
@@ -929,7 +980,7 @@ router.put('/api/admin/tickets/:id/status', requireAuth, requireAdminOrStaff, re
          WHERE id=? AND tenant_id=?`,
         [hashCsatToken(csatToken), req.params.id, req.tenantId]
       );
-      const clientBaseUrl = String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
+      const clientBaseUrl = publicSiteUrl('CLIENT_URL');
       const link = `${clientBaseUrl}/ticket-rating?id=${encodeURIComponent(req.params.id)}&token=${encodeURIComponent(csatToken)}`;
       await outbox.enqueue({
         channel: 'email', recipient: prev.subscriber_email, subject: `كيف كان تقييمك لحل تذكرتك؟ — ${prev.subject || 'دعم'}`,
@@ -980,7 +1031,7 @@ const ENQUIRY_DEPARTMENTS = Object.freeze({
 });
 
 // A visitor who is not signed in still needs to read the answer: the token (lib/enquiryToken.js) is his proof, and grants nothing beyond that one ticket.
-const { signEnquiry, readEnquiryToken } = require('../lib/enquiryToken');
+const { signEnquiry, readEnquiryToken, ENQUIRY_LINK_ALIVE_SQL } = require('../lib/enquiryToken');
 
 // GET /api/public/enquiry/:token — the conversation, for the visitor who opened it.
 router.get('/api/public/enquiry/:token', publicLimiter, async (req, res) => {
@@ -988,13 +1039,13 @@ router.get('/api/public/enquiry/:token', publicLimiter, async (req, res) => {
     const ticketId = readEnquiryToken(req.params.token);
     if (!ticketId) return res.status(404).json({ error: 'الرابط غير صالح' });
     const [[ticket]] = await pool.query(
-      `SELECT id, subject, status, created_at FROM support_tickets
-        WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1`,
+      `SELECT t.id, t.subject, t.status, t.created_at FROM support_tickets t
+        WHERE t.id=? AND t.tenant_id=? AND ${ENQUIRY_LINK_ALIVE_SQL} AND t.deleted_at IS NULL LIMIT 1`,
       [ticketId, req.tenantId]);
-    if (!ticket) return res.status(404).json({ error: 'الاستفسار غير موجود' });
+    if (!ticket) return res.status(404).json({ error: 'الرابط ده انتهى. ابعت استفسار جديد وهنرد عليك.' });
     const [replies] = await pool.query(
       `SELECT author_type, author_name, body, created_at FROM ticket_replies
-        WHERE ticket_id=? AND tenant_id=? ORDER BY created_at ASC LIMIT 100`,
+        WHERE ticket_id=? AND tenant_id=? AND is_internal=0 ORDER BY created_at ASC LIMIT 100`,
       [ticketId, req.tenantId]);
     res.json({
       ok: true,
@@ -1023,10 +1074,10 @@ router.post('/api/public/enquiry/:token/reply', publicLimiter, scalarFields('bod
 
     conn = await pool.getConnection(); await conn.beginTransaction();
     const [[ticket]] = await conn.query(
-      `SELECT id, status, subject, assigned_to FROM support_tickets
-        WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`,
+      `SELECT t.id, t.status, t.subject, t.assigned_to FROM support_tickets t
+        WHERE t.id=? AND t.tenant_id=? AND ${ENQUIRY_LINK_ALIVE_SQL} AND t.deleted_at IS NULL LIMIT 1 FOR UPDATE`,
       [ticketId, req.tenantId]);
-    if (!ticket) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'الاستفسار غير موجود' }); }
+    if (!ticket) { await conn.rollback(); conn.release(); conn = null; return res.status(404).json({ error: 'الرابط ده انتهى. ابعت استفسار جديد وهنرد عليك.' }); }
 
     // author_type is an enum of ('STAFF','CLIENT') — anything else is truncated
     // by MySQL and the insert fails.
@@ -1067,11 +1118,10 @@ router.post('/api/public/enquiry', publicLimiter, scalarFields('name', 'phone', 
 
     conn = await pool.getConnection();
 
-    // Tie the enquiry to an existing customer when the email or phone matches
-    // one, so it lands on their file instead of looking like a stranger. Most
-    // visitors give a phone and no email, so this matches on either — the
-    // shared identity helper only knows uid/email.
-    let subscriberId = null;
+    // A client whose email or phone matches is only a SUGGESTION (test report item 52, 15 Dec 2026): anyone can type a client's number,
+    // and tying the enquiry to that file on its own opened a conversation on it for a stranger. The employee who knows the caller links it
+    // from the inbox (PUT /api/admin/tickets/:id/link-client). Most visitors give a phone and no email, so this matches on either.
+    let suggestedId = null;
     try {
       // The last nine digits behind a trailing wildcard is not this number, it
       // is anything ending in them — this attached a visitor's ticket, and the
@@ -1088,13 +1138,13 @@ router.post('/api/public/enquiry', publicLimiter, scalarFields('name', 'phone', 
           LIMIT 1`,
         [req.tenantId, ...params]
       ) : [[null]];
-      subscriberId = match?.id || null;
+      suggestedId = match?.id || null;
     } catch { /* an unmatched visitor is normal, not an error */ }
 
     await conn.beginTransaction();
     const created = await createRoutedTicket(conn, {
       tenantId: req.tenantId,
-      subscriberId,
+      subscriberId: null,
       email,
       name,
       subject: `استفسار من الموقع — ${name}`,
@@ -1105,6 +1155,9 @@ router.post('/api/public/enquiry', publicLimiter, scalarFields('name', 'phone', 
       sourceId: null,
       actor: { id: null, name },
     });
+    if (suggestedId) {
+      await conn.query('UPDATE support_tickets SET suggested_subscriber_id=? WHERE id=? AND tenant_id=?', [suggestedId, created.id, req.tenantId]);
+    }
     await conn.commit(); conn.release(); conn = null;
     notifyClientMessage({ tenantId: req.tenantId, ticketId: created.id, subject: DEPARTMENT_LABEL[created.department] || '', who: name, text: message, isNew: true, assigneeId: created.assignee?.id }).catch(() => {});
 

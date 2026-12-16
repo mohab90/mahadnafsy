@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, X, UserPlus, Pencil, CalendarDays, UserCheck, ExternalLink, Wallet, Phone, ArrowLeftRight, Undo2, Star } from 'lucide-react';
 import type { Course, Bundle, CommunicationRecord, SubscriberItem, DaqqiRound } from '../../../../types';
 import type { DaqqiDraftType } from './daqqiScheduleUtils';
-import { waLink } from '../../../../lib/whatsappLink';
+import { waLink } from '../../../../../shared/links/whatsappLink';
 import { WhatsAppIcon } from '../../../../components/WhatsAppIcon';
 import { cairoDay } from '../../../../../shared/cairoDate';
 import type { DaqqiPayModalState } from './useDaqqiPaymentState';

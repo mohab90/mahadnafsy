@@ -13,7 +13,7 @@ const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 
-const T = 'tenant-default'; // the AI routes are the default institute's (middleware/legacyTenantContainment.js)
+const T = 'tenant-default'; // the one institute this site serves
 let pool; let app; let admin;
 const one = async (sql, params) => (await pool.query(sql, params))[0][0];
 const draft = (id, kind, payload) => pool.query(

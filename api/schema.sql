@@ -920,6 +920,45 @@ CREATE TABLE `client_merge_audit` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `official_holidays`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `official_holidays` (
+  `id` varchar(36) NOT NULL,
+  `tenant_id` varchar(64) NOT NULL,
+  `kind` varchar(20) NOT NULL,
+  `first_day` date NOT NULL,
+  `created_by` varchar(255) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_official_holiday` (`tenant_id`,`kind`,`first_day`),
+  KEY `idx_official_holidays_day` (`tenant_id`,`first_day`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `staff_leave_days_entered`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `staff_leave_days_entered` (
+  `id` varchar(36) NOT NULL,
+  `tenant_id` varchar(64) NOT NULL,
+  `staff_id` varchar(36) NOT NULL,
+  `year` smallint(5) unsigned NOT NULL,
+  `days` decimal(5,1) NOT NULL DEFAULT 0.0,
+  `note` varchar(255) DEFAULT NULL,
+  `updated_by` varchar(255) DEFAULT NULL,
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_leave_days_entered` (`tenant_id`,`staff_id`,`year`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `client_code_counter`
 --
 
@@ -2892,6 +2931,7 @@ CREATE TABLE `inbox_threads` (
   `contact_name` varchar(255) DEFAULT NULL,
   `assigned_staff_id` varchar(36) DEFAULT NULL,
   `assigned_at` datetime DEFAULT NULL,
+  `department` varchar(40) DEFAULT NULL,
   `status` enum('open','closed') NOT NULL DEFAULT 'open',
   `unread_count` int(11) NOT NULL DEFAULT 0,
   `last_direction` enum('IN','OUT') DEFAULT NULL,
@@ -2907,6 +2947,7 @@ CREATE TABLE `inbox_threads` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_inbox_thread_contact` (`tenant_id`,`platform`,`contact_key`),
   KEY `idx_inbox_thread_recent` (`tenant_id`,`status`,`last_message_at`),
+  KEY `idx_inbox_thread_department` (`tenant_id`,`status`,`department`),
   KEY `idx_inbox_thread_staff` (`tenant_id`,`assigned_staff_id`,`last_message_at`),
   KEY `idx_inbox_thread_lead` (`tenant_id`,`lead_id`),
   KEY `idx_inbox_thread_subscriber` (`tenant_id`,`subscriber_id`)
@@ -5272,6 +5313,7 @@ CREATE TABLE `salary_structures` (
   `other_fixed` decimal(10,2) NOT NULL DEFAULT 0.00,
   `deduction_social_insurance` decimal(10,2) NOT NULL DEFAULT 0.00,
   `deduction_tax` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `is_insured` tinyint(1) DEFAULT NULL,
   `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
   PRIMARY KEY (`id`),
   KEY `idx_salary_staff` (`staff_id`),
@@ -5834,6 +5876,8 @@ CREATE TABLE `subscribers` (
   `tenant_id` varchar(64) NOT NULL DEFAULT 'tenant-default',
   `branch_id` varchar(36) DEFAULT 'branch-online-egypt',
   `deleted_at` timestamp NULL DEFAULT NULL,
+  `purged_at` datetime DEFAULT NULL,
+  `purged_by` varchar(255) DEFAULT NULL,
   `crm_json` longtext DEFAULT NULL,
   `referred_by` varchar(20) DEFAULT NULL,
   `client_type` varchar(50) DEFAULT NULL,
@@ -5975,6 +6019,7 @@ CREATE TABLE `support_tickets` (
   `id` varchar(36) NOT NULL DEFAULT (uuid()),
   `ticket_code` varchar(20) DEFAULT NULL,
   `subscriber_id` varchar(36) DEFAULT NULL,
+  `suggested_subscriber_id` varchar(36) DEFAULT NULL,
   `subscriber_email` varchar(255) DEFAULT NULL,
   `subscriber_name` varchar(255) DEFAULT NULL,
   `lead_id` varchar(36) DEFAULT NULL,

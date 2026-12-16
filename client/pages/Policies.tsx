@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useSeo } from '../lib/useSeo';
 import PageHeader from '../components/PageHeader';

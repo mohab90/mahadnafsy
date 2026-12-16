@@ -1,6 +1,6 @@
 import { PHOTO_ACCEPT, type PhotoKind, type PhotoNeed } from '../../lib/drivePhotos';
 import { PHOTO_COPY } from './paymentTiles';
-import { webLink } from '../../lib/webLink';
+import { webLink } from '../../../shared/links/webLink';
 
 /** One picture: shows what is on the client's file, takes a new one, says what happened. */
 export function PhotoPicker({ kind, need, uploaded, onFile, busy, disabled, onPick }: {

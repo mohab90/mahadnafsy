@@ -1,4 +1,4 @@
-import type { Currency, PaymentItemType } from '../../../../types';
+import type { PaymentItemType } from '../../../../types';
 
 export type FinancialSubTab =
   | 'sequence'

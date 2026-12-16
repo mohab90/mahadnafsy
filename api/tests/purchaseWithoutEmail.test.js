@@ -86,7 +86,7 @@ const freshAccount = (phone = '01012345678') => [
   [/FROM courses WHERE id=\?/, [[course]]],
   [/SELECT GET_LOCK/, [[{ acquired: 1 }]]],
   [/FROM subscribers WHERE tenant_id=\? AND firebase_uid=\? LIMIT 1 FOR UPDATE/, NO_ROW],
-  [/FROM subscribers WHERE tenant_id=\? AND phone IN/, NO_ROW],
+  [/FROM subscribers WHERE tenant_id=\? AND \(phone IN/, NO_ROW],
   [/SELECT id, status FROM leads/, NO_ROW],
   [/SELECT id, client_code FROM subscribers WHERE tenant_id=\? AND phone=\?/, NO_ROW],
   [/SELECT next_value FROM client_code_counter/, [[{ next_value: 5001 }]]],
@@ -194,25 +194,28 @@ test('the client an order names is the customer, email or no email', async () =>
 test('with no email the number is the identity: the client who holds it is the customer', async () => {
   const c = provisioning([
     [/FROM subscribers WHERE tenant_id=\? AND firebase_uid=\? LIMIT 1 FOR UPDATE/, NO_ROW],
-    [/FROM subscribers WHERE tenant_id=\? AND phone IN/, [[{ id: 'sub-sheet', tenant_id: 't1' }]]],
+    [/FROM subscribers WHERE tenant_id=\? AND \(phone IN/, [[{ id: 'sub-sheet', tenant_id: 't1' }]]],
   ]);
   const sub = await ensureSubscriberForOrder(c, { tenantId: 't1', uid: 'user-3', email: '', name: 'x', phone: '01012345678' });
   assert.equal(sub.id, 'sub-sheet', 'the client imported from the sheet, not a second record');
-  const spellings = db.find(/phone IN/).params;
+  const spellings = db.find(/phone IN/).params.flat();
   assert.ok(spellings.includes('01012345678') && spellings.includes('1012345678'), 'every spelling a number is stored in');
   assert.deepEqual(db.find(/UPDATE subscribers SET firebase_uid=COALESCE/).params, ['user-3', 'sub-sheet', 't1']);
   assert.equal(db.find(/^INSERT INTO subscribers/), undefined);
 });
 
-test('with an email the number still belongs to whoever holds it, and nothing is matched on a blank email', async () => {
+// Changed 13 Dec 2026 (owner: no client duplicated by number or email): the client on the number is the payer when they have no
+// email or the same one (tests/subscriberProvisioningPhone.test.js). A holder under ANOTHER email is still somebody else.
+test('with an email the number still belongs to a holder under another email, and nothing is matched on a blank email', async () => {
   const c = provisioning([
     [/firebase_uid=\? OR LOWER\(TRIM\(email\)\)=\?/, NO_ROW],
     [/FROM leads WHERE tenant_id=\? AND LOWER\(TRIM\(email\)\)=\?/, NO_ROW],
-    [/SELECT id, client_code FROM subscribers WHERE tenant_id=\? AND phone=\?/, [[{ id: 'sub-old', client_code: 'C77' }]]],
+    [/SELECT id, client_code FROM subscribers WHERE tenant_id=\? AND \(phone IN/, [[{ id: 'sub-old', client_code: 'C77' }]]],
+    [/FROM subscribers WHERE tenant_id=\? AND \(phone IN/, [[{ id: 'sub-old', tenant_id: 't1', email: 'sister@example.com' }]]],
   ]);
   await ensureSubscriberForOrder(c, { tenantId: 't1', email: 'payer@example.com', name: 'Payer', phone: '01012345678' });
-  assert.equal(db.find(/phone IN/), undefined, 'an email account is not merged into the number\'s holder');
-  assert.equal(db.find(/^INSERT INTO subscribers/).params[6], null);
+  assert.equal(db.find(/^UPDATE subscribers SET email=/), undefined, 'the holder\'s file is not touched');
+  assert.equal(db.find(/^INSERT INTO subscribers/).params[6], null, 'a new client, without the number its holder keeps');
 });
 
 test('no identity at all is refused', async () => {
@@ -269,12 +272,12 @@ test('an instalment order carries its plan, for the confirmation to book against
 // off the books who pays again is brought back, not missed or duplicated.
 test('a deleted client who pays again is brought back onto the books', async () => {
   const deleted = { id: 'sub-old', lead_id: 'lead-1', branch: 'ONLINE_EGYPT', branch_id: 'b', assigned_sales_id: null, tenant_id: 'tenant-default', deleted_at: '2026-09-01 10:00:00' };
-  db.reset([[/FROM subscribers WHERE tenant_id=\? AND phone IN/, [[deleted]]]]);
+  db.reset([[/FROM subscribers WHERE tenant_id=\? AND \(phone IN/, [[deleted]]]]);
   const sub = await ensureSubscriberForOrder(conn, { tenantId: 'tenant-default', email: '', name: 'منى', phone: '01012345678' });
   assert.equal(sub.id, 'sub-old', 'the same record, not a second one');
   const restore = db.find(/^UPDATE subscribers SET deleted_at=NULL, is_active=1/);
   assert.ok(restore, 'and it is back');
   assert.deepEqual(restore.params, ['sub-old', 'tenant-default']);
   assert.equal(db.find(/^INSERT INTO subscribers/), undefined);
-  assert.match(db.find(/FROM subscribers WHERE tenant_id=\? AND phone IN/).sql, /ORDER BY deleted_at IS NULL DESC/, 'an active record is preferred when there is one');
+  assert.match(db.find(/FROM subscribers WHERE tenant_id=\? AND \(phone IN/).sql, /ORDER BY deleted_at IS NULL DESC/, 'an active record is preferred when there is one');
 });

@@ -8,6 +8,7 @@ const { pool } = require('../lib/db');
 const { isInstituteOwner, requireAuth } = require('../middleware/auth');
 const { sanitize } = require('../lib/helpers');
 const { clientOfLead } = require('../lib/clientIdentityCopies');
+const { findLeadByContact } = require('../lib/leadMatching');
 const logger = require('../lib/logger').child({ route: 'profile' });
 
 // Staff identity check for the authenticated tenant.
@@ -74,6 +75,16 @@ router.post('/api/me/register-interest', requireAuth, async (req, res) => {
       .digest('hex')
       .slice(0, 32);
     const id = `reg-${digest}`;
+
+    // The lead these contact details already name is this person's lead (13 Dec 2026, the owner: no lead twice by
+    // phone or email). The key above only met a lead stored in this very number's spelling, so a lead under the
+    // account's email, or the number written another way, got a twin. That lead is left as it is: anyone can type a
+    // number, and the desk's details win.
+    const [[ownLead]] = await pool.query('SELECT id FROM leads WHERE id=? AND tenant_id=? LIMIT 1', [id, req.tenantId]);
+    if (!ownLead) {
+      const known = await findLeadByContact(pool, { tenantId: req.tenantId, phone: safePhone, email: normalizedEmail, includeHidden: true });
+      if (known) return res.json({ ok: true, leadId: known.id });
+    }
 
     // The row may be found by its number (one number is one lead): somebody else's is left as it is, and a lead that became a client carries the client's name and number.
     const client = await clientOfLead(pool, { tenantId: req.tenantId, leadId: id });

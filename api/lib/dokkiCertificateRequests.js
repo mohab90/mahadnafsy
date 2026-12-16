@@ -19,6 +19,7 @@ const { checkEnglishName } = require('./bookingIdentity');
 const { setClientEnglishName } = require('./clientEnglishName');
 const { nameSource } = require('./englishNameAuto');
 const { ymd } = require('./helpers');
+const { setItemDates } = require('./certificateData');
 
 const DOKKI_BRANCH_ID = 'branch-daqqi';
 const REQUEST_SHARE = 0.8;
@@ -180,9 +181,9 @@ async function createRequest(db, { tenantId, roundId, subscriberIds, actor, name
       tenantId, subscriberId, courseId: round.course_id, bundleId: client.trackId || null, actor: actor.name || 'فرع الدقي', requireFullProgress: false, requireEnrollment: false, sendEmail: false, requirePayment: false,
       reason: `شهادة المعهد${client.trackId ? ' للمسار' : ''} — طلب فرع الدقي (دفع ${Math.round(client.share * 100)}%)`,
     }, db);
-    if (dates && completed.id) {
-      await db.query('UPDATE course_completions SET cert_start_date=?, cert_end_date=? WHERE tenant_id=? AND id=?', [dates.start, dates.end, tenantId, completed.id]);
-    }
+    // The dates the branch typed are the client's for that course (or the track it holds it through), in the one place every certificate, list and page reads them
+    // (lib/certificateData.js; 13 Dec 2026, the owner: «خليه مكان واحد فقط هو في قسم الدقي»). Not a second copy on the printed certificate.
+    if (dates) await setItemDates(db, { tenantId, subscriberId, itemId: client.trackId || round.course_id, start: dates.start, end: dates.end, actor: actor.name || 'فرع الدقي' });
     await db.query(
       'INSERT INTO dokki_certificate_request_items (id, tenant_id, request_id, subscriber_id, course_id, paid_amount, price, completion_id) VALUES (?,?,?,?,?,?,?,?)',
       [uuidv4(), tenantId, id, subscriberId, round.course_id, client.paid, client.price, completed.id || null]);

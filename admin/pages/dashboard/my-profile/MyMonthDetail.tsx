@@ -21,7 +21,7 @@ type PayAdvance = { id: string; currency: string; amount: number; dueMonth: numb
 type Payslip = {
   status: string; base: number; allowances: number; commission: number; overtime: number; teachingFees?: number; bonus: number; bonusNote: string | null;
   lateDeduction: number; absenceDeduction: number; advanceDeduction: number; administrativeDeduction: number; insuranceAndTax: number; otherDeduction: number; deductionsNote: string | null;
-  advances?: PayAdvance[]; advanceOwedAfter?: number;
+  advances?: PayAdvance[]; advanceOwedAfter?: number; deductionCarried?: number;
   proration?: { paidDays: number; monthDays: number; fromDay: number | null; toDay: number | null; fullBase: number } | null;
   bonusLines: PayLine[]; deductionLines: PayLine[]; net: number;
 };
@@ -73,7 +73,8 @@ export function MyMonthDetail() {
   useEffect(() => { void load(); }, [load]);
 
   const pay = detail?.payslip;
-  const deductions = pay ? pay.lateDeduction + pay.absenceDeduction + pay.advanceDeduction + pay.otherDeduction : 0;
+  // What the month's deductions took beyond the pay is taken next month (14 Dec 2026), so it is not part of what this payslip took.
+  const deductions = pay ? pay.lateDeduction + pay.absenceDeduction + pay.advanceDeduction + pay.otherDeduction - (pay.deductionCarried ?? 0) : 0;
   // The part of «other» that is neither the manager's deduction nor insurance and tax (nothing, unless the run was changed by hand).
   const otherRest = pay ? Math.round((pay.otherDeduction - pay.administrativeDeduction - pay.insuranceAndTax) * 100) / 100 : 0;
 
@@ -134,6 +135,9 @@ export function MyMonthDetail() {
                       <span className="text-sm font-extrabold text-emerald-900">الصافي{deductions > 0 ? ` (بعد خصم ${egp(deductions)})` : ''}</span>
                       <span className="text-lg font-black text-emerald-700">{egp(pay.net)}</span>
                     </div>
+                    {(pay.deductionCarried ?? 0) > 0 && (
+                      <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">الخصومات كانت أكبر من مرتب الشهر، فاتبقى {egp(pay.deductionCarried ?? 0)} هيتخصم من مرتب الشهر الجاي.</p>
+                    )}
                   </>
                 ) : <p className="py-3 text-center text-sm text-gray-400">كشف مرتب الشهر ده لسه ما اتعتمدش من الإدارة — المرتب والمكافآت والخصومات هتظهر هنا بالتفصيل بعد الاعتماد.</p>}
               </div>

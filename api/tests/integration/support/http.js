@@ -10,6 +10,8 @@ const os = require('node:os');
 const bcrypt = require('bcryptjs');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-test-jwt-secret-0123456789';
+// Each file's rows under a tenant id of its own, chosen by X-Tenant-Id: test-only (middleware/tenantContext.js testTenant).
+process.env.MAHAD_TEST_TENANT_HEADER = '1';
 
 async function startApp(pool) {
   const { createHttpApp } = require('../../../lib/httpApp');
@@ -101,14 +103,10 @@ async function signInCustomer(pool, app, {
   return { cookie, tenantId, subscriberId: id, userId: `u-${id}`, email, name };
 }
 
-/** A tenant of the test's own with an active plan, so the admin feature gate lets its staff in. */
+/** A tenant row of the test's own (the branches and settings tables point at tenants). */
 async function ensureTenant(pool, tenantId) {
   await pool.query("INSERT IGNORE INTO tenants (id, slug, name, status, plan_key) VALUES (?, ?, ?, 'active', 'enterprise-local')",
     [tenantId, tenantId, tenantId]);
-  await pool.query(
-    `INSERT IGNORE INTO tenant_subscriptions (id, tenant_id, plan_id, status, starts_at)
-     SELECT ?, ?, id, 'active', UTC_TIMESTAMP() FROM saas_plans WHERE plan_key='enterprise-local' LIMIT 1`,
-    [`sub-${tenantId}`, tenantId]);
 }
 
 module.exports = { startApp, signInStaff, signInCustomer, ensureTenant };

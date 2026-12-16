@@ -5,6 +5,7 @@ import { Award, BookOpen, MessageCircle, Play, Users } from 'lucide-react';
 const VideoSurface = React.lazy(() => import('../VideoSurface').then(m => ({ default: m.VideoSurface })));
 import Picture from '../Picture';
 import { Reveal } from './Reveal';
+import { TAGAMOA_PUBLIC_LABEL } from '../../../shared/branchLabels';
 
 type Content = Record<string, string | undefined>;
 
@@ -19,7 +20,7 @@ const WhyChooseSection: React.FC<{ content: Content }> = ({ content }) => {
   const reasons = [
     { icon: Award, title: content['home.feature1.title'] || 'اعتماد مهني حقيقي', desc: content['home.feature1.desc'] || 'جميع برامجنا معتمدة مهنياً وتحمل شهادات تستحق وزناً حقيقياً في سوق العمل.' },
     { icon: BookOpen, title: content['home.feature2.title'] || 'تدريب تطبيقي مكثف', desc: content['home.feature2.desc'] || '70% من البرنامج تدريب عملي مع نماذج حالات حقيقية وجلسات إشراف مباشر.' },
-    { icon: MessageCircle, title: content['home.feature3.title'] || 'محتوى لمدى الحياة', desc: content['home.feature3.desc'] || 'بعد الاشتراك تحتفظ بوصول كامل لجميع المحاضرات والمراجع مدى الحياة بدون رسوم إضافية.' },
+    { icon: MessageCircle, title: content['home.feature3.title'] || 'وصول كامل للمحتوى', desc: content['home.feature3.desc'] || 'بعد الاشتراك بتوصل لكل المحاضرات والمراجع لمدة سنة من تاريخ اشتراكك، وسنة ونص في مسار المعالج النفسي المحترف، وسنتين في مسار العلاج النفسي المتكامل، من غير رسوم إضافية.' },
     { icon: Users, title: content['home.feature4.title'] || 'مجتمع متخصصين', desc: fillFigures(content['home.feature4.desc'] || 'انضم لأكثر من {الخريجين} متخصص من جميع أنحاء الوطن العربي وتبادل الخبرات.', instituteFigures(content)) },
   ];
 
@@ -63,7 +64,7 @@ const WhyChooseSection: React.FC<{ content: Content }> = ({ content }) => {
                   </span>
                   <span className="flex flex-wrap gap-1.5">
                     <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-ink">فرع الدقي</span>
-                    <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-ink">فرع التجمع</span>
+                    <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-ink">{TAGAMOA_PUBLIC_LABEL}</span>
                     <span className="rounded-full bg-gold-light px-3 py-1 text-xs font-extrabold text-ink">أونلاين</span>
                   </span>
                 </span>

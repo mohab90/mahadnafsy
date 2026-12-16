@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect } from 'react';
+import React, { useMemo } from 'react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useSeo } from '../lib/useSeo';
 import { cdnImg, cdnSrcSet } from '../lib/img';

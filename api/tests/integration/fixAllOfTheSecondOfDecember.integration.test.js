@@ -143,7 +143,7 @@ test('a Dokki round seats only a client holding its course, with money behind it
 test('a payment is not dated years back, and more than 30 days back only by the accounts or the administration', { skip }, async () => {
   const { cairoToday, addDaysToDateOnly } = require('../../lib/dates');
   const book = (session, date, n) => app.call('POST', '/api/admin/subscriber-payments', {
-    session, body: { subscriber_id: 'sub-fa-1', payment: { amount: 10, currency: 'EGP', paymentType: 'other', paymentMethod: 'كاش', date, transactionId: `TX-FA-DATE-${n}` } },
+    session, body: { subscriber_id: 'sub-fa-1', payment: { amount: 10, currency: 'EGP', paymentType: 'other', note: 'رسوم إدارية', paymentMethod: 'كاش', date, transactionId: `TX-FA-DATE-${n}` } },
   });
   const old = await book(admin, '2019-01-01', 1);
   assert.equal(old.status, 400, old.text);
@@ -252,7 +252,7 @@ test('a booking under review is one person in the lookup; rejecting its only pay
   await pool.query("UPDATE subscribers SET client_code='C-FA-B7' WHERE id='sub-fa-b7'");
   await pool.query("UPDATE leads SET client_code='C-FA-B7' WHERE id='ld-fa-b7'");
   const again = await app.call('POST', '/api/admin/subscriber-payments', { session: admin, body: {
-    lead_id: 'ld-fa-b7', payment: { amount: 500, currency: 'EGP', paymentType: 'OTHER', paymentMethod: 'كاش', status: 'paid', date: new Date().toISOString().slice(0, 10), transactionId: 'FA-B7-AGAIN' },
+    lead_id: 'ld-fa-b7', payment: { amount: 500, currency: 'EGP', paymentType: 'OTHER', note: 'رسوم إدارية', paymentMethod: 'كاش', status: 'paid', date: new Date().toISOString().slice(0, 10), transactionId: 'FA-B7-AGAIN' },
   } });
   assert.equal(again.status, 200, again.text);
   const [files] = await pool.query("SELECT id, deleted_at IS NULL AS live, is_active FROM subscribers WHERE tenant_id=? AND client_code='C-FA-B7'", [T]);

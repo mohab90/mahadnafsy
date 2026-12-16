@@ -6,7 +6,7 @@ import { useSiteData } from '../context/SiteDataContext';
 import { usePaymentAvailability } from '../lib/usePaymentAvailability';
 import { cdnImg } from '../lib/img';
 import PageHeader from '../components/PageHeader';
-import { instituteWhatsApp } from '../lib/whatsappLink';
+import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 // The cash / instalment rates live in shared/enrollmentPricing so the server
 // applies exactly the same ones. They used to be defined here only, which is
 // how a customer could be shown a discount the server had never heard of.
@@ -15,6 +15,7 @@ import { enrollmentChoices } from '../lib/enrollmentOptions';
 import { useSeo } from '../lib/useSeo';
 import { trackCompleteRegistration, trackLead } from '../lib/tracking';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
+import { CUSTOMER_BRANCH_CHOICES } from '../../shared/branchLabels';
 
 // ── Payment type ──────────────────────────────────────────────────────────────
 type PayType = 'cash' | 'installment';
@@ -38,7 +39,6 @@ const Enrollment: React.FC = () => {
   const installPct = percentLabel(rates.install);
   const firstPct = percentLabel(rates.first);
   const cashText = rates.cash > 0 ? `خصم ${cashPct}%` : 'بدون خصم';
-  const installText = rates.install > 0 ? `خصم ${installPct}%` : 'بدون خصم';
   const onlinePayEnabled = usePaymentAvailability();
 
   // The courses and tracks with a price, each offered once (lib/enrollmentOptions.ts)
@@ -634,12 +634,7 @@ const Enrollment: React.FC = () => {
                     className={field}
                   >
                     <option value="">— اختر الفرع —</option>
-                    <option value="daqqi">فرع الدقي</option>
-                    <option value="tagamoa">فرع التجمع</option>
-                    <option value="online-egypt">أونلاين محلي (مصر)</option>
-                    <option value="online-saudi">أونلاين سعودي</option>
-                    <option value="online-abroad">أونلاين دولي</option>
-                    <option value="other">أخرى</option>
+                    {CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
                   </select>
                 </div>
 

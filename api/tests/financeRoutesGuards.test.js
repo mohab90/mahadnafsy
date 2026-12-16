@@ -17,7 +17,6 @@ const ROUTES = [
   ['../routes/misc/billing', 'get', '/api/admin/payments/:id/invoice-html', ['view_financial']],
   ['../routes/crm-tools', 'get', '/api/admin/payments/outstanding', ['view_financial']],
   ['../routes/crm-tools', 'post', '/api/admin/payments/send-reminder', ['manage_payments']],
-  ['../routes/admin/stafflists', 'put', '/api/admin/subscribers/:id/assign-collection', ['manage_subscribers']],
   ['../routes/crm-advanced', 'put', '/api/admin/crm/leads/:id/status', ['manage_leads']],
   ['../routes/config', 'post', '/api/admin/fx-rates/refresh', ['manage_financial']],
   ['../routes/hr/staff-file', 'put', '/api/admin/hr/staff/:staffId/pay', ['manage_financial']],
@@ -53,4 +52,16 @@ test('PUT /api/admin/finance/refunds/:id opens for the administration, with or w
   assert.equal((await guard(router, 'post', paidOut, { staff: { ...staffWith('view_dashboard'), role: 'MANAGER' } })).allowed, true, 'the administration confirms the payout');
   assert.equal((await guard(router, 'post', paidOut, { staff: { ...staffWith('approve_refunds'), role: 'ACCOUNTANT' } })).allowed, true, 'and so does the accountant with the key');
   assert.equal((await guard(router, 'post', paidOut, { staff: { ...staffWith('view_dashboard'), role: 'SALES' } })).allowed, false);
+});
+
+// Plan item 1.15 (13 Dec 2026): moving a client to another collection officer is for whoever runs collection.
+// manage_subscribers alone — which every collection officer holds — let an officer take another officer's client.
+test('PUT /api/admin/subscribers/:id/assign-collection opens for the online manager with manage_subscribers, not for an officer', async () => {
+  const router = require('../routes/admin/stafflists');
+  const path = '/api/admin/subscribers/:id/assign-collection';
+  assert.equal((await guard(router, 'put', path, { staff: { ...staffWith('manage_subscribers'), role: 'ONLINE_MANAGER' } })).allowed, true, 'the online manager moves clients');
+  const officer = await guard(router, 'put', path, { staff: { ...staffWith('manage_subscribers'), role: 'COLLECTION' } });
+  assert.equal(officer.allowed, false, 'a collection officer does not');
+  assert.equal(officer.status, 403);
+  assert.equal((await guard(router, 'put', path, { staff: { ...staffWith('view_dashboard'), role: 'ONLINE_MANAGER' } })).allowed, false, 'the role without manage_subscribers does not');
 });

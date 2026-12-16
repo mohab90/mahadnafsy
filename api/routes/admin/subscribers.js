@@ -48,16 +48,9 @@ const { syncCourseEntitlements } = require('../../lib/entitlements');
 const { listCustomerTimeline } = require('../../lib/customerTimeline');
 const { claimWhatsAppIdentity } = require('../../lib/whatsappOtp');
 const { staffOwnsEmail, STAFF_EMAIL_REFUSAL } = require('../../lib/staffEmailGuard');
-function sendRouteError(res, err) {
-  if (res.headersSent) return;
-  if (err?.code === 'ER_DUP_ENTRY') {
-    res.status(409).json({ error: require('../../lib/helpers').duplicateEntryMessage(err), code: 'DUPLICATE_ENTRY' });
-    return;
-  }
-  const dbCodes = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'PROTOCOL_CONNECTION_LOST', 'ER_SERVER_LOST']);
-  const status = err && dbCodes.has(err.code) ? 503 : 500;
-  res.status(status).json({ error: status === 503 ? 'Database unavailable' : 'Internal server error' });
-}
+const { DEFAULT_SITE_URL } = require('../../lib/siteUrl');
+// The shared one (lib/helpers.js), which also passes on a 4xx a lib raised on purpose instead of «Internal server error».
+const { sendRouteError } = require('../../lib/helpers');
 
 // A role whose data scope is every client, and customer service and the Dokki desk (lib/bookingAccess.js).
 const seesEveryClient = req => Boolean(req.isSuperAdmin) || resolveDataScope(req.staffRecord, { isSuperAdmin: req.isSuperAdmin }) === 'all' || canBookAnyClient(req);
@@ -410,7 +403,7 @@ router.post('/api/staff/enrollment-welcome', requireAuth, requireAdminOrStaff, r
     const ONLINE_BRANCHES = new Set(['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD']);
     const normBranch = (branch || '').toUpperCase().replace(/[-\s]/g, '_');
     const isOnline = ONLINE_BRANCHES.has(normBranch);
-    const siteUrl = 'https://mahadnafsy.com';
+    const siteUrl = DEFAULT_SITE_URL;
     // Two forms of each, because this handler writes to two kinds of channel.
     // The HTML body gets the escaped form — the name is whatever the customer
     // typed. The subject line and the WhatsApp message are plain text and get
@@ -443,7 +436,6 @@ router.post('/api/staff/enrollment-welcome', requireAuth, requireAdminOrStaff, r
 
     await mailer.sendMail({
       tenantId: req.tenantId,
-      from: `"معهد الدراسات النفسية" <${process.env.SMTP_USER || 'info@mahadnafsy.com'}>`,
       to: normEmail,
       subject: `تم تسجيلك في ${courseLabel} — معهد الدراسات النفسية`,
       html: `

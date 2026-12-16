@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 7 Nov 2026 (migration 369): the instalments of every plan in installment_entries, so the online manager's overdue / due-soon list is a range read. Against a real MariaDB:
  *   - the migration's own copy of the plans' JSON arrays equals what the JavaScript walk (lib/installmentMath.js planEntries) gives, for plans with unpaid, paid, part-paid,
@@ -75,7 +76,7 @@ test('writing a plan rewrites its rows, a rebuild restores them, and a plan that
   await entries.syncPlanEntries(pool, T, 'in-p2');
   assert.equal((await rowsOf()).find(r => r.plan === 'in-p2' && r.seq === 0).paid, 1);
   await pool.query("DELETE FROM installment_entries WHERE plan_id = 'in-p1' AND tenant_id = ?", [T]);
-  await pool.query("INSERT INTO installment_entries (id, plan_id, tenant_id, seq, due_date, amount, paid) VALUES ('in-ghost-1', 'in-ghost', ?, 0, ?, 1, 0)", [T, day(-1)]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR INSERT INTO installment_entries (id, plan_id, tenant_id, seq, due_date, amount, paid) VALUES ('in-ghost-1', 'in-ghost', ?, 0, ?, 1, 0)", [T, day(-1)]);
   await entries.rebuildInstallmentEntries(pool, { tenantId: T });
   assert.deepEqual((await rowsOf()), await expectedRows(), 'every plan\'s rows are its plan\'s again, the ghost\'s are gone');
 });

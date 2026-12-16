@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 6 Nov 2026: GET /api/admin/finance/revenue-breakdown is what the accounts overview draws — revenue by type, by course, by month and by box — summed by the database
  * from the paid payments' own amount_egp, instead of added up in the browser from the 500 newest orders and a download of up to 50,000 payments. Against a real MariaDB with
@@ -40,7 +41,7 @@ before(async () => {
   ({ pool } = require('../../lib/db'));
   await clean();
   await pool.query(
-    `INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO staff (id, tenant_id, user_id, name, email, phone, role, is_active, joined_at, permissions_json) VALUES
        ('rb-s1', ?, 'rb-admin', 'مدير', ?, '01044440001', 'ADMIN', 1, '2025-01-01', '[]'),
        ('rb-s2', ?, 'rb-lim', 'محدود', ?, '01044440002', 'OTHER', 1, '2025-01-01', ?)`,
     [T, accounts.admin.email, T, accounts.limited.email, JSON.stringify(['view_leads'])]);

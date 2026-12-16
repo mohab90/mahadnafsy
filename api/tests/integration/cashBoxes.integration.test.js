@@ -162,7 +162,10 @@ test('a withdrawal for a partner or an expense posts a balanced entry, a transfe
   assert.equal(await balanceOf(CASH), 700);
   assert.equal(await balanceOf('انستا باي'), 250, 'the other box gained what this one lost');
   assert.equal((await withdraw({ kind: 'transfer', amount: 10, toMethod: CASH })).body.code, 'WITHDRAW_TARGET', 'not to itself');
-  const forced = await withdraw({ kind: 'other', amount: 800, accountCode: '5100', force: true });
+  const noReason = await withdraw({ kind: 'other', amount: 800, accountCode: '5100', force: true });
+  assert.equal(noReason.statusCode, 400, 'confirmed past the balance, it needs a reason (QA 49)');
+  assert.equal(noReason.body.code, 'BOX_OVERDRAW_REASON_REQUIRED');
+  const forced = await withdraw({ kind: 'other', amount: 800, accountCode: '5100', force: true, forceReason: 'اختبار' });
   assert.equal(forced.statusCode, 200, 'confirmed, it goes through');
 
   const voided = await call('post', '/api/admin/finance/boxes/withdrawals/void', { body: { id: partner.body.id } });

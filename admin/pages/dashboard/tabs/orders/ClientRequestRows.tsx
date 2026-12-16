@@ -19,6 +19,8 @@ export type BookingRequest = {
   id: string; name: string; phone: string | null; email: string | null; amount: number; currency: string; branch?: string | null;
   requestedByName: string | null; createdAt: string;
   payment: { courseId: string | null; bundleId: string | null; paymentMethod: string | null; transactionId: string | null; senderName?: string | null; fromAccountNumber?: string | null; date: string | null; isInstallment: boolean; courseExpected: number | null; note: string | null };
+  // The rest of the officer's receipt (a book, a carnet), booked with the first item when the request is approved.
+  rest?: Array<{ amount: number; currency: string; paymentType: string | null; courseId: string | null; bundleId: string | null; itemTitle: string | null }>;
 };
 type EditDraft = { amount: string; paymentMethod: string; transactionId: string; senderName: string; fromAccountNumber: string; date: string; note: string };
 
@@ -121,6 +123,11 @@ export function useClientRequests({ enabled, notify, titleOf, onChanged, canAcce
             {row.payment.isInstallment && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 font-bold text-blue-700 border border-blue-200">قسط</span>}
           </div>
           {plainNote(row.payment.note) && <div className="mt-0.5 text-[10px] text-gray-500 line-clamp-2" title={plainNote(row.payment.note)}>{plainNote(row.payment.note)}</div>}
+          {(row.rest || []).map((item, index) => (
+            <div key={index} className="mt-0.5 text-[10px] font-semibold text-gray-700">
+              + {item.itemTitle || titleOf(item.courseId, item.bundleId) || item.paymentType || 'بند'} · {Number(item.amount).toLocaleString('ar-EG-u-nu-latn')} {item.currency}
+            </div>
+          ))}
         </td>
         <td className="px-2 py-2.5 border-l border-gray-100 text-[11px] align-top break-all">
           {row.payment.transactionId && <div className="font-mono font-bold text-gray-800" dir="ltr">#{row.payment.transactionId}</div>}

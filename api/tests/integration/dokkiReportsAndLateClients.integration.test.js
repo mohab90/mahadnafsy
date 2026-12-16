@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * «تقارير الدقي» (15 Nov 2026, the owner), on a real MariaDB: a client who owes money and has attended three lectures without paying an instalment is «متأخر» — counted from the last
  * payment (or the booking), leaving the list when they pay or finish paying; the report gives expected, actual and late collection, the rotation rate and the certificates (their own money,
@@ -80,7 +81,7 @@ before(async () => {
   await pay('dr-g', 1500, ago(60), { course: 'dr-c1' }); await pay('dr-g', 2000, ago(0), { course: 'dr-c2' });
   await pay('dr-d', 300, ago(0), { type: 'CERTIFICATE' });
   await pool.query(
-    `INSERT INTO installment_entries (id, plan_id, tenant_id, seq, due_date, amount, paid, subscriber_id) VALUES
+    `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO installment_entries (id, plan_id, tenant_id, seq, due_date, amount, paid, subscriber_id) VALUES
        ('dr-en-1', 'dr-plan', ?, 1, ?, 700, 0, 'dr-a'), ('dr-en-2', 'dr-plan', ?, 2, ?, 400, 1, 'dr-b'), ('dr-en-3', 'dr-plan', ?, 3, ?, 900, 0, 'dr-e')`,
     [T, ago(0), T, ago(0), T, ago(3)]);
 });

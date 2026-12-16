@@ -53,7 +53,10 @@ function payslipBreakdown(item, rows, runStatus) {
   const calc = parseJson(item.calculation_details) || {};
   // The plan's lines first (the rounds in order), the ones typed by hand after.
   const bonusLines = rows.filter(row => row.type === 'bonus').sort((x, y) => Number(y.source === 'BONUS_PLAN') - Number(x.source === 'BONUS_PLAN')).flatMap(linesOfBonus);
-  const deductionLines = rows.filter(row => row.type === 'deduction').map(row => ({ id: row.id, label: 'خصم إداري', amount: money(row.amount), reason: row.reason || null, currency: row.currency || 'EGP' }));
+  // A deduction last month's pay could not carry (lib/payrollCarry.js) is named as such, not as a manager's penalty.
+  const deductionLines = rows.filter(row => row.type === 'deduction').map(row => ({
+    id: row.id, label: row.source === 'PAYROLL_CARRY' ? 'خصم مترحّل من الشهر اللي فات' : 'خصم إداري', amount: money(row.amount), reason: row.reason || null, currency: row.currency || 'EGP',
+  }));
   // A bonus approved after the run was calculated is not in the payslip yet, and one the run took may have been changed since: the payslip's own total is the truth, so the
   // difference is said as a line rather than left out.
   const explainedBonus = money(bonusLines.reduce((sum, line) => sum + line.amount, 0));
@@ -73,6 +76,8 @@ function payslipBreakdown(item, rows, runStatus) {
       applied: money(line.applied), owedAfter: money(line.owedAfter),
     })),
     advanceOwedAfter: money(calc.advanceOwedAfter),
+    // What this month's deductions took beyond its pay: taken from next month's salary (14 Dec 2026).
+    deductionCarried: money(calc.deductionCarried),
     // Joined or left during the month (11 Nov 2026): paid for the days he belonged to, «من يوم X» / «لحد يوم Y», with the pro-rated basic above and the whole month's behind it.
     proration: calc.proration && calc.proration.partial
       ? { paidDays: Number(calc.proration.paidDays) || 0, monthDays: Number(calc.proration.monthDays) || 30, fromDay: calc.proration.fromDay || null, toDay: calc.proration.toDay || null, fullBase: money(calc.proration.fullBase) }

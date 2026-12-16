@@ -99,7 +99,7 @@ test('an advance is approved by someone else, paid out by someone other than the
   assert.equal((await status(EMP, 'APPROVED')).body.code, 'HR_SELF_APPROVAL', 'not their own advance');
   assert.equal((await status(ONE, 'DEDUCTED')).body.code, 'PAYROLL_SETTLEMENT_REQUIRED', 'deduction is a payroll run\'s doing');
   assert.equal((await status(ONE, 'APPROVED')).statusCode, 200);
-  const payOut = staff => call(records, 'put', '/api/admin/hr/advances/:advId/disburse', { params: { advId: 'adv-sod-1' }, body: { box: 'خزنة الاختبار', currency: 'EGP', force: true }, staff });
+  const payOut = staff => call(records, 'put', '/api/admin/hr/advances/:advId/disburse', { params: { advId: 'adv-sod-1' }, body: { box: 'خزنة الاختبار', currency: 'EGP', force: true, forceReason: 'اختبار' }, staff });
   const same = await payOut(ONE);
   assert.equal(same.statusCode, 409);
   assert.equal(same.body.code, 'ADVANCE_SOD');
@@ -161,7 +161,7 @@ test('the ADMIN role approves an advance it raised for an employee and pays it o
        ('adv-sod-c', ?, ?, 300, 'EGP', ?, 'PENDING', 12, 2026)`,
     [T, EMP.id, ADMIN.id, T, ADMIN.id, ADMIN.id, T, EMP.id, ONE.id]);
   const status = (id, staff, to = 'APPROVED') => call(records, 'put', '/api/admin/hr/advances/:advId/status', { params: { advId: id }, body: { status: to }, staff });
-  const payOut = (id, staff) => call(records, 'put', '/api/admin/hr/advances/:advId/disburse', { params: { advId: id }, body: { box: 'خزنة الاختبار', currency: 'EGP', force: true }, staff });
+  const payOut = (id, staff) => call(records, 'put', '/api/admin/hr/advances/:advId/disburse', { params: { advId: id }, body: { box: 'خزنة الاختبار', currency: 'EGP', force: true, forceReason: 'اختبار' }, staff });
 
   assert.equal((await status('adv-sod-a', ADMIN)).statusCode, 200, 'the one he recorded for an employee');
   const paid = await payOut('adv-sod-a', ADMIN);

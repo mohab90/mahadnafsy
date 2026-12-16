@@ -14,8 +14,9 @@ const { hashToken, ACTIVATION_DAYS } = require('./paymentConfirmedWhatsApp');
 const { toDialable } = require('./phoneNumber');
 const outbox = require('./outbox');
 const { cairoToday } = require('./dates');
+const { publicSiteUrl } = require('./siteUrl');
 
-const SITE = () => String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
+const SITE = () => publicSiteUrl('CLIENT_URL');
 
 /** Map client id → status, for the clients named. */
 async function siteAccountStatus(db, tenantId, subscriberIds) {

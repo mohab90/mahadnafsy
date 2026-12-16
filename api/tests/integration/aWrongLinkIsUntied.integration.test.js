@@ -106,3 +106,34 @@ test('the owner\'s powers untie a payment that paid an instalment, and the insta
   const [[payment]] = await pool.query("SELECT status FROM payments WHERE id='pay-ul-1'");
   assert.equal(payment.status, 'pending');
 });
+
+// QA 26: a part of an instalment records no payment id on the plan, so untying the transfer that paid it left the part paid and the client owing less.
+// Now the course's plan gives the money back by its amount, as a deleted or refunded payment does.
+test('untying a payment that paid only part of a course instalment opens that part again', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO courses (id, tenant_id, title, description, short_description, instructor, thumbnail, category, type, price_egp)
+     VALUES ('co-ul-2', ?, 'كورس الأقساط', '', '', '', '', 'GENERAL', 'RECORDED', 3000)`, [TENANT]);
+  await pool.query(
+    `INSERT INTO payments (id, tenant_id, subscriber_id, course_id, amount, currency, payment_type, payment_method, status, date, branch)
+     VALUES ('pay-ul-2', ?, 'sub-ul-1', 'co-ul-2', 500, 'EGP', 'COURSE', 'فودافون كاش', 'pending', CURDATE(), 'ONLINE_EGYPT')`, [TENANT]);
+  await pool.query(
+    `INSERT INTO incoming_transfers (id, tenant_id, amount, currency, method, reference, sender_name, received_on)
+     VALUES ('tr-ul-2', ?, 500, 'EGP', 'فودافون كاش', '55443322', 'المحوِّل', CURDATE())`, [TENANT]);
+  await pool.query(
+    `INSERT INTO installment_plans (id, tenant_id, subscriber_id, course_id, bundle_id, title, total_amount, currency, installments_count, paid_count,
+       installment_amounts, due_dates, paid_dates, payment_ids, paid_amounts, status, created_at, created_by)
+     VALUES ('plan-ul-2', ?, 'sub-ul-1', 'co-ul-2', NULL, 'خطة الكورس', 3000, 'EGP', 2, 0, '[1500,1500]', '["2026-12-01","2027-01-01"]', '[null,null]',
+       '[null,null]', '[null,null]', 'active', NOW(), 'it')`, [TENANT]);
+  const linked = await approve('pay-ul-2', 'tr-ul-2');
+  assert.equal(linked.statusCode, 200, JSON.stringify(linked.body));
+  const arr = value => (typeof value === 'string' ? JSON.parse(value) : value);
+  const [[part]] = await pool.query("SELECT paid_amounts, paid_dates FROM installment_plans WHERE id='plan-ul-2'");
+  assert.equal(Number(arr(part.paid_amounts)[0]), 500, 'the 500 is a part of the first instalment');
+  assert.equal(arr(part.paid_dates)[0], null);
+
+  const owner = await unlink('pay-ul-2', { id: 'st-ul-admin', name: 'وليد', role: 'ADMIN' });
+  assert.equal(owner.statusCode, 200, JSON.stringify(owner.body));
+  const [[plan]] = await pool.query("SELECT paid_amounts, paid_count FROM installment_plans WHERE id='plan-ul-2'");
+  assert.equal(arr(plan.paid_amounts).reduce((sum, value) => sum + (Number(value) || 0), 0), 0, 'nothing of the 500 is still counted on the plan');
+  assert.equal(Number(plan.paid_count), 0);
+});

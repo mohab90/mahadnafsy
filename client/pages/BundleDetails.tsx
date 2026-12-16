@@ -5,6 +5,7 @@ import { useSiteData } from '../context/SiteDataContext';
 import CourseCertificate from '../components/CourseCertificate';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
 import { discountPercent, formatAmount } from '../../shared/priceFormat';
+import { accessPeriodLine } from '../../shared/accessPeriod';
 import { useSeo, seoSummary } from '../lib/useSeo';
 import { effectivePrice, usePriceList, wasPrice } from '../lib/usePrices';
 import { CourseBookingCard, scrollToLeadForm } from './course-details-sections/CourseHeroSection';
@@ -160,7 +161,7 @@ const BundleDetails: React.FC = () => {
                     `${stations.length} ${content['bundleDetails.sidebar.featureCoursesSuffix'] || 'دبلومات كاملة'}`,
                     content['bundleDetails.sidebar.featureCertificates'] || 'شهادات فردية + شهادة مجمعة',
                     content['bundleDetails.sidebar.featureSupervision'] || 'إشراف مهني لمدة 3 أشهر',
-                    content['bundleDetails.sidebar.featureAccess'] || 'وصول لمدة سنتين للمحتوى',
+                    accessPeriodLine(bundle.accessMonths),
                   ]}
                   extra={separateTotal > currentPrice ? (
                     <p className="mt-3 rounded-xl bg-green-50 px-3 py-2 text-center text-sm font-extrabold text-green-700 ring-1 ring-green-200">

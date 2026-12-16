@@ -23,10 +23,12 @@ const {
 } = require('./_shared');
 
 const { tryJson, parseLimit, parseOffset } = require('../../lib/helpers');
-const { assertRegisteredBox, loadBoxCatalog } = require('../../lib/boxCatalog');
+const { assertRegisteredBox, loadBoxCatalog, PAYMOB, isPaymobMethod } = require('../../lib/boxCatalog');
 const { acquireBoxLock, releaseBoxLock, BOXES_BUSY } = require('../../lib/boxLock');
 const { assertBoxCovers } = require('../../lib/boxBalances');
 const { administrationOr, requireAdministration } = require('../../lib/administration');
+const { PAYMOB_GATEWAY_ACTOR } = require('../../lib/paymobReview');
+const { takeBackPointsForRefund } = require('../../lib/loyalty');
 
 const router = Router();
 
@@ -266,6 +268,11 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
         return res.status(400).json({ error: 'اختار الخزنة اللي فلوس الاسترداد هتطلع منها', code: 'REFUND_BOX_REQUIRED' });
       }
       await assertRegisteredBox(conn, tenantId, box, rr.currency || 'EGP', { requireList: true });
+      // A refund Paymob made went back through Paymob: it leaves the Paymob box, never a cash box the card money never entered.
+      if (String(rr.created_by || '') === PAYMOB_GATEWAY_ACTOR && !isPaymobMethod(box)) {
+        await conn.rollback();
+        return res.status(409).json({ error: `الاسترداد ده اتعمل من Paymob والفلوس رجعت من Paymob — بيتسجل على خزنة «${PAYMOB}» بس`, code: 'PAYMOB_REFUND_BOX' });
+      }
     }
     let refundedAmount = null;
     if (normalizedStatus === 'APPROVED') {
@@ -300,6 +307,7 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
     const repId = booked?.staff_id || rr.assigned_sales_id || null;
 
     if (normalizedStatus === 'APPROVED' && rr.payment_id) {
+      const [[refundedPayment]] = await conn.query('SELECT amount FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [rr.payment_id, tenantId]);
       const reversed = await applyRefundReversal({
         paymentId: rr.payment_id,
         subscriberId: rr.subscriber_id,
@@ -312,10 +320,14 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
         // Without this it read «استرداد جزئي من دفعة <id>» and stopped there.
         reason: decisionNote || rr.reason || null,
         box,
+        // Opened by Paymob's own callback: the money already went back to the card (lib/paymobReview.js).
+        gatewayConfirmed: String(rr.created_by || '') === PAYMOB_GATEWAY_ACTOR,
       }, conn);
       // No payment to reverse (it was voided or deleted after the request was made): approving would mark the request granted with
       // nothing in the books, and the payout screen would then confirm cash that no entry accounts for.
       if (!reversed) throw Object.assign(new Error('الدفعة اللي الاسترداد عليها اتمسحت أو مش موجودة — اقفل الطلب بالرفض أو بالمعالجة'), { status: 409 });
+      // The points the payment earned go back in the share refunded (QA 34).
+      await takeBackPointsForRefund(conn, { tenantId, subscriberId: rr.subscriber_id, paymentId: rr.payment_id, refundId: req.params.id, paymentAmount: refundedPayment?.amount });
     } else if (normalizedStatus === 'APPROVED') {
       await applyUnlinkedRefund({
         subscriberId: rr.subscriber_id, item: rr.course_item, refundAmount: refundedAmount,
@@ -382,9 +394,10 @@ router.post('/api/admin/finance/refunds/:id/escalate', requireAuth, requireAdmin
       [req.staffRecord?.id || null, `رفع للإدارة العليا: ${note || 'بدون ملاحظة'}`, req.params.id, req.tenantId]
     );
     if (!result.affectedRows) return res.status(404).json({ error: 'الطلب غير موجود' });
-    createNotification('refund', '⚠️ طلب استرداد مرفوع للإدارة',
+    // Awaited, so management's bell holds it when the answer says it was raised (createNotification never throws).
+    await createNotification('refund', '⚠️ طلب استرداد مرفوع للإدارة',
       note || 'طلب استرداد يحتاج قرار الإدارة العليا',
-      { refundId: req.params.id }, req.tenantId, null).catch(() => {});
+      { refundId: req.params.id }, req.tenantId, null);
     res.json({ ok: true, message: 'تم رفع الطلب للإدارة العليا' });
   } catch (e) { logger.error('[finance/refunds escalate]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });

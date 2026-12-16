@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 18 Nov 2026, the owner: «فريق وتقارير X» for Sales, Online, Customer service and HR — one shape, every figure added up by the database, each with its trend against the period before.
  * lib/teamHub.js on a real MariaDB. Runs only with DB_* (or TEST_DB_*).
@@ -51,9 +52,9 @@ before(async () => {
   await pool.query("INSERT INTO subscribers (id, tenant_id, name, branch, is_active, created_at) VALUES ('th-dsub', ?, 'عميل دقي', 'DAQQI', 1, NOW())", [T]);
   await pool.query("INSERT INTO daqqi_rounds (id, tenant_id, code, course_id, instructor_name, reception_id, reception_name, day_of_week, start_date, time_slot, status, current_lecture, held_weeks_json, branch) VALUES ('th-r1', ?, 'TH1', 'th-c', 'محاضر', 'th-rec', 'ريسبشن', 'SAT', '2026-10-31', 'MORNING', 'ACTIVE', 1, '[\"2026-11-07\"]', 'DAQQI')", [T]);
   await pool.query("INSERT INTO daqqi_attendees (tenant_id, round_id, subscriber_id, name, phone, booked_at) VALUES (?, 'th-r1', 'th-dsub', 'عميل دقي', '0100', '2026-10-30 10:00:00')", [T]);
-  await pool.query("INSERT INTO daqqi_attendance_events (id, tenant_id, round_id, subscriber_id, session_number, status, source, marked_at) VALUES ('th-ev1', ?, 'th-r1', 'th-dsub', 2, 'PRESENT', 'MANUAL', '2026-11-10 12:00:00')", [T]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR INSERT INTO daqqi_attendance_events (id, tenant_id, round_id, subscriber_id, session_number, status, source, marked_at) VALUES ('th-ev1', ?, 'th-r1', 'th-dsub', 2, 'PRESENT', 'MANUAL', '2026-11-10 12:00:00')", [T]);
   // someone marked present who is not on the round's list: not one of the expected, so not counted as came (L4: «نسبة الحضور 800%»)
-  await pool.query("INSERT INTO daqqi_attendance_events (id, tenant_id, round_id, subscriber_id, session_number, status, source, marked_at) VALUES ('th-ev2', ?, 'th-r1', 'th-stranger', 2, 'PRESENT', 'MANUAL', '2026-11-10 12:05:00')", [T]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR INSERT INTO daqqi_attendance_events (id, tenant_id, round_id, subscriber_id, session_number, status, source, marked_at) VALUES ('th-ev2', ?, 'th-r1', 'th-stranger', 2, 'PRESENT', 'MANUAL', '2026-11-10 12:05:00')", [T]);
   // HR: attendance in the period
   await pool.query("INSERT INTO attendance_logs (id, tenant_id, staff_id, branch, date, status, late_minutes, deduction_days) VALUES ('th-a1', ?, 'th-s1', 'ONLINE_EGYPT', '2026-11-10', 'PRESENT', 0, 0), ('th-a2', ?, 'th-s1', 'ONLINE_EGYPT', '2026-11-11', 'LATE', 25, 0.25), ('th-a3', ?, 'th-s2', 'ONLINE_EGYPT', '2026-11-11', 'ABSENT', 0, 1)", [T, T, T]);
 });

@@ -83,3 +83,7 @@ docs/screens-16nov-b/
 # Temp files a Claude session leaves behind (compile caches, test bundles)
 tmp-claude/
 tmp-claude-env.sh
+
+# Desloppify local scan state (code health tool, not part of the site)
+.desloppify/
+scorecard.png

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { CATEGORY_LABEL, PRIORITY_META } from './inboxModel';

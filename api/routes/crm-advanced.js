@@ -6,7 +6,7 @@ const router = express.Router();
 
 const { pool } = require('../lib/db');
 const logger = require('../lib/logger').child({ module: 'crm-advanced-route' });
-const { sanitize, tryJson } = require('../lib/helpers');
+const { sanitize, tryJson, failRoute } = require('../lib/helpers');
 const { logLeadEventStrict } = require('../lib/crm');
 const { appendLeadInteraction, deleteLeadInteraction } = require('../lib/leadInteractions');
 const { leadScope } = require('../lib/leadAccess');
@@ -19,10 +19,7 @@ const { buildTeamDailyReport, listReceivedLeads, reportRange } = require('../lib
 const { buildSalesPulse } = require('../lib/salesPulse');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 
-function routeError(res, error, message = 'crm advanced route failed') {
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
-}
+const routeError = (res, error, message = 'crm advanced route failed') => failRoute(res, error, message);
 
 function scopedTenantId(req) {
   return req.tenantId;

@@ -27,11 +27,12 @@ const { pool, cached } = require('../lib/db');
 const { publicLimiter } = require('../middleware/rateLimits');
 const { loadPublicPrices } = require('../lib/publicPrices');
 const { STATIC_PAGES, NOINDEX_PAGES, LEGACY_COURSE_SLUGS, LEGACY_BUNDLE_SLUGS, render, coursePage, bundlePage, sitemapXml } = require('../lib/seoPages');
+const { publicSiteUrl } = require('../lib/siteUrl');
 
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 const SHELL_URL_TTL_MS = 60 * 1000;
 
-const siteUrl = () => String(process.env.SEO_SITE_URL || 'https://mahadnafsy.com').replace(/\/$/, '');
+const siteUrl = () => publicSiteUrl('SEO_SITE_URL');
 
 // The live build's index.html. Read from disk where nginx serves it, so the page
 // always names the current release's asset files — stat'ed on every request,
@@ -81,6 +82,17 @@ const bundles = tenantId => cached(`bundles-seo:${tenantId}`, CATALOG_TTL_MS, as
        FROM bundles b
       WHERE b.tenant_id=? AND b.is_published=1 AND b.deleted_at IS NULL
       ORDER BY b.sort_order ASC, b.created_at DESC LIMIT 500`, [tenantId]);
+  return rows;
+});
+
+// A track's published courses in its own order, for the links on the track's page.
+const bundleCourses = (tenantId, bundleId) => cached(`bundles-seo:${tenantId}:courses:${bundleId}`, CATALOG_TTL_MS, async () => {
+  const [rows] = await pool.query(
+    `SELECT c.id, c.slug, c.title
+       FROM bundle_courses bc
+       JOIN courses c ON c.id=bc.course_id AND c.tenant_id=bc.tenant_id
+      WHERE bc.bundle_id=? AND bc.tenant_id=? AND c.is_published=1 AND c.deleted_at IS NULL
+      ORDER BY bc.sort_order ASC LIMIT 50`, [bundleId, tenantId]);
   return rows;
 });
 
@@ -165,7 +177,8 @@ router.get('/api/seo/page/:kind(c|course|bundle)/:key', publicLimiter, async (re
       const bundle = list.find(row => row.slug && String(row.slug) === key) || list.find(row => String(row.id) === key);
       // One address per track: a track with a slug answers its id with a 301 to the slug, so the two are never two pages.
       if (bundle && bundle.slug && String(bundle.slug) !== key) return res.redirect(301, `${siteUrl()}/bundle/${encodeURIComponent(bundle.slug)}`);
-      if (bundle) page = bundlePage({ ...bundle, prices: await priceOf(`bundle:${bundle.id}`) }, siteUrl(), bundle.first_course_thumbnail);
+      if (bundle) page = bundlePage({ ...bundle, prices: await priceOf(`bundle:${bundle.id}`) }, siteUrl(), bundle.first_course_thumbnail,
+        await bundleCourses(req.tenantId, bundle.id).catch(() => []));
       else if (Object.hasOwn(LEGACY_BUNDLE_SLUGS, key)) {
         const current = list.find(row => String(row.slug || '') === LEGACY_BUNDLE_SLUGS[key]);
         if (current) return res.redirect(301, `${siteUrl()}/bundle/${encodeURIComponent(current.slug)}`);

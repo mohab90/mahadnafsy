@@ -108,7 +108,7 @@ test('the payment keeps only the links, on the client, and the dialog asks for w
   
   
   const senders = mysqlapiSource();
-  assert.equal((senders.match(/takePendingPhotos\(\)/g) || []).length, 2, 'both mysqlapi payment calls carry the links');
+  assert.equal((senders.match(/takePendingPhotos\(\)/g) || []).length, 3, 'every mysqlapi payment call carries the links: one payment, a lead\'s, and a whole receipt (on its first item)');
   
   
   

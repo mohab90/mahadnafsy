@@ -7,18 +7,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
-import type { LeadItem, LeadStatus, CommunicationRecord, Course, Bundle } from '../../../../types';
-import { courseBadgeLabel, isRawCourse } from './leadCourseLabel';
+import type { LeadItem, LeadStatus, CommunicationRecord } from '../../../../types';
 import {
-  BRANCH_ENUM_LABELS,
-  COMM_ICON,
-  COMM_LABEL,
-  IL_LABEL,
   normalizeInterestLevel,
-  PRESET_TAGS,
-  STATUS_CFG,
-  calcLeadScore,
-  getLeadBranchRaw,
   // getScoreBreakdown is deliberately not taken from leadUtils — the version
   // defined below is richer.
 } from '../leadUtils';

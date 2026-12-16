@@ -1,6 +1,7 @@
 'use strict';
 const { followClientIdentity } = require('./clientIdentityCopies');
 const { setClientEnglishName } = require('./clientEnglishName');
+const { cleanNameText } = require('./nameText');
 
 /**
  * Who the client really is, taken at the booking desk.
@@ -18,10 +19,8 @@ const { setClientEnglishName } = require('./clientEnglishName');
 const ARABIC_WORD = /^[ء-ي٠-٩ٱ-ۓۺ-ۿ]+$/;
 const LATIN_NAME = /^[A-Za-z][A-Za-z .'-]*$/;
 
-const clean = value => String(value ?? '')
-  .replace(/[ً-ْـ]/g, '') // tashkeel and tatweel do not make a different name
-  .replace(/\s+/g, ' ')
-  .trim();
+// Tashkeel and tatweel do not make a different name, and neither do the hidden marks a paste brings (lib/nameText.js).
+const clean = value => cleanNameText(String(value ?? '').replace(/[ً-ْـ]/g, ''));
 
 /** A full Arabic name: at least three words, Arabic letters only. «عبد» joined or not, both count. */
 function checkArabicName(raw) {

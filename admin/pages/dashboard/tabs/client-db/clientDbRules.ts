@@ -1,4 +1,4 @@
-import { toDialable } from '../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import { cairoDay } from '../../../../../shared/cairoDate';
 
 // What «قاعدة العملاء» (ClientDbTab) knows about a row, apart from drawing it: how a row is called and coloured, which type it is, the

@@ -14,6 +14,7 @@ const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, isValidDateOnly } = req
 const { LEAD_STATUSES, isOpenLeadStatus } = require('./leadStatuses');
 const { salesPaymentSql } = require('./salesMoney');
 const { paymentEgpSql } = require('./paymentEgp');
+const { BOOKING_COUNT_SQL, INSTALMENT_COUNT_SQL } = require('./managementReportsMoney');
 
 const MAX_DAYS = 93;
 
@@ -103,7 +104,7 @@ async function buildTeamDailyReport({ tenantId, from, to, today, onlyRepId = nul
 
   const [money] = await db.query(
     `SELECT ${PAYMENT_REP_SQL} AS rep,
-            SUM(p.is_installment=0 AND p.amount>0) AS bookings, SUM(p.is_installment=1 AND p.amount>0) AS installments,
+            SUM(${BOOKING_COUNT_SQL}) AS bookings, SUM(${INSTALMENT_COUNT_SQL}) AS installments,
             SUM(${PAYMENT_EGP_SQL}) AS moneyEgp
        FROM payments p
        LEFT JOIN subscribers sub ON sub.id=p.subscriber_id AND sub.tenant_id=p.tenant_id

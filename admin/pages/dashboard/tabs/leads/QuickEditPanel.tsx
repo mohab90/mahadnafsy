@@ -7,12 +7,11 @@
 import { useState } from 'react';
 import { cairoDateOnly, cairoDateTime } from '../../../../../shared/cairoDate';
 import { Modal } from '../../../../../shared/ui/Modal';
-import { MessageCircle, Phone, Plus, Tag, X } from 'lucide-react';
+import { MessageCircle, Phone, Plus, Tag } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { LeadItem, LeadStatus, CommunicationRecord, Course, Bundle } from '../../../../types';
 import type { NotifyFn } from '../CrmSettingsModal';
-import { toDialable } from '../../../../lib/whatsappLink';
-import { courseBadgeLabel, isRawCourse } from './leadCourseLabel';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import {
   IL_LABEL,
   STATUS_CFG,

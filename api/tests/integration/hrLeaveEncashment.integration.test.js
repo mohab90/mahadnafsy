@@ -78,14 +78,14 @@ test('the list: every active employee with entitlement, used, remaining, the day
   assert.equal((await rows()).length, 0, 'reading writes nothing');
 });
 
-test('confirming writes one pending bonus per employee — never the signed-in person\'s own — for the month HR chose (December by default), and audits it', { skip }, async () => {
+test('confirming writes one pending bonus per employee — never the signed-in person\'s own — for the month HR chose (January of the next year by default, 14 Dec 2026), and audits it', { skip }, async () => {
   const saved = await post({ year: 2027 });
   assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
   assert.deepEqual(saved.body.written.map(row => [row.staffId, row.amount]).sort(), [['st-en-a', 1400], ['st-en-b', 4200]]);
   assert.deepEqual(saved.body.skipped.map(row => row.staffId), [HR.id], 'HR does not write his own bonus: someone else runs it for him');
   assert.deepEqual(await rows(), [
-    { staff: 'st-en-a', amount: 1400, status: 'PENDING', month: 12, year: 2027, source: 'LEAVE_ENCASHMENT', type: 'bonus', by: HR.id },
-    { staff: 'st-en-b', amount: 4200, status: 'PENDING', month: 12, year: 2027, source: 'LEAVE_ENCASHMENT', type: 'bonus', by: HR.id },
+    { staff: 'st-en-a', amount: 1400, status: 'PENDING', month: 1, year: 2028, source: 'LEAVE_ENCASHMENT', type: 'bonus', by: HR.id },
+    { staff: 'st-en-b', amount: 4200, status: 'PENDING', month: 1, year: 2028, source: 'LEAVE_ENCASHMENT', type: 'bonus', by: HR.id },
   ]);
   const [[audit]] = await pool.query("SELECT COUNT(*) n FROM audit_logs WHERE tenant_id=? AND action='hr.leave_encashment.saved'", [T]);
   assert.equal(Number(audit.n), 1);
@@ -103,11 +103,11 @@ test('running it again updates the pending rows and never duplicates; an approve
   // A's is approved by a second person; then more days are taken. Running again leaves it as it is.
   await pool.query("UPDATE employee_bonuses SET status='APPROVED', approved_by='st-other' WHERE tenant_id=? AND staff_id='st-en-a' AND source='LEAVE_ENCASHMENT'", [T]);
   await pool.query("INSERT INTO leaves (id, tenant_id, staff_id, type, start_date, end_date, total_days, status) VALUES ('lv-en-a3', ?, 'st-en-a', 'ANNUAL', '2027-07-04', '2027-07-04', 1, 'APPROVED')", [T]);
-  const third = await post({ year: 2027, month: 11 });
+  const third = await post({ year: 2027, month: 2, pay_year: 2028 });
   assert.deepEqual(third.body.kept.map(row => [row.staffId, row.status, row.amount, row.now]), [['st-en-a', 'APPROVED', 1100, 1000]]);
   const after = await rows();
-  assert.deepEqual(after.find(row => row.staff === 'st-en-a'), { staff: 'st-en-a', amount: 1100, status: 'APPROVED', month: 12, year: 2027, source: 'LEAVE_ENCASHMENT', type: 'bonus', by: HR.id });
-  assert.equal(after.find(row => row.staff === 'st-en-b').month, 11, 'the pending one moves to the month chosen');
+  assert.deepEqual(after.find(row => row.staff === 'st-en-a'), { staff: 'st-en-a', amount: 1100, status: 'APPROVED', month: 1, year: 2028, source: 'LEAVE_ENCASHMENT', type: 'bonus', by: HR.id });
+  assert.equal(after.find(row => row.staff === 'st-en-b').month, 2, 'the pending one moves to the month chosen');
   assert.equal(after.length, 2);
 });
 
@@ -115,7 +115,7 @@ test('the owner may write his own row; the payslip names the line; the payroll r
   const owner = await post({ year: 2027 }, { owner: true, staff: { id: 'st-en-b', name: 'ب', role: 'admin', permissions_json: '[]' } });
   assert.equal(owner.statusCode, 200, JSON.stringify(owner.body));
   assert.ok(!owner.body.skipped.some(row => row.staffId === 'st-en-b'), 'the owner is not held back from his own record');
-  await pool.query("UPDATE employee_bonuses SET status='APPROVED', approved_by='st-other', approved_at=NOW(), for_month=12 WHERE tenant_id=? AND staff_id='st-en-b' AND source='LEAVE_ENCASHMENT'", [T]);
+  await pool.query("UPDATE employee_bonuses SET status='APPROVED', approved_by='st-other', approved_at=NOW(), for_month=12, for_year=2027 WHERE tenant_id=? AND staff_id='st-en-b' AND source='LEAVE_ENCASHMENT'", [T]);
   const [encashed] = (await pool.query("SELECT id, type, amount, currency, reason, source, calc_json FROM employee_bonuses WHERE tenant_id=? AND staff_id='st-en-b' AND source='LEAVE_ENCASHMENT'", [T]))[0];
   const slip = payslipBreakdown({ bonus: 4200, calculation_details: '{}' }, [encashed], 'APPROVED');
   assert.deepEqual(slip.bonusLines.map(line => [line.kind, line.label, line.amount]), [['leave_encashment', 'بدل رصيد الإجازات', 4200]]);

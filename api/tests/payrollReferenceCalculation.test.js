@@ -56,9 +56,9 @@ const PAID_DAYS = {
   'whole month': 30,
   'joined on the 16th of a 30-day month': paidDaysOf({ year: 2027, month: 6, hire: '2027-06-16' }),
   'left on the 10th of a 31-day month': paidDaysOf({ year: 2027, month: 7, leave: '2027-07-10' }),
-  'joined on the 2nd of a 31-day month (30 days, the whole month)': paidDaysOf({ year: 2027, month: 7, hire: '2027-07-02' }),
-  'joined on the 16th of February (28 days)': paidDaysOf({ year: 2027, month: 2, hire: '2027-02-16' }),
-  'left on the 20th of a leap February (29 days)': paidDaysOf({ year: 2028, month: 2, leave: '2028-02-20' }),
+  'joined on the 2nd of a 31-day month (29 days, one day less)': paidDaysOf({ year: 2027, month: 7, hire: '2027-07-02' }),
+  'joined on the 16th of February (30 - 15 = 15 days)': paidDaysOf({ year: 2027, month: 2, hire: '2027-02-16' }),
+  'left on the 20th of a leap February (30 - 9 = 21 days)': paidDaysOf({ year: 2028, month: 2, leave: '2028-02-20' }),
 };
 
 for (const [paidName, paidDays] of Object.entries(PAID_DAYS)) {

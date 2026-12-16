@@ -1,6 +1,6 @@
 import React from 'react';
 import { MessageCircle, Plus } from 'lucide-react';
-import { instituteWhatsApp } from '../../lib/whatsappLink';
+import { instituteWhatsApp } from '../../../shared/links/whatsappLink';
 import { SectionHead } from './PainPointsAndAboutSection';
 
 // Default FAQ — editable from لوحة التحكم → صفحات الموقع → صفحة الكورسات (key: courseDetails.faqList).

@@ -51,7 +51,7 @@ const OUTBOUND_ALLOWED = new Set(
 
 // Always open, whatever the allowlist: the institute's daily report to the
 // numbers its owner saved in «تقارير الإدارة» (lib/ownerDailyReport.js), and
-// alerts to its own staff (a lead gone quiet, lib/crmSla.js) — messages to its
+// alerts to its own staff (their day's list, lib/staffDailyWhatsApp.js) — messages to its
 // own people, never to a customer, which is not the traffic the allowlist
 // exists to stop.
 const ALWAYS_ALLOWED = new Set(['owner_report', 'staff_alert']);

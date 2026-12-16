@@ -48,7 +48,8 @@ function commissionRuleFor(settings, { staffId, departmentId }) {
 /** What the rule pays for the month: `rules` is the employee's crm_commissions total { amt, cnt }, `sales` their course sales in EGP. */
 function commissionOf(rule, { rules = null, sales = 0 } = {}) {
   if (rule.mode === 'RULES') return { amount: Number(rules?.amt) || 0, count: Number(rules?.cnt) || 0, source: 'crm_commissions' };
-  if (rule.mode === 'PERCENT') return { amount: Math.round((Number(sales) || 0) * rule.rate) / 100, count: null, source: 'percent_of_sales' };
+  // A month whose refunds outweigh its sales pays no commission rather than a negative one that the payslip would read as a deduction (QA 49).
+  if (rule.mode === 'PERCENT') return { amount: Math.max(0, Math.round((Number(sales) || 0) * rule.rate) / 100), count: null, source: 'percent_of_sales' };
   return { amount: 0, count: null, source: 'off' };
 }
 

@@ -41,3 +41,15 @@ test('every promo-code query names the tenant asking', async () => {
     assert.ok(params.includes('tenant-b'), sql);
   }
 });
+
+test('an edit is checked like a new code (QA 34)', async () => {
+  calls.length = 0;
+  for (const body of [{ max_uses: -3 }, { max_uses: 2.5 }, { expires_at: 'غدًا' }]) {
+    const res = await call('patch', '/api/admin/promo-codes/:id', { params: { id: 'p-1' }, body });
+    assert.equal(res.statusCode, 400, JSON.stringify(body));
+  }
+  assert.equal(calls.length, 0, 'nothing written');
+  const ok = await call('patch', '/api/admin/promo-codes/:id', { params: { id: 'p-1' }, body: { max_uses: 5, expires_at: '2027-01-31' } });
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(calls[0].params.slice(0, 2), [5, '2027-01-31']);
+});

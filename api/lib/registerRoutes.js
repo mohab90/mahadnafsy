@@ -99,7 +99,6 @@ const routeModules = [
   ['/', '../routes/payment-intents'],
   ['/', '../routes/payment-proofs'],
   ['/', '../routes/accounting-erp'],
-  ['/', '../routes/saas-admin'],
   ['/', '../routes/monitoring'],
   ['/', '../routes/funnel'],
   ['/', '../routes/lms'],
@@ -114,7 +113,6 @@ const routeModules = [
   ['/', '../routes/me-next-step'],
   ['/', '../routes/me-payments'],
   ['/', '../routes/me-photos'],
-  ['/', '../routes/tenant-domains'],
 ];
 
 // Express 4 does not forward a rejected Promise from an async route to the

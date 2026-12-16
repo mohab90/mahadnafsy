@@ -25,10 +25,11 @@ const { getTenantSetting } = require('./tenantSettings');
 const { DEFAULT_TENANT } = require('../middleware/tenantContext');
 const { toDialable } = require('./phoneNumber');
 const { cairoToday } = require('./dates');
+const { DEFAULT_SITE_URL } = require('./siteUrl');
 
 const H = (n) => n * 3600 * 1000;
 const money = (a, c) => `${Number(a || 0).toLocaleString()} ${c === 'SAR' ? 'ر.س' : c === 'USD' ? '$' : 'ج.م'}`;
-const SITE = 'https://mahadnafsy.com';
+const SITE = DEFAULT_SITE_URL;
 
 // ── Journey definition ────────────────────────────────────────────────────────
 // Each step: { key, channel, delayH, subject?, build(ctx) → html|text }

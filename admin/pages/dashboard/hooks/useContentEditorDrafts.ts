@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 // Content/CMS editor draft state (All-Content search + edits, policy page
 // drafts, institute-gallery upload input), lifted out of the Dashboard god-hub.

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Clock, Lock, ShieldCheck, Video } from 'lucide-react';
 import type { Currency, Therapist } from '../../types';
 import { cdnImg } from '../../lib/img';
-import { expressPrice } from '../../lib/consultations';
+import { expressPrice } from '../../../shared/consultations';
 import { Reveal } from './Reveal';
 
 type Content = Record<string, string>;

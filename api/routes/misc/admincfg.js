@@ -11,6 +11,7 @@ const {
   requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff,
   requirePermission, invalidateIdentity,
 } = require('../../middleware/auth');
+const { privilegedAccountRefusal } = require('../../lib/privilegedAccountGuard');
 const { hasPermission, PERMISSIONS, ROLES } = require('../../constants/permissions');
 const express = require('express');
 const router = express.Router();
@@ -155,8 +156,10 @@ router.post('/api/admin/staff/:id/set-password', requireAuth, requireSuperAdmin,
     const hash = await bcrypt.hash(password, 12);
 
     // Check if staff already has a login in users table
-    const [[staff]] = await pool.query('SELECT id, email, name FROM staff WHERE id=? AND tenant_id=? LIMIT 1', [req.params.id, req.tenantId]);
+    const [[staff]] = await pool.query('SELECT id, email, name, role FROM staff WHERE id=? AND tenant_id=? LIMIT 1', [req.params.id, req.tenantId]);
     if (!staff) return res.status(404).json({ error: 'Staff not found' });
+    const refusal = privilegedAccountRefusal(req, staff);
+    if (refusal) return res.status(refusal.status).json(refusal.body);
 
     // Upsert into users table (staff use email as username)
     await pool.query(
@@ -181,6 +184,11 @@ router.post('/api/admin/staff/:id/toggle-active', requireAuth, requireSuperAdmin
     if (!staff) {
       await conn.rollback();
       return res.status(404).json({ error: 'Not found' });
+    }
+    const refusal = privilegedAccountRefusal(req, staff);
+    if (refusal) {
+      await conn.rollback();
+      return res.status(refusal.status).json(refusal.body);
     }
     const newActive = staff.is_active ? 0 : 1;
     await conn.query('UPDATE staff SET is_active=? WHERE id=? AND tenant_id=?', [newActive, req.params.id, req.tenantId]);

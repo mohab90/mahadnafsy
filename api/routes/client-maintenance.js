@@ -8,15 +8,11 @@ const { branchIdForBranch, defaultDigitalBranch } = require('../lib/branches');
 const { listBranches } = require('../lib/branchesRepo');
 const { buildBranchCandidates, inferBranchFromLead } = require('../lib/branchInference');
 const { getNextClientCode, lockClientCodeCounter, raiseClientCodeCounter, setClientCodeCounter } = require('../lib/mappers');
-const { DEFAULT_TENANT_ID, resolveTenantId } = require('../lib/tenantScope');
+const { scopedTenantId } = require('../lib/tenantScope');
 const { ADMIN_EMAILS, requireAuth, requireAdmin } = require('../middleware/auth');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
 const { requireDeleteRight } = require('../lib/deleteRights');
 const logger = require('../lib/logger').child({ route: 'client-maintenance' });
-
-function scopedTenantId(req) {
-  return req.tenantId || resolveTenantId(req) || DEFAULT_TENANT_ID;
-}
 
 // POST /api/admin/leads/migrate-branches — fill branch column from rawBranch (crm_json) or notes for branchless leads
 router.post('/api/admin/leads/migrate-branches', requireAuth, requireAdmin, async (req, res) => {

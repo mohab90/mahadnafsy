@@ -1,4 +1,3 @@
-import React from 'react';
 import { Building2, Layers, MessageCircle } from 'lucide-react';
 import type { InboxOrigin } from './inboxModel';
 

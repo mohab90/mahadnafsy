@@ -6,7 +6,7 @@ import { Modal } from '../../../shared/ui/Modal';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { uploadImage } from '../../lib/uploadImage';
 import { mysqlAdmin } from '../../lib/mysqlapi';
-import { waLink } from '../../lib/whatsappLink';
+import { waLink } from '../../../shared/links/whatsappLink';
 import type { CommunityEventItem, Therapist } from '../../types';
 import { cdnImg } from '../../../shared/img';
 import { phoneShown } from '../../../shared/phoneDisplay';

@@ -26,6 +26,7 @@ const { dueAdvances, owedEgp, allocateAdvances, recoverAdvancesOfPaidRun } = req
 const { withdraw } = require('../../lib/boxWithdrawals');
 const { BOXES_BUSY, acquireBoxLock, payScopeRefusal, releaseBoxLock } = require('../../lib/boxLock');
 const { SALARY_ACCOUNT } = require('../../lib/salaryPayout');
+const { clearCarry, writeCarry } = require('../../lib/payrollCarry');
 
 // Every money column on a payslip, including the aliases this file's SELECTs
 // add. The panel adds four deductions together and totals the column; against
@@ -79,7 +80,8 @@ router.get('/api/admin/hr/payroll', requireAuth, requireAdminOrStaff, requirePer
       LEFT JOIN staff s2 ON s2.id=pr.approved_by AND s2.tenant_id=pr.tenant_id
       WHERE pr.tenant_id=?
       ORDER BY pr.year DESC, pr.month DESC
-      LIMIT 24
+      -- Ten years of months, each branch's run its own row: 24 hid a branch's runs after a year (QA 49).
+      LIMIT 240
     `, [req.tenantId]);
     res.json(runs.map(run => toNumbers(run, PAYROLL_RUN_MONEY)));
   } catch (e) { logger.error('[hr/payroll]', e.message); hrError(res, e); }
@@ -102,6 +104,14 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
     const nextMonthStart = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
     const tenantId = req.tenantId || req.user?.tenant_id || 'tenant-default';
     const branchId = req.body?.branch_id || 'branch-all';
+    // QA 43: a commission or a teaching fee recorded for a month whose run was already approved or paid stayed waiting for good. This run takes it too:
+    // the month's own rows, or an earlier month's not yet in any run, when that month is closed.
+    const monthIndex = y * 12 + m;
+    const lateRows = (table, monthCol, yearCol, waitingSql) => `((${table}.${monthCol}=? AND ${table}.${yearCol}=?) OR (${table}.${yearCol}*12+${table}.${monthCol} < ? AND ${waitingSql} AND ${table}.payroll_run_id IS NULL
+      AND EXISTS (SELECT 1 FROM payroll_runs closed WHERE closed.tenant_id=${table}.tenant_id AND closed.month=${table}.${monthCol} AND closed.year=${table}.${yearCol} AND closed.status IN ('APPROVED','PAID'))))`;
+    const commissionMonths = lateRows('crm_commissions', 'month', 'year', "crm_commissions.status='PENDING'");
+    const feeMonths = lateRows('instructor_fees', 'period_month', 'period_year', "instructor_fees.status='approved'");
+
     const allowedBranchIds = new Set(['branch-all', 'branch-other', 'branch-daqqi', 'branch-tagamoa', 'branch-online-egypt', 'branch-online-saudi', 'branch-online-abroad']);
     if (!allowedBranchIds.has(branchId)) return res.status(400).json({ error: 'فرع غير صالح' });
     const actorId = req.staffRecord?.id || req.user?.uid || null;
@@ -158,6 +168,8 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       return res.status(409).json({ error: 'لا يمكن إعادة احتساب مسير معتمد أو مدفوع' });
     }
     const runId = run.id;
+    // What this run carried to next month last time it was calculated is worked out again below (lib/payrollCarry.js).
+    await clearCarry(conn, { tenantId, runId });
     await conn.query(
       "UPDATE payroll_runs SET status='CALCULATED',notes=?,calculated_by=?,calculated_at=NOW(),approved_by=NULL,approved_at=NULL WHERE id=? AND tenant_id=?",
       [notes || null, actorId, runId, tenantId]
@@ -178,7 +190,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
     const [employees] = await conn.query(`
       SELECT s.id AS staff_id, s.name, s.role, s.department_id, s.base_salary AS staff_base_salary, s.hire_date, s.termination_date, s.is_active,
         ss.base_salary, ss.housing_allowance, ss.transport_allowance,
-        ss.food_allowance, ss.other_fixed, ss.deduction_social_insurance, ss.deduction_tax,
+        ss.food_allowance, ss.other_fixed, ss.deduction_social_insurance, ss.deduction_tax, ss.is_insured,
         ss.other_allowances_json,ss.currency AS salary_currency
       FROM staff s
       LEFT JOIN salary_structures ss ON ${STRUCTURE_FOR_MONTH_ON}
@@ -187,6 +199,18 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
          -- Someone who left during the month is paid for the days he worked (offboarding sets termination_date); one who left before it is not in the run.
          AND (s.is_active=1 OR (s.termination_date >= ? AND s.termination_date < ?))
     `, [...structureParams(y, m), tenantId, branchId, branchId, monthStart, nextMonthStart]);
+    // QA 42: one moved between branches is already in the other branch's run for this month (or in the all-branches run). Paid there, not twice: left out of
+    // this run and named in the answer. A cancelled run holds nobody.
+    const [inOtherRun] = employees.length ? await conn.query(
+      `SELECT DISTINCT pi.staff_id, pr.branch_id
+         FROM payroll_items pi
+         JOIN payroll_runs pr ON pr.id=pi.payroll_run_id AND pr.tenant_id=pi.tenant_id
+        WHERE pi.tenant_id=? AND pr.month=? AND pr.year=? AND pr.id<>? AND pr.status<>'CANCELLED' AND pi.staff_id IN (?)`,
+      [tenantId, m, y, runId, employees.map(e => e.staff_id)]
+    ) : [[]];
+    const paidInOtherRun = new Map(inOtherRun.map(row => [row.staff_id, row.branch_id]));
+    const inAnotherRun = employees.filter(e => paidInOtherRun.has(e.staff_id)).map(e => ({ id: e.staff_id, name: e.name, branchId: paidInOtherRun.get(e.staff_id) }));
+    if (inAnotherRun.length) employees.splice(0, employees.length, ...employees.filter(e => !paidInOtherRun.has(e.staff_id)));
     // A lecturer with no salary of their own is not on the payroll (lib/staffDepartment.js lecturerOffPayroll): their fees are the lecturers' tab's. They used to
     // be skipped here for having no basic salary, so nothing they were owed moves.
     employees.splice(0, employees.length, ...employees.filter(e => !lecturerOffPayroll({ role: e.role, hasSalary: e.base_salary != null || Number(e.staff_base_salary) > 0 })));
@@ -239,9 +263,10 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
     const [ccBatch] = paidByRules.length ? await conn.query(`
       SELECT staff_id, COALESCE(SUM(commission_amount),0) AS amt, COUNT(*) AS cnt
       FROM crm_commissions
-      WHERE staff_id IN (?) AND month=? AND year=? AND tenant_id=? AND status IN ('PENDING','INCLUDED_IN_PAYROLL')
+      -- This run's own rows were let go above, so one still INCLUDED_IN_PAYROLL is another run's: not counted again here.
+      WHERE staff_id IN (?) AND ${commissionMonths} AND tenant_id=? AND status='PENDING'
       GROUP BY staff_id
-    `, [paidByRules, m, y, tenantId]) : [[]];
+    `, [paidByRules, m, y, monthIndex, tenantId]) : [[]];
     const ccMap = Object.fromEntries(ccBatch.map(r => [r.staff_id, { amt: parseFloat(r.amt) || 0, cnt: parseInt(r.cnt) || 0 }]));
     const [salesBatch] = paidByPercent.length ? await conn.query(`
       SELECT staff_id, COALESCE(SUM(amount_egp),0) AS total_sales
@@ -299,9 +324,9 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
     const [feeBatch] = empIds.length ? await conn.query(
       `SELECT staff_id,currency,COALESCE(SUM(total_amount),0) amount,COUNT(*) count
          FROM instructor_fees
-        WHERE tenant_id=? AND staff_id IN (?) AND period_month=? AND period_year=? AND status='approved'
+        WHERE tenant_id=? AND staff_id IN (?) AND ${feeMonths} AND status='approved'
         GROUP BY staff_id,currency`,
-      [tenantId, empIds, m, y]
+      [tenantId, empIds, m, y, monthIndex]
     ) : [[]];
     // Payroll converts foreign salaries, advances, bonuses and instructor fees
     // through these rates, and getFxToEgp hands them over without asking
@@ -391,7 +416,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
         housing, transport, food, otherFixed, totalAllowances,
         dedSocial, dedTax, absentDays, lateMins,
         absenceDeduction, lateDeduction,
-        advanceDeduction, advanceApplied, advanceCarried,
+        advanceDeduction, advanceApplied, advanceCarried, deductionCarried,
         instructorEarnings, grossSalary, totalDeductions, netSalary,
         unpaidLeaveDays, paidBase,
       } = line;
@@ -413,6 +438,8 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
         // The days of the month he was paid for, and the whole month's basic salary they were taken from (the payslip says «من يوم X» / «لحد يوم Y»).
         proration: window.partial || window.noHireDate ? { partial: window.partial, paidDays: window.paidDays, monthDays: window.monthDays, fromDay: window.joinedInMonth ? window.fromDay : null, toDay: window.leftInMonth ? window.toDay : null, fullBase: baseSalary, noHireDate: window.noHireDate } : null,
         advances: advanceSplit.lines.filter(a => a.owedBefore > 0), advanceOwedBefore: advanceSplit.owedBefore, advanceOwedAfter: advanceSplit.owedAfter,
+        // What the deductions took beyond the pay: next month's run takes it (lib/payrollCarry.js).
+        deductionCarried: Math.round(deductionCarried * 100) / 100,
         policyId: policy.id, policyVersion: policy.version,
       });
       await conn.query(`
@@ -435,6 +462,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
           earned.amount, bonusTotal, lateDeduction, absenceDeduction, advanceApplied,
           dedSocial + dedTax + deductionTotal, netSalary, presentDays, absentDays, lateMins,
           earned.count, calcDetails, tenantId, branchId]);
+      await writeCarry(conn, { tenantId, runId, month: m, year: y, staffId: emp.staff_id, amount: deductionCarried, actorId });
     }
 
     // Link what this run pays so it can't be counted again next month: the commission rows of the employees paid by them (settled → PAID with the run),
@@ -442,15 +470,15 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
     if (paidByRules.length) {
       await conn.query(
         `UPDATE crm_commissions SET status='INCLUDED_IN_PAYROLL', payroll_run_id=?
-         WHERE staff_id IN (?) AND month=? AND year=? AND tenant_id=? AND status='PENDING'`,
-        [runId, paidByRules, m, y, tenantId]
+         WHERE staff_id IN (?) AND ${commissionMonths} AND tenant_id=? AND status='PENDING'`,
+        [runId, paidByRules, m, y, monthIndex, tenantId]
       );
     }
     if (empIds.length) {
       await conn.query(
         `UPDATE instructor_fees SET status='included_in_payroll',payroll_run_id=?
-          WHERE tenant_id=? AND staff_id IN (?) AND period_month=? AND period_year=? AND status='approved'`,
-        [runId, tenantId, empIds, m, y]
+          WHERE tenant_id=? AND staff_id IN (?) AND ${feeMonths} AND status='approved'`,
+        [runId, tenantId, empIds, m, y, monthIndex]
       );
     }
 
@@ -510,9 +538,12 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       inactiveWithActivity,
       // Paid the full month because the file has no hire date: HR fills it in and calculates again if he did not work all of it.
       noHireDate,
+      // Already in another run of this month (moved between branches): paid there, not in this one.
+      inAnotherRun,
     });
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});
+    if (e.code === 'PAYROLL_CARRY_USED') return res.status(409).json({ error: e.message, code: e.code });
     logger.error('[hr/payroll]', e.message); hrError(res, e);
   } finally { conn.release(); }
 });
@@ -710,7 +741,7 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
           tenantId, actor: req.staffRecord?.name || req.user?.email || 'system', today: dateOnlyInTimeZone(),
           input: {
             kind: 'expense', accountCode: SALARY_ACCOUNT.code, method: boxName, currency: boxCurrency, amount: netTotal,
-            note: `مرتبات شهر ${prevRun.month}/${prevRun.year}`, force: req.body?.force === true, idempotencyKey: `payroll-paid-${runId}`,
+            note: `مرتبات شهر ${prevRun.month}/${prevRun.year}`, force: req.body?.force === true, forceReason: req.body?.forceReason, idempotencyKey: `payroll-paid-${runId}`,
           },
         });
       }
@@ -761,6 +792,8 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
         "UPDATE instructor_fees SET status='approved',payroll_run_id=NULL WHERE payroll_run_id=? AND tenant_id=? AND status='included_in_payroll'",
         [runId, tenantId]
       );
+      // A cancelled run carries nothing to next month (lib/payrollCarry.js).
+      await clearCarry(conn, { tenantId, runId });
     }
     await logFinancialAudit({
       entityType: 'payroll', entityId: runId, action: status.toLowerCase(),
@@ -838,12 +871,30 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
     const instrEarn = parseFloat(calcDet.instructorEarnings) || 0;
     // The worked weekly day off is part of the run's gross as well (payrollCalc's overtimePay).
     const overtimePay = parseFloat(calcDet.overtimePay) || 0;
-    const net = Math.max(0,
-      parseFloat(item.base_salary) + parseFloat(item.total_allowances) +
-      parseFloat(item.commission) + instrEarn + overtimePay + b -
-      parseFloat(item.late_deductions) - parseFloat(item.absence_deductions) -
-      parseFloat(item.advance_deductions) - od
-    );
+    const gross = parseFloat(item.base_salary) + parseFloat(item.total_allowances) + parseFloat(item.commission) + instrEarn + overtimePay + b;
+    const deductionsBeforeAdvance = parseFloat(item.late_deductions) + parseFloat(item.absence_deductions) + od;
+    // What the edited deductions take beyond the pay moves to next month, as the run does (lib/payrollCarry.js).
+    const deductionCarried = Math.round(Math.max(0, deductionsBeforeAdvance - gross) * 100) / 100;
+    // QA 45: the advances this line takes are only what the pay left after the edited deductions can carry, oldest first, as the run allocates them. The
+    // line kept the advance it had while the net was cut to zero, and paying the run marked as repaid money the salary never held back. What does not fit
+    // stays owed and comes round next month.
+    const advanceRoom = Math.max(0, gross - deductionsBeforeAdvance);
+    const advanceLines = Array.isArray(calcDet.advances) ? calcDet.advances : [];
+    let roomCents = Math.round(advanceRoom * 100);
+    const fittedAdvances = advanceLines.map(line => {
+      // In EGP for the room (lib/salaryAdvances.js allocateAdvances keeps both); applied stays in the advance's own currency for its recovery.
+      const own = parseFloat(line.applied) || 0;
+      const wantedEgp = Math.round((line.appliedEgp != null ? parseFloat(line.appliedEgp) : own) * 100);
+      const takenEgp = Math.max(0, Math.min(wantedEgp, roomCents));
+      roomCents -= takenEgp;
+      if (takenEgp >= wantedEgp) return line;
+      const applied = wantedEgp > 0 ? Math.round(own * (takenEgp / wantedEgp) * 100) / 100 : 0;
+      return { ...line, applied, appliedEgp: takenEgp / 100, owedAfter: Math.max(0, Math.round(((parseFloat(line.owedBefore) || 0) - applied) * 100) / 100) };
+    });
+    const advanceTaken = advanceLines.length
+      ? fittedAdvances.reduce((sum, line) => sum + Math.round((line.appliedEgp != null ? parseFloat(line.appliedEgp) : parseFloat(line.applied) || 0) * 100), 0) / 100
+      : Math.min(parseFloat(item.advance_deductions) || 0, advanceRoom);
+    const net = Math.max(0, gross - deductionsBeforeAdvance - advanceTaken);
     // Bring the statutory breakdown in line with the deduction just set.
     //
     // The PAID journal takes net_salary from the row but dedSocial and dedTax
@@ -859,7 +910,7 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
     const originalSocial = parseFloat(calcDet.dedSocial) || 0;
     const originalTax = parseFloat(calcDet.dedTax) || 0;
     const originalStatutory = originalSocial + originalTax;
-    const nextDetails = { ...calcDet };
+    const nextDetails = { ...calcDet, deductionCarried, ...(advanceLines.length ? { advances: fittedAdvances } : {}) };
     if (originalStatutory > od) {
       const share = originalStatutory > 0 ? od / originalStatutory : 0;
       nextDetails.dedSocial = Number((originalSocial * share).toFixed(2));
@@ -867,9 +918,9 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
       nextDetails.statutoryCappedByOverride = true;
     }
     await conn.query(`
-      UPDATE payroll_items SET bonus=?, bonus_note=?, other_deductions=?, deductions_note=?,
+      UPDATE payroll_items SET bonus=?, bonus_note=?, other_deductions=?, deductions_note=?, advance_deductions=?,
         net_salary=?, calculation_details=?, is_manual_override=1, override_by=? WHERE id=? AND tenant_id=?
-    `, [b, bonus_note || null, od, deductions_note || null, net, JSON.stringify(nextDetails),
+    `, [b, bonus_note || null, od, deductions_note || null, advanceTaken, net, JSON.stringify(nextDetails),
       req.staffRecord?.id || req.user?.uid || null, itemId, req.tenantId]);
     // Recalculate run total
     const [[{ total }]] = await conn.query(
@@ -877,11 +928,16 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
       [item.payroll_run_id, req.tenantId]
     );
     await conn.query('UPDATE payroll_runs SET total_amount=? WHERE id=? AND tenant_id=?', [total, item.payroll_run_id, req.tenantId]);
+    const [[runPeriod]] = await conn.query('SELECT month, year FROM payroll_runs WHERE id=? AND tenant_id=?', [item.payroll_run_id, req.tenantId]);
+    await clearCarry(conn, { tenantId: req.tenantId, runId: item.payroll_run_id, staffId: item.staff_id });
+    await writeCarry(conn, { tenantId: req.tenantId, runId: item.payroll_run_id, month: runPeriod.month, year: runPeriod.year, staffId: item.staff_id, amount: deductionCarried,
+      actorId: req.staffRecord?.id || req.user?.uid || null });
     await conn.commit();
     transactionStarted = false;
     res.json({ ok: true, net_salary: net });
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});
+    if (e.code === 'PAYROLL_CARRY_USED') return res.status(409).json({ error: e.message, code: e.code });
     logger.error('[hr/payroll]', e.message); hrError(res, e);
   } finally { conn.release(); }
 });

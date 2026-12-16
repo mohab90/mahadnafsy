@@ -2,8 +2,9 @@
 
 /**
  * What an additional (external) certificate asked for by an EMPLOYEE — a sales rep, a collection officer, the Dokki desk — must carry (23 Nov 2026, the owner): the client's name in
- * English as it prints on the certificate (Latin letters, at least two words) and the course's start and end dates (the end not before the start; the start not in the future, the end
- * no more than a year ahead). Checked here, once, for the desk's form (POST /api/admin/certificate-requests) and for the payment that opens a request (lib/certificatePayments.js);
+ * English as it prints on the certificate (Latin letters, at least two words) and the course's start and end dates (the end not before the start, the end no more than a year
+ * ahead). A course that has not started yet is fine (13 Dec 2026, the owner: «عادي يطلبها قبل ما يبدا مفيهاش مشكله لكن مش هتتحرك وتتنفذ وتروح الجهه قبل ما يبدا»): the
+ * request is taken, and the certificate is not moved to the authority before the start (routes/certificates.js, PATCH /api/admin/certificate-requests/:id). Checked here, once, for the desk's form (POST /api/admin/certificate-requests) and for the payment that opens a request (lib/certificatePayments.js);
  * the forms (admin/components/payment-modal/certificateDetails.ts) say the same words before anything is sent. A request opened by the system or by the client himself is not held to it.
  */
 
@@ -32,7 +33,6 @@ function checkCertificateRequestDetails(input = {}, { today = cairoToday() } = {
   if (!real(startDate)) return problem('تاريخ بداية الكورس مش صحيح', 'COURSE_START_INVALID');
   if (!real(endDate)) return problem('تاريخ نهاية الكورس مش صحيح', 'COURSE_END_INVALID');
   if (startDate < '1990-01-01') return problem('تاريخ بداية الكورس قديم قوي — راجعه', 'COURSE_START_INVALID');
-  if (startDate > today) return problem('تاريخ بداية الكورس مينفعش يكون بعد النهارده', 'COURSE_START_FUTURE');
   if (endDate < startDate) return problem('تاريخ نهاية الكورس لازم يكون بعد بدايته', 'COURSE_END_BEFORE_START');
   if (endDate > addDaysToDateOnly(today, 366)) return problem('تاريخ نهاية الكورس بعيد قوي — راجعه', 'COURSE_END_TOO_FAR');
   return { ok: true, nameEn: name.value, startDate, endDate };

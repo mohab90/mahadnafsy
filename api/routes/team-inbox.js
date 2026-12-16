@@ -38,6 +38,7 @@ const { inboxAccess, isInboxSupervisor, threadScopeSql } = require('../lib/inbox
 const { requireAuth, requireAdminOrStaff, requireChannel } = require('../middleware/auth');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
 const { canDelete, refusalMessage, resolveDeleteRights, REFUSAL_CODE } = require('../lib/deleteRights');
+const { DEPARTMENT_LABEL } = require('../lib/ticketRouting');
 
 const guard = [requireAuth, requireAdminOrStaff, requireChannel('inbox')];
 const me = req => req.staffRecord?.id || null;
@@ -67,7 +68,7 @@ const refuse = (statusCode, message, code) => Object.assign(new Error(message), 
 
 const THREAD_COLUMNS = `t.id, t.platform, t.contact_key, t.channel_id, t.lead_id, t.subscriber_id,
   COALESCE(s.name, l.name, t.contact_name) AS name, COALESCE(s.phone, l.phone) AS phone,
-  t.assigned_staff_id, st.name AS assigned_name, t.status, t.unread_count, t.last_direction,
+  t.assigned_staff_id, st.name AS assigned_name, COALESCE(t.department, 'sales') AS department, t.status, t.unread_count, t.last_direction,
   t.last_preview, t.last_message_at, t.last_inbound_at, t.labels, t.bot_paused, t.bot_replies, l.hidden AS lead_hidden,
   (t.platform <> 'whatsapp' AND t.lead_id IS NOT NULL AND COALESCE(CASE t.platform WHEN 'messenger' THEN l.${SOCIAL.messenger.idColumn} ELSE l.${SOCIAL.instagram.idColumn} END, '') <> t.contact_key) AS lead_tied`;
 const THREAD_JOINS = `
@@ -169,6 +170,59 @@ router.get('/api/admin/team-inbox/threads', ...guard, async (req, res) => {
     }
     res.json({ threads: rows.map(present), hasMore: rows.length === limit, seesAll: access.wide, repVisibility: settings.repVisibility });
   } catch (error) { fail(res, error, '[team-inbox list]'); }
+});
+
+/**
+ * GET /api/admin/team-inbox/unified — the conversations on the customer service page («صندوق خدمة العملاء»), beside the site's
+ * enquiries and the support tickets: «كل الرسايل في مكان واحد، فلتر بالقسم، تحويل لموظف، وأرشفة بدل المسح» (the owner, 16 Dec 2026).
+ *   archive     1: the closed conversations (a closed one is the archive: nothing here is ever deleted)
+ *   department  one of the departments a ticket has (lib/ticketRouting.js); a conversation with none is the sales team's
+ *   assignee    mine | none | a staff id (the last for whoever oversees the inbox)
+ *   platform    whatsapp | messenger | instagram
+ *   q           name or number
+ * The same data scope as the inbox itself: an agent sees the conversations handed to her.
+ */
+router.get('/api/admin/team-inbox/unified', ...guard, async (req, res) => {
+  try {
+    const access = await inboxAccess(req);
+    const where = [];
+    const params = [req.tenantId];
+    const scope = threadScopeSql(access);
+    if (scope.sql) { where.push(scope.sql); params.push(...scope.params); }
+    where.push('t.status = ?'); params.push(req.query.archive === '1' ? 'closed' : 'open');
+    const department = String(req.query.department || '');
+    if (Object.prototype.hasOwnProperty.call(DEPARTMENT_LABEL, department)) { where.push("COALESCE(t.department, 'sales') = ?"); params.push(department); }
+    const assignee = String(req.query.assignee || '').trim();
+    if (assignee === 'mine') { where.push('t.assigned_staff_id = ?'); params.push(me(req)); }
+    else if (assignee === 'none') where.push('t.assigned_staff_id IS NULL');
+    else if (assignee && access.wide) { where.push('t.assigned_staff_id = ?'); params.push(assignee.slice(0, 64)); }
+    if (PLATFORMS.includes(req.query.platform)) { where.push('t.platform = ?'); params.push(req.query.platform); }
+    const q = String(req.query.q || '').trim().slice(0, 60);
+    if (q) {
+      const like = `%${q.replace(/[\\%_]/g, m => `\\${m}`)}%`;
+      where.push('(t.contact_name LIKE ? OR t.contact_key LIKE ? OR l.name LIKE ? OR s.name LIKE ? OR l.phone LIKE ? OR s.phone LIKE ?)');
+      params.push(like, like, like, like, like, like);
+    }
+    const [[rows], [[{ total }]]] = await Promise.all([
+      pool.query(`SELECT ${THREAD_COLUMNS} FROM inbox_threads t ${THREAD_JOINS} WHERE t.tenant_id = ? AND ${where.join(' AND ')} ORDER BY t.last_message_at DESC LIMIT 100`, params),
+      pool.query(`SELECT COUNT(*) AS total FROM inbox_threads t ${THREAD_JOINS} WHERE t.tenant_id = ? AND ${where.join(' AND ')}`, params),
+    ]);
+    res.json({ conversations: rows.map(present), total: Number(total) || 0, departments: DEPARTMENT_LABEL, seesAll: access.wide });
+  } catch (error) { fail(res, error, '[team-inbox unified]'); }
+});
+
+/** Forward a conversation to another department (a ticket's departments). Whoever oversees the inbox, or the agent who has it. */
+router.post('/api/admin/team-inbox/threads/:id/department', ...guard, async (req, res) => {
+  try {
+    const thread = await visibleThread(req, req.params.id);
+    if (!(await inboxAccess(req)).wide && thread.assigned_staff_id !== me(req)) {
+      throw refuse(403, 'استلم المحادثة الأول عشان تقدر تحوّلها', 'NOT_OWNER');
+    }
+    const department = String(req.body?.department || '');
+    if (!Object.prototype.hasOwnProperty.call(DEPARTMENT_LABEL, department)) throw refuse(400, 'القسم مش معروف', 'UNKNOWN_DEPARTMENT');
+    await pool.query('UPDATE inbox_threads SET department=? WHERE tenant_id=? AND id=?', [department, req.tenantId, thread.id]);
+    res.json({ ok: true, department, label: DEPARTMENT_LABEL[department] });
+  } catch (error) { fail(res, error, '[team-inbox department]'); }
 });
 
 /** The badges: what is waiting on me, and what nobody has taken. */

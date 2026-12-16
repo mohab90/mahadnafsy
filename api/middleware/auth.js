@@ -1,4 +1,5 @@
 'use strict';
+const { requestToken } = require('../lib/requestToken');
 const logger = require('../lib/logger');
 // ── Auth Middleware ───────────────────────────────────────────────────────────
 const jwt  = require('jsonwebtoken');
@@ -12,12 +13,7 @@ const { writeAuditEvent } = require('../lib/auditTrail');
 // against production confirms it — so nothing is open today. It opens the day a
 // key pair is introduced for anything, because a token signed HS256 using that
 // public key as its secret then verifies as though it were RS256.
-const {
-  listEnv,
-  PLATFORM_ADMIN_EMAILS,
-  PLATFORM_ADMIN_UIDS,
-  isPlatformAdminIdentity,
-} = require('../lib/platformAccess');
+const { listEnv } = require('../lib/envList');
 const {
   findActiveStaff: findTenantStaff,
   getTrustedTenantId,
@@ -34,7 +30,7 @@ const { getMfaPolicy, policyRequiresStaff } = require('../lib/mfaPolicy');
 const { getClientIp, hashClientIp } = require('../lib/clientContext');
 const { loadPreviewTarget } = require('../lib/staffPreview');
 
-// Lower-cased on both sides, like PLATFORM_ADMIN_EMAILS: an owner written
+// Lower-cased on both sides: an owner written
 // «Name@Gmail.com» in the environment was never recognised, because the token's
 // address is lower-case.
 const ADMIN_EMAILS = listEnv('ADMIN_EMAILS', value => value.toLowerCase());
@@ -42,11 +38,8 @@ const isAdminEmail = email => ADMIN_EMAILS.includes(String(email || '').trim().t
 const ADMIN_UIDS = listEnv('ADMIN_UIDS');
 const { DEFAULT_TENANT_ID } = require('../lib/tenantScope');
 
-// ADMIN_EMAILS / ADMIN_UIDS name the original institute's owners. They used to
-// count in every institute, so an account elsewhere that carried one of those
-// emails — set by that institute's own credential editor or HR screen — became
-// a full administrator there. Platform operators have their own list
-// (PLATFORM_ADMIN_EMAILS); this one stops at the original institute.
+// ADMIN_EMAILS / ADMIN_UIDS name the institute's owners, and count only in the
+// institute's own tenant.
 function isInstituteOwner({ email, uid, tenantId } = {}) {
   if (String(tenantId || DEFAULT_TENANT_ID) !== DEFAULT_TENANT_ID) return false;
   return isAdminEmail(email) || (!!uid && ADMIN_UIDS.includes(String(uid)));
@@ -161,38 +154,6 @@ function identityEmail(payload, identity) {
 // cannot remain valid behind a process-local cache.
 function invalidateIdentity() {}
 
-async function requirePlatformAdmin(req, res, next) {
-  const allowed = isPlatformAdminIdentity(req.user);
-  if (!allowed) {
-    writeAuditEvent({
-      action: 'platform_access_denied',
-      entityType: 'control_plane',
-      entityId: `${req.method} ${req.originalUrl || req.path || ''}`.slice(0, 255),
-      severity: 'warning',
-      metadata: { method: req.method, path: req.originalUrl || req.path || '' },
-      req,
-    }).catch(error => logger.error('[requirePlatformAdmin audit denied]', error.message));
-    return res.status(403).json({ error: 'Platform administrator only', code: 'PLATFORM_ADMIN_REQUIRED' });
-  }
-
-  req.isPlatformAdmin = true;
-  if (!await enforceMfa(req, res, null, [], true)) return;
-  try {
-    await writeAuditEvent({
-      action: 'platform_access_granted',
-      entityType: 'control_plane',
-      entityId: `${req.method} ${req.originalUrl || req.path || ''}`.slice(0, 255),
-      severity: ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? 'info' : 'critical',
-      metadata: { method: req.method, path: req.originalUrl || req.path || '' },
-      req,
-    });
-    return next();
-  } catch (error) {
-    logger.error('[requirePlatformAdmin audit]', error.message);
-    return res.status(503).json({ error: 'Platform audit unavailable', code: 'PLATFORM_AUDIT_REQUIRED' });
-  }
-}
-
 // The saved grid always travels with the record: a manager is held to it wherever a guard asks (isGridBound), and the admin-only guards used to load a record without it,
 // so a permission check after them saw a manager with no grid and let him through.
 async function findActiveStaff(req, email) {
@@ -209,11 +170,7 @@ async function findActiveStaff(req, email) {
  * mere presence of an authToken cookie used to be enough for the larger limit.
  */
 function hasSignedToken(req) {
-  const cookieMatch = (req.headers.cookie || '').match(/(?:^|;\s*)authToken=([^;]+)/);
-  const header = req.headers.authorization || '';
-  let token = null;
-  try { token = cookieMatch ? decodeURIComponent(cookieMatch[1]) : null; } catch { token = null; }
-  if (!token && header.startsWith('Bearer ')) token = header.slice(7);
+  const token = requestToken(req);
   if (!token) return false;
   try {
     const payload = verifyOnce(req, token, JWT_SECRET);
@@ -225,14 +182,7 @@ function hasSignedToken(req) {
 
 // Optional auth — populates req.user if a valid token is present, but never rejects
 async function optionalAuth(req, res, next) {
-  let token = null;
-  const cookieHeader = req.headers.cookie || '';
-  const cookieMatch = cookieHeader.match(/(?:^|;\s*)authToken=([^;]+)/);
-  if (cookieMatch) token = decodeURIComponent(cookieMatch[1]);
-  if (!token) {
-    const header = req.headers.authorization || '';
-    token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  }
+  const token = requestToken(req);
   if (token) {
     try {
       const payload = verifyOnce(req, token, JWT_SECRET);
@@ -288,8 +238,9 @@ async function applyPreviewUnchecked(req, res) {
   const method = String(req.method || 'GET').toUpperCase();
   if (path.startsWith('/api/auth/') && method !== 'GET') return true;
   // The owner, or an account whose job is ADMIN (the button is theirs, so the reads behind it are too).
+  const previewerIsOwner = isInstituteOwner({ email: req.user.email, uid: req.user.uid, tenantId: req.user.tenant_id });
   const previewer = mayPreviewAccounts({
-    isOwner: isInstituteOwner({ email: req.user.email, uid: req.user.uid, tenantId: req.user.tenant_id }),
+    isOwner: previewerIsOwner,
     role: (await findActiveStaff(req, req.user.email).catch(() => null))?.role,
   });
   if (!previewer) {
@@ -305,6 +256,11 @@ async function applyPreviewUnchecked(req, res) {
     res.status(404).json({ error: 'الموظف ده مالوش حساب دخول يتعاين', code: 'PREVIEW_NO_LOGIN' });
     return false;
   }
+  // The owner's own account is read only by the owner: an administrator could open it in preview (QA 20).
+  if (!previewerIsOwner && isInstituteOwner({ email: target.staff.email, uid: target.loginId, tenantId: req.user.tenant_id })) {
+    res.status(403).json({ error: 'حساب المالك ميتعاينش', code: 'PREVIEW_OWNER_ACCOUNT' });
+    return false;
+  }
   req.previewBy = { uid: req.user.uid, email: req.user.email };
   req.isPreview = true;
   req.user = { ...req.user, uid: target.loginId, email: target.staff.email, name: target.staff.name, is_staff: true };
@@ -313,14 +269,7 @@ async function applyPreviewUnchecked(req, res) {
 
 async function requireAuth(req, res, next) {
   if (req.user?.uid && req.user?.tenant_id === req.tenantId) return next();
-  let token = null;
-  const cookieHeader = req.headers.cookie || '';
-  const cookieMatch = cookieHeader.match(/(?:^|;\s*)authToken=([^;]+)/);
-  if (cookieMatch) token = decodeURIComponent(cookieMatch[1]);
-  if (!token) {
-    const header = req.headers.authorization || '';
-    token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  }
+  const token = requestToken(req);
   if (!token) return res.status(401).json({ error: 'Unauthorized' });
   try {
     const payload = verifyOnce(req, token, JWT_SECRET);
@@ -633,9 +582,9 @@ function requireAnyPermission(...permissions) {
 }
 
 module.exports = {
-  ADMIN_EMAILS, ADMIN_UIDS, PLATFORM_ADMIN_EMAILS, PLATFORM_ADMIN_UIDS,
-  ROLE_DEFAULT_PERMISSIONS_BE, holdsOwnerPowers, mayPreviewAccounts, isInstituteOwner, isOwnerAddress, isOwnerRequest, isPlatformAdminIdentity,
-  hasSignedToken, optionalAuth, requireAuth, requireAdmin, requireSuperAdmin, requirePlatformAdmin,
+  ADMIN_EMAILS, ADMIN_UIDS,
+  ROLE_DEFAULT_PERMISSIONS_BE, holdsOwnerPowers, mayPreviewAccounts, isInstituteOwner, isOwnerAddress, isOwnerRequest,
+  hasSignedToken, optionalAuth, requireAuth, requireAdmin, requireSuperAdmin,
   requireAdminOrOnlineManager, requireAdminOrOnlineManagerOrCollection,
   requireAdminOrStaff, requirePermission, requirePermissionOrSelf, requirePermissionOrOwnRows, requireSelfScope, requireChannel,
   requireAnyPermission, enforceMfa, invalidateIdentity, applyPreview,

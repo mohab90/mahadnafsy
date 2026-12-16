@@ -1,5 +1,5 @@
 // The orders screen's props and constants, shared by its views.
-import type { Bundle, Course, OrderItem, StaffMember, SubscriberItem } from '../../../../types';
+import type { Bundle, Course, OrderItem, StaffMember } from '../../../../types';
 import { type IncomingTransfer } from './IncomingTransfers';
 
 export type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;

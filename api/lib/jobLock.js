@@ -14,7 +14,7 @@ const logger = require('./logger');
  * second instance, staging pointed at the same DB). A named lock that is not
  * waited for lets the first run it and the other skip this round.
  *
- * Same mechanism as lib/scheduledTenants.js forEachActiveTenant.
+ * Same mechanism as lib/scheduledJob.js runScheduled.
  */
 async function withJobLock(name, fn, db = pool) {
   // Per database: named locks are server-wide (lib/lockName.js).

@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * 1 Dec 2026, the owner: «في دفعات بتتسجل مش بتظهر في حساب الشهاده». A site order is paid by card, by a receipt, or confirmed on the orders screen. Whichever it was:
  * a certificate's payment carries its request and the request takes the money; the money is the client's the order names; one entry of an instalment plan is paid on
@@ -109,7 +110,7 @@ test('an order for one instalment of a plan pays that instalment on the plan', {
 });
 
 test('a consultation\'s order settles the consultation', { skip }, async () => {
-  await pool.query("INSERT INTO consultations (id, tenant_id, client_name, session_date, status, order_id) VALUES ('con-op', ?, 'عميلة', '2026-12-20 10:00:00', 'PENDING', 'ord-op-6')", [T]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR INSERT INTO consultations (id, tenant_id, client_name, session_date, status, order_id) VALUES ('con-op', ?, 'عميلة', '2026-12-20 10:00:00', 'PENDING', 'ord-op-6')", [T]);
   await order('ord-op-6', 'CONSULTATION', 'consultation', 300);
   await confirm('ord-op-6');
   assert.ok((await one("SELECT paid_at FROM consultations WHERE id='con-op'")).paid_at, 'it is not left unpaid');

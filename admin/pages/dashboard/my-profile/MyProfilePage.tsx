@@ -6,7 +6,7 @@ import {
 import { TabErrorBoundary } from '../../../../shared/ui/TabErrorBoundary';
 import { cairoDateTime } from '../../../../shared/cairoDate';
 import { ROLE_LABELS, type RoleKey } from '../../../constants/permissions';
-import type { LeadItem, StaffMember, SubscriberItem } from '../../../types';
+import type { StaffMember } from '../../../types';
 import { StaffHomeTab } from '../lazyTabs';
 import type { TabKey } from '../navigation';
 import MyWorkRecordPanel from '../staff-settings/MyWorkRecordPanel';

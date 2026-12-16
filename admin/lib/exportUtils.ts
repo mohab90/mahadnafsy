@@ -113,17 +113,6 @@ export async function exportToPDF<T extends Record<string, unknown>>(
   doc.save(`${opts.filename}.pdf`);
 }
 
-// ── Convenience: export both ──────────────────────────────────────────────────
-async function exportData<T extends Record<string, unknown>>(
-  rows: T[],
-  columns: ExportColumn[],
-  opts: ExportOptions,
-  format: 'pdf' | 'excel' | 'both' = 'excel',
-): Promise<void> {
-  if (format === 'excel' || format === 'both') await exportToExcel(rows, columns, opts);
-  if (format === 'pdf'   || format === 'both') await exportToPDF(rows, columns, opts);
-}
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 export const fmtCurrency = (v: unknown, currency = 'EGP') =>
   `${Number(v || 0).toLocaleString('ar-EG-u-nu-latn')} ${currency}`;

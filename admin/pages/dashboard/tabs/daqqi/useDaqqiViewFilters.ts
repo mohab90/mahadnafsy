@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useRememberedState } from '../../../../lib/rememberedState';
 
 export const useDaqqiViewFilters = () => {

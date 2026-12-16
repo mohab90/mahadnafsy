@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Modal } from '../../../../shared/ui/Modal';
-import { UserMinus, Plus, X, Check, RefreshCw } from 'lucide-react';
+import { UserMinus, Plus, Check, RefreshCw } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { roleLabel } from '../../../constants/permissions';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';

@@ -61,14 +61,8 @@ async function checkSchema() {
     'subscribers',
     'leads',
     'tenants',
-    'saas_plans',
-    'tenant_subscriptions',
   ];
   for (const table of requiredTables) await requireTable(table);
-
-  if (!(await tableExists('feature_flags')) && !(await tableExists('tenant_feature_flags'))) {
-    fail('missing feature flags table', 'No feature_flags or tenant_feature_flags table exists.');
-  }
 }
 
 async function checkFinanceIntegrity() {
@@ -185,12 +179,6 @@ async function checkTenantAndJourneyIntegrity() {
 
   const activeTenants = await scalar("SELECT COUNT(*) AS c FROM tenants WHERE status = 'active'");
   if (activeTenants < 1) fail('no active tenant', 'At least one active tenant is required.');
-
-  const activePlans = await scalar("SELECT COUNT(*) AS c FROM saas_plans WHERE is_active = 1");
-  if (activePlans < 1) fail('no active SaaS plan', 'At least one active plan is required.');
-
-  const activeSubscriptions = await scalar("SELECT COUNT(*) AS c FROM tenant_subscriptions WHERE status IN ('trialing','active')");
-  if (activeSubscriptions < 1) fail('no active tenant subscription', 'At least one active tenant subscription is required.');
 
   if (!(await tableExists('audit_logs'))) {
     warn('audit logs table not found', 'Recommended before enterprise production for finance/security traceability.');

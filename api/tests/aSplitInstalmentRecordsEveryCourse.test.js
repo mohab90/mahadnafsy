@@ -39,10 +39,14 @@ const draft = {
 
 test('one instalment over three courses records three instalments, each on its course', { skip: !handlers }, async () => {
   const recorded = [];
+  // How many items each whole-receipt save carried (13 Dec 2026: a receipt is saved whole or not at all).
+  const receipts = [];
+  recorded.receipts = receipts;
   await handlers.handleSubPaymentFn(draft, {
     subPayRow: client, subscribers: [client], bundles: [{ id: 'b-9', title: 'مسار', courses: [{ id: 'c-3' }], price: { EGP: 9000 } }],
     courses: [], content: {},
     recordSubscriberPayment: async (_id, payment) => { recorded.push(payment); return { status: 'paid' }; },
+      recordSubscriberReceipt: async (_id, payments) => { receipts.push(payments.length); recorded.push(...payments); return payments.map(() => ({ status: 'paid' })); },
     reloadSubscribers: async () => {}, notify: () => {}, currentStaff: { id: 'st-1', name: 'Fatma' },
   });
   const instalments = recorded.filter(payment => payment.paymentType === 'course');

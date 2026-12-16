@@ -43,7 +43,7 @@ async function insertRefundRow(conn, {
   // Out of a payment in riyals or dollars, the refund is that payment's own pounds, in proportion — never today's rate: a full refund of 1,000 riyals
   // booked at 13,000 and refunded at 13,500 read as a 500 loss on money that all went back (7 Dec 2026 review, L2).
   const [[source]] = sourcePaymentId && String(currency || 'EGP').toUpperCase() !== 'EGP'
-    ? await conn.query('SELECT amount, amount_egp, currency FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [sourcePaymentId, tenantId])
+    ? await conn.query('SELECT amount, amount_egp, currency, fx_source FROM payments WHERE id=? AND tenant_id=? LIMIT 1', [sourcePaymentId, tenantId])
     : [[null]];
   const sameMoney = source && String(source.currency || 'EGP').toUpperCase() === String(currency || 'EGP').toUpperCase()
     && Number(source.amount) > 0 && Number(source.amount_egp) > 0;
@@ -69,6 +69,9 @@ async function insertRefundRow(conn, {
     paymentId: refundId, amount: -amount, currency: currency || 'EGP',
     payType: paymentType || 'OTHER', date, actor, tenantId,
     branch: branch || null, branchId: branchId || null,
+    // The pounds worked out above stay the refund's: the journal used to set them again at today's rate. A card payment charged in pounds hands its
+    // mark on, so the refund leaves the Paymob box in pounds as the payment came into it (lib/boxBalances.js).
+    ...(sameMoney && Number.isFinite(Number(egp)) && egp !== null ? { knownEgp: -Math.abs(Number(egp)), knownEgpSource: source.fx_source === 'paymob_charge' ? 'paymob_charge' : 'source_payment' } : {}),
   }, conn);
   await optionalStep(conn.query(
     `INSERT INTO refunds (id, tenant_id, payment_id, subscriber_id, amount, currency, reason,
@@ -93,8 +96,9 @@ async function applyUnlinkedRefund({ subscriberId, item, refundAmount, refundCur
     error.status = 400;
     throw error;
   }
+  // The client's row is locked so two refunds decided at the same moment are checked one after the other.
   const [[subscriber]] = await conn.query(
-    'SELECT branch, branch_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, tenantId]);
+    'SELECT branch, branch_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE', [subscriberId, tenantId]);
   if (!subscriber) {
     const error = new Error('العميل غير موجود');
     error.status = 404;
@@ -104,6 +108,20 @@ async function applyUnlinkedRefund({ subscriberId, item, refundAmount, refundCur
   await assertWritable(refundDate, conn, tenantId);
   const key = String(item || '');
   const bundleId = key.startsWith('bundle:') ? key.slice(7) : null;
+  // No more goes back than the client's money still in: what they paid on the item (or at all, with no item), less every refund already
+  // written, read when the refund is decided. Two requests with no payment named could both be approved and pay out twice (QA 27).
+  const itemTerm = bundleId ? 'AND bundle_id=?' : (key ? "AND course_id=? AND (payment_type IS NULL OR payment_type IN ('COURSE','BUNDLE','OTHER'))" : '');
+  const [[held]] = await conn.query(
+    `SELECT COALESCE(SUM(amount), 0) AS net FROM payments
+      WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL AND status IN ('paid','confirmed') AND UPPER(COALESCE(currency,'EGP'))=? ${itemTerm}`,
+    [tenantId, subscriberId, String(refundCurrency || 'EGP').toUpperCase(), ...(bundleId ? [bundleId] : (key ? [key] : []))]);
+  const net = Math.round((Number(held?.net) || 0) * 100) / 100;
+  if (amount - net > 0.01) {
+    const error = new Error(`مبلغ الاسترداد أكبر من صافي المدفوع (${Math.max(0, net)})`);
+    error.status = 409;
+    error.code = 'REFUND_MORE_THAN_PAID';
+    throw error;
+  }
   const refundPaymentId = await insertRefundRow(conn, {
     tenantId, subscriberId, courseId: bundleId ? null : (key || null), bundleId,
     amount, currency: refundCurrency, paymentType: bundleId ? 'BUNDLE' : (key ? 'COURSE' : 'OTHER'), method,
@@ -165,33 +183,63 @@ async function refundRoom(conn, tenantId, pay, requested) {
 }
 
 
-// A commission that has already been PAID cannot be cancelled or scaled — the
-// money has left. The refund used to touch only PENDING and INCLUDED rows, so a
-// rep kept the full commission on a sale the customer then got back, with
-// nothing to say so. It is taken back as an approved deduction in the month the
-// refund happens, which the next payroll run subtracts (payroll.js reads
-// employee_bonuses type 'deduction'). `share` is the part of the payment that
-// went back: 1 for all of it.
+// A commission or an instructor's fee that has already been PAID cannot be
+// cancelled or scaled — the money has left. It is taken back as an approved
+// deduction in the month the refund happens, which the next payroll run
+// subtracts (payroll.js reads employee_bonuses type 'deduction').
+//
+// `share` is the part of what was STILL REFUNDABLE that goes back now (1 for
+// all of it). Each row is taken back from what is left of it after the earlier
+// claw-backs (QA 41): measured against the original payment, a row that was
+// scaled down by an earlier refund and paid afterwards gave back half of what
+// it should (two refunds of 50% took back 25 of a 50 commission), and a paid
+// instructor's fee was never taken back at all. Every claw-back row names the
+// row it came from (source 'CLAWBACK', calc_json), so the next refund knows
+// what is already back; the commission rows written before this carry only
+// their reason, which is matched too.
+async function clawedSoFar(conn, { tenantId, kind, row, paymentId }) {
+  const [[got]] = await conn.query(
+    `SELECT COALESCE(SUM(amount), 0) AS back FROM employee_bonuses
+      WHERE tenant_id=? AND staff_id=? AND type='deduction'
+        AND ((source='CLAWBACK' AND JSON_VALUE(calc_json, '$.kind')=? AND JSON_VALUE(calc_json, '$.rowId')=?)
+          OR (? = 'commission' AND source IS NULL AND reason LIKE ?))`,
+    [tenantId, row.staff_id, kind, row.id, kind, `استرجاع عمولة اتصرفت قبل كده — دفعة ${paymentId} %`],
+  );
+  return Number(got?.back) || 0;
+}
+
 async function clawBackPaidCommission(conn, { tenantId, paymentId, share, actor, refundDate, reason }) {
-  let rows = [];
+  const part = Math.min(1, Math.max(0, Number(share) || 0));
+  let commissions = [];
+  let fees = [];
   try {
-    [rows] = await conn.query(
-      "SELECT id, staff_id, commission_amount FROM crm_commissions WHERE payment_id=? AND tenant_id=? AND status='PAID'",
+    [commissions] = await conn.query(
+      "SELECT id, staff_id, commission_amount AS amount FROM crm_commissions WHERE payment_id=? AND tenant_id=? AND status='PAID'",
+      [paymentId, tenantId],
+    );
+    [fees] = await conn.query(
+      "SELECT id, staff_id, total_amount AS amount, currency FROM instructor_fees WHERE source_payment_id=? AND tenant_id=? AND status='paid'",
       [paymentId, tenantId],
     );
   } catch (_) { return 0; }
   const month = Number(String(refundDate).slice(5, 7));
   const year = Number(String(refundDate).slice(0, 4));
+  const why = reason ? ` (${String(reason).slice(0, 120)})` : '';
   let clawed = 0;
-  for (const row of rows || []) {
-    const amount = Math.round(Number(row.commission_amount) * Math.min(1, Math.max(0, share)) * 100) / 100;
+  const rows = [
+    ...(commissions || []).map(row => ({ kind: 'commission', row, label: `استرجاع عمولة اتصرفت قبل كده — دفعة ${paymentId}` })),
+    ...(fees || []).map(row => ({ kind: 'instructor_fee', row, label: `استرجاع أتعاب محاضر اتصرفت قبل كده — دفعة ${paymentId}` })),
+  ];
+  for (const { kind, row, label } of rows) {
+    const left = Math.max(0, Number(row.amount) - await clawedSoFar(conn, { tenantId, kind, row, paymentId }));
+    const amount = Math.round(left * part * 100) / 100;
     if (!(amount > 0)) continue;
     await conn.query(
-      `INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, status, currency, reason, for_month, for_year, created_by, approved_by, approved_at)
-       VALUES (?,?,?,'deduction',?,'APPROVED','EGP',?,?,?,?,?,NOW())`,
-      [uuidv4(), tenantId, row.staff_id, amount,
-        `استرجاع عمولة اتصرفت قبل كده — دفعة ${paymentId} اتردّ منها ${Math.round(Math.min(1, share) * 100)}%${reason ? ` (${String(reason).slice(0, 120)})` : ''}`,
-        month, year, actor || null, actor || null],
+      `INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, status, currency, reason, for_month, for_year, created_by, approved_by, approved_at, source, calc_json)
+       VALUES (?,?,?,'deduction',?,'APPROVED',?,?,?,?,?,?,NOW(),'CLAWBACK',?)`,
+      [uuidv4(), tenantId, row.staff_id, amount, ['EGP', 'SAR', 'USD'].includes(row.currency) ? row.currency : 'EGP',
+        `${label} — اترجع ${Math.round(part * 100)}% من الباقي${why}`,
+        month, year, actor || null, actor || null, JSON.stringify({ kind, rowId: row.id, paymentId })],
     );
     clawed += amount;
   }
@@ -261,6 +309,9 @@ async function revokeAccessWithoutOtherGrant(conn, { tenantId, pay, actor }) {
        WHERE p.tenant_id=? AND p.subscriber_id=? AND p.id<>?
          AND p.status IN ('paid','confirmed') AND p.deleted_at IS NULL AND p.amount > 0
          AND (p.payment_type IS NULL OR p.payment_type IN ('COURSE','BUNDLE','OTHER'))
+         -- A payment whose money all went back grants nothing: refunding every payment of a course in turn left it open (QA 27).
+         AND p.amount + COALESCE((SELECT SUM(r.amount) FROM payments r WHERE r.tenant_id=p.tenant_id AND r.refund_of_payment_id=p.id
+                                    AND r.deleted_at IS NULL AND r.status IN ('paid','confirmed')), 0) > 0.01
          AND (p.course_id=? OR EXISTS (
            SELECT 1 FROM bundle_courses bc
             WHERE bc.tenant_id=p.tenant_id AND bc.bundle_id=p.bundle_id AND bc.course_id=?
@@ -300,7 +351,7 @@ async function refundOnCertificate(conn, { tenantId, pay, refundId = null }) {
 // has already row-locked and updated the refund_requests row itself — this
 // only handles the payment-side reversal. Returns { journalId, orderUpdated }
 // or null if there was no linked payment to reverse.
-async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refundCurrency, tenantId, actor, reason = null, box = null }, conn) {
+async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refundCurrency, tenantId, actor, reason = null, box = null, gatewayConfirmed = false }, conn) {
   if (!paymentId) return null;
 
   const [[pay]] = await conn.query(
@@ -315,7 +366,9 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
     error.status = 409;
     throw error;
   }
-  if (/paymob/i.test(`${pay.payment_method || ''} ${pay.source || ''}`)) {
+  // A refund the desk opens on a card payment is not sent back through Paymob, so it stays refused. One Paymob itself reported
+  // (lib/paymobReview.js, a request opened by the gateway) already went back to the card, and booking it is what the accounts need.
+  if (/paymob/i.test(`${pay.payment_method || ''} ${pay.source || ''}`) && !gatewayConfirmed) {
     const error = new Error('Paymob refunds are suspended until the gateway review is complete');
     error.status = 409;
     throw error;
@@ -385,7 +438,7 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
     // The commission follows the money that stayed. The enrolment does not
     // move: the customer has paid for part of this course and keeps it.
     await clawBackPaidCommission(conn, {
-      tenantId, paymentId: pay.id, share: refundedAmount / (paidAmount || 1), actor, refundDate, reason,
+      tenantId, paymentId: pay.id, share: refundedAmount / (refundable || 1), actor, refundDate, reason,
     });
     // Of what is left to refund, not of the original: the commission already
     // carries the earlier refunds.

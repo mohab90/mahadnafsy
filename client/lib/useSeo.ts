@@ -99,7 +99,9 @@ export function useSeo({ title: ownTitle, description: ownDescription, path, ima
 
 /** Markup out, one readable sentence in — for descriptions built from rich text. */
 export function seoSummary(html: string | undefined | null, fallback: string, limit = 180): string {
-  const text = String(html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ')
+  // A half tag left at the end by a cut («… <b») and an escaped tag go too, as in api/lib/seoPages.js plainText.
+  const text = String(html || '').replace(/<[^>]*>/g, ' ').replace(/<\/?[a-z][^<>]*$/i, ' ')
+    .replace(/&lt;\/?[a-z][^&]*?(&gt;|$)/gi, ' ').replace(/&nbsp;/g, ' ')
     .replace(/\s+/g, ' ').trim();
   if (!text) return fallback;
   if (text.length <= limit) return text;

@@ -28,7 +28,7 @@ async function post(who, subscriber, payment) {
   assert.ok(layer);
   const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(payload) { this.body = payload; return this; }, set() { return this; } };
   seq += 1;
-  const req = { params: {}, body: { subscriber_id: subscriber, payment: { currency: 'EGP', paymentMethod: 'كاش', status: 'paid', transactionId: `TX-PP-${seq}`, ...payment } }, query: {}, headers: {}, tenantId: T, user: { uid: 'u', email: 'boss@example.test' }, ip: '127.0.0.1', get: () => undefined, ...who };
+  const req = { params: {}, body: { subscriber_id: subscriber, payment: { currency: 'EGP', paymentMethod: 'كاش', status: 'paid', transactionId: `TX-PP-${seq}`, sameDayTwinConfirmed: true, ...payment } }, query: {}, headers: {}, tenantId: T, user: { uid: 'u', email: 'boss@example.test' }, ip: '127.0.0.1', get: () => undefined, ...who };
   for (const handle of layer.route.stack.map(entry => entry.handle).filter(fn => !['requireAuth', 'requireAdminOrStaff'].includes(fn.name))) {
     let advanced = false;
     await handle(req, res, () => { advanced = true; });

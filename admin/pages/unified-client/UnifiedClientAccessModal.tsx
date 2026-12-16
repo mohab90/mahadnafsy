@@ -3,7 +3,7 @@ import React from 'react';
 import { BookOpen, Shield } from 'lucide-react';
 import { Modal } from '../../../shared/ui/Modal';
 
-import type { Course, CourseAccessSetting, SubscriberItem } from '../../types';
+import type { Course, SubscriberItem } from '../../types';
 import { normalizeAccess } from './constants';
 import { coursePaymentState } from './coursePaymentState';
 
@@ -67,7 +67,6 @@ export function UnifiedClientAccessModal({
               <p className="text-sm">لا يوجد كورسات مسجلة</p>
             </div>
           ) : subscriber.enrolledCourseIds.map(courseId => {
-            const course = courses.find(item => item.id === courseId);
             const access = normalizeAccess(subscriber.courseAccess?.[courseId]);
             const totalLectures = getCourseLectures(courseId).length;
             const watched = Number(subscriber.lectureProgress?.[courseId]) || 0;

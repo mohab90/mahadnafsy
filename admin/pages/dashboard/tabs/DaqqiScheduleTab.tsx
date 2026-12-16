@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState } from 'react';
 import { cairoDateOnly, cairoWeekStart, cairoDaysAhead } from '../../../../shared/cairoDate';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -7,8 +7,7 @@ import {
 } from 'lucide-react';
 import { useSiteData } from '../../../context/SiteDataContext';
 import type {
-  DaqqiDayOfWeek, DaqqiRound, DaqqiTimeSlot,
-  PaymentHistoryEntry, PaymentItemType, CommunicationRecord,
+  DaqqiDayOfWeek, DaqqiRound, CommunicationRecord,
   SubscriberItem,
 } from '../../../types';
 import { DaqqiScheduleHeader } from './daqqi/DaqqiScheduleHeader';
@@ -16,7 +15,6 @@ import DokkiCertificateRequestsPanel from './DokkiCertificateRequestsPanel';
 import { DaqqiOverviewStrip } from './daqqi/DaqqiOverviewStrip';
 import { ClientContactDialog } from '../../unified-client/ClientContactLog';
 import { housingOutcome } from '../../../lib/daqqiHousing';
-import { daqqiRuleMessage } from '../../../context/site-data-hooks/useDaqqiRoundsState';
 import { DaqqiRoundEditorModal } from './daqqi/DaqqiRoundEditorModal';
 import { blankPaymentDraft, type PaymentDraft } from '../../../components/PaymentModal';
 import { createClientWithPayment } from '../../../lib/createClientWithPayment';
@@ -38,7 +36,6 @@ import {
 } from './daqqi/daqqiScheduleUtils';
 import { fetchClientsByIds, useClientsByIds } from '../useClientsByIds';
 import { useDokkiOverview } from './daqqi/useDokkiClients';
-import { adminAuthHeaders } from '../../../lib/adminAuthHeaders';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 
 import { DaqqiNewRoundModal } from './daqqi/DaqqiNewRoundModal';
@@ -71,13 +68,13 @@ interface Props {
   createRoundRef?: React.MutableRefObject<(() => void) | null>;
   branchFilter?: string;
 }
-const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateRound, requirePaymentApproval, onRoundUpdate, onRoundCreate, createRoundRef, branchFilter }) => {
+const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateRound, requirePaymentApproval, onRoundUpdate, onRoundCreate, createRoundRef }) => {
   const navigate = useNavigate();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const {
-    courses, bundles, therapists, staffMembers, updateSubscriber, addSubscriber, recordSubscriberPayment, reloadSubscribers,
+    courses, bundles, therapists, staffMembers, recordSubscriberPayment, recordSubscriberReceipt, reloadSubscribers,
     daqqiRounds: ctxRounds, addDaqqiRound: ctxAddDaqqiRound, updateDaqqiRound: ctxUpdateDaqqiRound,
-    deleteDaqqiRound, transferDaqqiAttendee, bookDaqqiAttendee, bulkSetDaqqiRounds, content, authUser, isAdmin, currentStaff,
+    deleteDaqqiRound, transferDaqqiAttendee, bookDaqqiAttendee, bulkSetDaqqiRounds, isAdmin, currentStaff,
   } = useSiteData();
 
   // «خلي مسار واحد اللى بيظهر تحت الكورسات … او اقدر اختار»: the one path
@@ -291,19 +288,13 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
     if (!amount || amount <= 0) return;
     const entries = buildDaqqiPaymentEntries(daqqiPayDraft, amount, physicalBranch.key, { courses, bundles });
     // The server decides what is confirmed as it is typed: only cash into the Dokki box (14 Nov 2026). The message follows its answer, not the account's role.
-    let waitingForReview = false;
-    try {
-      for (const entry of entries) {
-        const saved = await recordSubscriberPayment(
-          daqqiPayModal.subscriberId,
-          entry as unknown as Record<string, unknown>,
-        );
-        if (saved?.approvalRequired) waitingForReview = true;
-      }
-    } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر تسجيل الدفعة.');
-      return;
-    }
+    // The lines are one receipt, saved whole or not at all (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»). A refusal is
+    // thrown, so the dialog stays open with the reason and shows no receipt (QA item 1), and nothing of it was recorded.
+    const lines = entries as unknown as Record<string, unknown>[];
+    const saved = lines.length > 1
+      ? await recordSubscriberReceipt(daqqiPayModal.subscriberId, lines)
+      : [await recordSubscriberPayment(daqqiPayModal.subscriberId, lines[0])];
+    const waitingForReview = saved.some(line => Boolean(line?.approvalRequired));
     // The roster's paid, pending and prior money are worked out on the server from the
     // payments themselves, so the rounds are read back — which also shows a payment
     // waiting for approval as such. This added the amount in the browser and saved the
@@ -738,6 +729,7 @@ const DaqqiScheduleTab: React.FC<Props> = ({ notify, roundsOverride, hideCreateR
             subject={{
               id: daqqiPayModal.subscriberId,
               name: paySubject?.name || daqqiPayModal.subscriberName,
+              nameEn: paySubject?.nameEn,
               phone: paySubject?.phone,
               email: paySubject?.email,
               branch: paySubject?.branch,

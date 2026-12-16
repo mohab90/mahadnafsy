@@ -38,7 +38,7 @@ function lastSixMonths(today) {
  * The orders as the dashboard reads them (normalizeOrders): lower-case status and type, the day the money counts on.
  * `orderRows`: { id, transaction_id, type, item_id, amount, currency, status, day, coupon_code } — `day` the Cairo day of
  * paid_at, else of created_at, worked out by the database (formatting 60,000 dates here cost five seconds);
- * `payRows`: { id, transaction_id, payment_type, course_id, bundle_id, amount, currency, status, day } with amount > 0,
+ * `payRows`: { id, transaction_id, payment_type, course_id, bundle_id, amount, currency, status, day }, a refund row negative,
  * `day` the payment's date (a payment's date names a day).
  */
 function combineOrders(orderRows, payRows) {
@@ -66,7 +66,8 @@ function summarizeOrders(orders, days, months) {
     for (const row of rows) {
       const key = keyOf(row);
       const entry = map.get(key.join('|')) || { key, amount: 0, count: 0 };
-      entry.amount += row.amount; entry.count += 1;
+      // A refund row takes its money off and is not an order of its own.
+      entry.amount += row.amount; entry.count += row.amount > 0 ? 1 : 0;
       map.set(key.join('|'), entry);
     }
     return [...map.values()];
@@ -81,7 +82,7 @@ function summarizeOrders(orders, days, months) {
     // Each of the six months: what was paid in it, per currency, and how many orders.
     monthly: months.map(month => ({
       month,
-      orders: paid.filter(row => row.day.startsWith(month)).length,
+      orders: paid.filter(row => row.day.startsWith(month) && row.amount > 0).length,
       amounts: group(paid.filter(row => row.day.startsWith(month)), row => [row.currency]).map(({ key, amount }) => ({ currency: key[0], amount })),
     })),
     // What each course, track and therapist took, all time.

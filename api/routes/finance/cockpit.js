@@ -176,11 +176,14 @@ router.get('/api/admin/finance/cockpit', requireAuth, requireAdminOrStaff, requi
     // ── Cross-section: posted payroll expense this month ───────────────
     // The ledger is authoritative here. Summing payroll_items.net_salary
     // included unapproved/cancelled runs and omitted employer/statutory cost.
+    // Every line on the salaries account counts, whatever posted it (13 Dec 2026, the owner: «المفروض تتحسب المرتبات»): a salary
+    // paid out of a box, a payroll run paid from a box and a salaries expense post as box withdrawals or expenses, not as 'payroll',
+    // so only advances and deductions were counted; a cancelled withdrawal credits the same account and takes itself back out.
     const [[payrollCost]] = await pool.query(`
       SELECT COALESCE(SUM(jel.debit-jel.credit), 0) AS v
       FROM journal_entries je
       JOIN journal_entry_lines jel ON jel.entry_id=je.id
-      WHERE je.tenant_id=? AND je.ref_type='payroll'
+      WHERE je.tenant_id=?
         AND je.entry_date>=? AND je.entry_date<?
         AND jel.account_code='5100'
         ${scope.branchId ? 'AND je.branch_id=?' : ''}

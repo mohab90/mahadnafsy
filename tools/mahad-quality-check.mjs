@@ -614,7 +614,7 @@ console.log('\n23. Client-identity guard (subscriber lookup by email alone)');
 // this is the difference between a working system and a silent one.
 console.log('\n24. WhatsApp number guard (country code on every address)');
 {
-  const HELPERS = ['admin/lib/whatsappLink.ts', 'client/lib/whatsappLink.ts', 'api/lib/phoneNumber.js'];
+  const HELPERS = ['shared/links/whatsappLink.ts', 'api/lib/phoneNumber.js'];
   const offenders = [];
   for (const dir of ['admin', 'client', 'api']) {
     for (const file of walk(join(ROOT, dir), null)) {

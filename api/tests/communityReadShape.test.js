@@ -85,8 +85,9 @@ test('fileType is never undefined, because the page calls a method on it', () =>
 test('both apps declare the camelCase names, which is why this is the right shape', () => {
   // The mapping is only correct relative to what the readers ask for, so the
   // readers are the other half of the assertion — and there are two of them.
+  // The shapes both apps share are declared once in shared/types/core.ts and re-exported by each app's types.ts.
   for (const types of ['admin/types.ts', 'client/types.ts']) {
-    const declared = read(types);
+    const declared = read(types) + read('shared/types/core.ts');
     for (const field of ['fileType', 'downloadUrl', 'videoUrl', 'viewsLabel', 'eventDate', 'dateLabel', 'eventType']) {
       assert.match(declared, new RegExp('\\b' + field + '\\??:'), `${types} must declare ${field}`);
     }

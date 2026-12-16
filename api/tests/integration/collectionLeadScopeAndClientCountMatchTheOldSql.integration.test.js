@@ -1,4 +1,5 @@
 'use strict';
+// Seed rows stand for data already in the database: they go in as they are, with the table links unchecked (migration 492 keys new writes only).
 /**
  * Two reads sped up at production scale (migration 430) and proved to answer exactly what they answered before, on a real MariaDB.
  *
@@ -37,7 +38,7 @@ async function sameLeadsAsBefore(label) {
 const lead = (id, cs = null) => pool.query("INSERT INTO leads (id, tenant_id, name, phone, source, status, hidden, assigned_cs_id) VALUES (?, ?, ?, ?, 'test', 'new', 0, ?)", [id, T, id, `0102${String(2000000 + ++counter)}`, cs]);
 let counter = 0;
 const client = (id, leadId, cs, extra = {}) => pool.query(
-  `INSERT INTO subscribers (id, tenant_id, name, email, phone, branch, is_active, lead_id, assigned_cs_id, assigned_sales_id, client_status, crm_json, deleted_at)
+  `SET STATEMENT foreign_key_checks=0 FOR INSERT INTO subscribers (id, tenant_id, name, email, phone, branch, is_active, lead_id, assigned_cs_id, assigned_sales_id, client_status, crm_json, deleted_at)
    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   [id, T, id, extra.email === undefined ? `${id}@csi.test` : extra.email, `0111${String(1000000 + ++counter)}`, extra.branch || 'ONLINE_EGYPT', extra.active === 0 ? 0 : 1, leadId, cs,
     extra.sales || null, extra.status === undefined ? null : extra.status, extra.crm === undefined ? null : extra.crm, extra.deleted ? new Date() : null]);
@@ -97,30 +98,30 @@ test('the collection scope names the same leads as the subquery it replaced, wha
     ['ld-client-c1', 'ld-held-by-c2', 'ld-own', 'ld-two-agree', 'ld-two-differ']);
 
   // a change of officer: the one client of a lead, then one of two
-  await pool.query("UPDATE subscribers SET assigned_cs_id=? WHERE id='s-a'", [C2]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET assigned_cs_id=? WHERE id='s-a'", [C2]);
   await sameLeadsAsBefore('officer of the only client changed');
-  await pool.query("UPDATE subscribers SET assigned_cs_id=? WHERE id='s-d'", [C2]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET assigned_cs_id=? WHERE id='s-d'", [C2]);
   await sameLeadsAsBefore('officer of one of two agreeing clients changed');
   assert.equal(await clientCs('ld-two-agree'), '*');
-  await pool.query("UPDATE subscribers SET assigned_cs_id=? WHERE id='s-c'", [C2]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET assigned_cs_id=? WHERE id='s-c'", [C2]);
   await sameLeadsAsBefore('both clients moved to the same new officer');
   assert.equal(await clientCs('ld-two-agree'), C2);
   // the officer taken off (a leaver: routes/misc/admincfg.js), the officer put on
-  await pool.query('UPDATE subscribers SET assigned_cs_id=NULL, assigned_cs_name=NULL WHERE tenant_id=? AND assigned_cs_id=?', [T, C2]);
+  await pool.query('SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET assigned_cs_id=NULL, assigned_cs_name=NULL WHERE tenant_id=? AND assigned_cs_id=?', [T, C2]);
   await sameLeadsAsBefore('an officer taken off every client');
-  await pool.query("UPDATE subscribers SET assigned_cs_id=? WHERE id IN ('s-g','s-h')", [C1]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET assigned_cs_id=? WHERE id IN ('s-g','s-h')", [C1]);
   await sameLeadsAsBefore('an officer put on clients that had none');
 
   // a client linked to another lead, unlinked, made later, deleted
-  await pool.query("UPDATE subscribers SET lead_id='ld-none' WHERE id='s-b'");
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET lead_id='ld-none' WHERE id='s-b'");
   await sameLeadsAsBefore('a client linked to another lead');
-  await pool.query("UPDATE subscribers SET lead_id=NULL WHERE id='s-e'");
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET lead_id=NULL WHERE id='s-e'");
   await sameLeadsAsBefore('a client unlinked');
   await client('s-i', 'ld-own', C2);
   await sameLeadsAsBefore('a client made on a lead held by someone else');
   await pool.query("DELETE FROM subscribers WHERE id IN ('s-f','s-i')");
   await sameLeadsAsBefore('clients deleted');
-  await pool.query("UPDATE subscribers SET deleted_at=NOW(), is_active=0 WHERE id='s-g'");
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET deleted_at=NOW(), is_active=0 WHERE id='s-g'");
   await sameLeadsAsBefore('a client soft-deleted (the old scope never looked at it)');
   await client('s-late', 'ld-created-after', C1);
   await lead('ld-created-after');
@@ -128,7 +129,7 @@ test('the collection scope names the same leads as the subquery it replaced, wha
   assert.equal(await clientCs('ld-created-after'), C1);
   // another tenant's client on the same lead id changes nothing here
   await pool.query("INSERT IGNORE INTO tenants (id, slug, name, status) VALUES ('tenant-cs-scope-other', 'tenant-cs-scope-other', 'IT', 'active')");
-  await pool.query("INSERT INTO subscribers (id, tenant_id, name, email, phone, branch, is_active, lead_id, assigned_cs_id) VALUES ('s-other-tenant', 'tenant-cs-scope-other', 'x', 'x@other.test', '01122223333', 'ONLINE_EGYPT', 1, 'ld-none', ?)", [C1]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR INSERT INTO subscribers (id, tenant_id, name, email, phone, branch, is_active, lead_id, assigned_cs_id) VALUES ('s-other-tenant', 'tenant-cs-scope-other', 'x', 'x@other.test', '01122223333', 'ONLINE_EGYPT', 1, 'ld-none', ?)", [C1]);
   await sameLeadsAsBefore('another tenant\'s client');
   await pool.query("DELETE FROM subscribers WHERE tenant_id='tenant-cs-scope-other'");
 });
@@ -137,7 +138,7 @@ test('a client write leaves the lead\'s own updated_at alone and a re-run of the
   await lead('ld-stamp');
   await pool.query("UPDATE leads SET updated_at='2026-01-02 03:04:05' WHERE id='ld-stamp'");
   await client('s-stamp', 'ld-stamp', C1);
-  await pool.query("UPDATE subscribers SET assigned_cs_id=? WHERE id='s-stamp'", [C2]);
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET assigned_cs_id=? WHERE id='s-stamp'", [C2]);
   assert.equal(await clientCs('ld-stamp'), C2);
   const [[row]] = await pool.query("SELECT DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS at FROM leads WHERE id='ld-stamp'");
   assert.equal(row.at, '2026-01-02 03:04:05');
@@ -222,9 +223,9 @@ test('the stored status is the expression ownedSql works out, for every shape of
   assert.ok(rows.length >= 10);
   for (const row of rows) assert.equal(row.stored, String(row.worked).slice(0, 100), row.id);
   // an update that changes the blob moves the stored value, and one that changes only the column does while the blob lacks the key
-  await pool.query("UPDATE subscribers SET crm_json='{\"clientStatus\":\"refunded\"}' WHERE id='c-col'");
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET crm_json='{\"clientStatus\":\"refunded\"}' WHERE id='c-col'");
   assert.equal((await pool.query("SELECT client_status_shown AS s FROM subscribers WHERE id='c-col'"))[0][0].s, 'refunded');
-  await pool.query("UPDATE subscribers SET crm_json=NULL, client_status='paused' WHERE id='c-col'");
+  await pool.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET crm_json=NULL, client_status='paused' WHERE id='c-col'");
   assert.equal((await pool.query("SELECT client_status_shown AS s FROM subscribers WHERE id='c-col'"))[0][0].s, 'paused');
 });
 
@@ -235,7 +236,7 @@ test('a client write that moves no officer does not hold a lock on the lead', { 
   const b = await pool.getConnection();
   try {
     await a.beginTransaction();
-    await a.query("UPDATE subscribers SET name='renamed' WHERE id='s-lock'");
+    await a.query("SET STATEMENT foreign_key_checks=0 FOR UPDATE subscribers SET name='renamed' WHERE id='s-lock'");
     await b.query('SET SESSION innodb_lock_wait_timeout = 1');
     await b.query("UPDATE leads SET notes='held by nobody' WHERE id='ld-lock'");
   } finally {

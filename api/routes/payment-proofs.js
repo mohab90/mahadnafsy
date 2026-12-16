@@ -43,6 +43,7 @@ const { classifyPaymentProof, paymentProofReviewStep } = require('../lib/payment
 const { orderPlan, planAccess } = require('../lib/orderPlan');
 const { assertOrderCurrency } = require('../lib/branchCurrency');
 const { assertPlanStillOpen, planEntryOf, settlePlanEntry, grantPlanEntryAccess, planEntryNote } = require('../lib/planEntryPayment');
+const { plansFollowPayment } = require('../lib/planFollowsMoney');
 const { storeTransferScreenshot } = require('../lib/transferScreenshot');
 const { assertCertificateOrderStillOwed, payCertificateOrder } = require('../lib/certificatePayments');
 
@@ -506,6 +507,10 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
         tenantId, planId: planEntry.planId, index: planEntry.index, subscriberId: proof.subscriber_id,
         paymentId: payId, amount: proof.amount, currency: proof.currency || 'EGP', paidDay,
       }) : null;
+      // The item's instalment plans follow the money, as for a payment taken at the desk (lib/planFollowsMoney.js, QA item 24).
+      const plansFollow = await plansFollowPayment(conn, {
+        tenantId, subscriberId: proof.subscriber_id, courseId: proof.course_id || null, bundleId: proof.bundle_id || null, paymentType, settledEntry,
+      });
       await conn.query(
         `INSERT INTO payments
            (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
@@ -520,6 +525,7 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
          proof.branch || branchForId(proof.branch_id), proof.branch_id || 'branch-other', tenantId, proof.proof_url || null]
       );
       await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: proof.amount });
+      await plansFollow({ id: payId, amount: Number(proof.amount) || 0, currency: proof.currency || 'EGP', day: paidDay });
       const journalId = await postPaymentJournal({
         paymentId: payId,
         amount: proof.amount,
@@ -638,7 +644,7 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
 
     // Send WhatsApp notification to subscriber (best-effort, after commit)
     try {
-      const [[sub]] = await pool.query('SELECT name, phone, email FROM subscribers WHERE id = ? AND tenant_id=?', [proof.subscriber_id, tenantId]);
+      const [[sub]] = await pool.query('SELECT name, phone, email, firebase_uid FROM subscribers WHERE id = ? AND tenant_id=?', [proof.subscriber_id, tenantId]);
       // Lifecycle: email receipt on approval (whatsapp handled just below to avoid dup).
       if (action === 'approve' && sub?.email) {
         queuePaymentReceipt(req.tenantId, `proof-${proof.id}`);
@@ -659,13 +665,14 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
         if (recipient && action === 'approve') await require('../lib/paymentConfirmedWhatsApp').confirmPaymentByWhatsApp(req.tenantId, `proof-${proof.id}`, plain);
         else if (recipient) await plain();
       }
-      if (sub?.email) {
+      // To the client's own sign-in, never to a room named by an email: anyone could sign up with that email unconfirmed (QA 56).
+      if (sub?.firebase_uid) {
         publishRealtimeEvent('client:payment-updated', {
           status: newStatus,
           amount: proof.amount,
           currency: proof.currency || 'EGP',
           message: action === 'approve' ? 'تم اعتماد إيصال الدفع وتحديث حسابك.' : 'تم رفض إيصال الدفع. برجاء مراجعة الملاحظة.',
-        }, { room: `user:${String(sub.email).toLowerCase().trim()}` }).catch(() => {});
+        }, { room: `user:${sub.firebase_uid}` }).catch(() => {});
       }
     } catch (notifyErr) {
       logger.warn('[payment-proof] WhatsApp notify failed:', notifyErr.message);

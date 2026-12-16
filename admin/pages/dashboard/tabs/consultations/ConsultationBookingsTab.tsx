@@ -7,9 +7,9 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { ConsultationItem } from '../../../../types';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { promptDialog } from '../../../../../shared/ui/promptDialog';
-import { waLink } from '../../../../lib/whatsappLink';
+import { waLink } from '../../../../../shared/links/whatsappLink';
 import { ConsultationTimingBadge } from '../../../../components/ConsultationTimingBadge';
-import { webLink } from '../../../../lib/webLink';
+import { webLink } from '../../../../../shared/links/webLink';
 import { BookConsultationForClientModal } from './BookConsultationForClientModal';
 import { telHref } from '../../../../../shared/phoneDisplay';
 
@@ -38,8 +38,6 @@ const STATUS_STYLE: Record<string, string> = {
 
 type ViewFilter = 'upcoming' | 'pending' | 'completed' | 'cancelled' | 'all';
 
-const bookingDate = (item: ConsultationItem) =>
-  String(item.sessionDate || item.scheduledAt || item.date || '').slice(0, 10);
 
 export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
   const { therapists } = useSiteData();
@@ -99,7 +97,6 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
     (item: ConsultationItem) => localStatus[item.id] ?? item.status,
     [localStatus],
   );
-  const today = cairoDateOnly();
 
   // The page under the view, the search and the therapist; the bookings this desk took in this session come first until the page is asked again.
   const rows = useMemo(() => [...taken.filter(row => view === 'all' || view === 'pending'), ...loaded.filter(item => !taken.some(row => row.id === item.id))], [taken, loaded, view]);

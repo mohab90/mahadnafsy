@@ -8,7 +8,7 @@ import { createClientPaymentDraft } from '../../lib/clientActionDrafts';
 import { mysqlAdmin } from '../../lib/mysqlapi';
 import type {
   AuthUser, Bundle, Course, InstallmentPlan, LeadItem, PaymentHistoryEntry,
-  PaymentItemType, StaffMember, SubscriberItem,
+  StaffMember, SubscriberItem,
 } from '../../types';
 import { mapServerInstallmentPlan } from './installmentPlanMapper';
 import { bookingTierFields } from '../../lib/bookingIdentity';
@@ -37,6 +37,11 @@ interface Params {
     subscriberId: string,
     payment: Record<string, unknown>,
   ) => Promise<unknown>;
+  /** Several items saved whole or not at all. */
+  recordSubscriberReceipt: (
+    subscriberId: string,
+    payments: Record<string, unknown>[],
+  ) => Promise<unknown>;
   reloadLeads: (opts?: { only?: string[] }) => Promise<unknown>;
   reloadSubscribers: () => Promise<unknown>;
 }
@@ -61,8 +66,8 @@ function persistenceError(field: string, error: unknown) {
 
 export function useUnifiedClientPayments(params: Params) {
   const {
-    lead, subscriber, subscribers, staffMembers, currentStaff, authUser, courses, bundles,
-    canSeePlans, isSaving, setIsSaving, addSubscriber, recordSubscriberPayment,
+    lead, subscriber, subscribers, currentStaff, courses, bundles,
+    canSeePlans, isSaving, setIsSaving, addSubscriber, recordSubscriberPayment, recordSubscriberReceipt,
     reloadLeads,
   } = params;
   const settlementCurrency = currencyForBranch(subscriber?.branch || lead?.branch);
@@ -124,10 +129,8 @@ export function useUnifiedClientPayments(params: Params) {
   const enrolledCourse = lead?.enrolledCourseId
     ? courses.find(course => course.id === lead.enrolledCourseId)
     : undefined;
-  const leadRemaining = Math.max(
-    0,
-    (enrolledCourse?.price?.[settlementCurrency] ?? 0) - leadPaidEGP,
-  );
+  // No «متبقي» for a lead (QA 32): the list price less what was paid, worked out here, left out the cash discount and the offers, so a lead who paid in
+  // full in cash showed 15% owing in red. What a client still owes is the server's (moneyItems), once the lead is a client.
   const subHistory = subscriber?.paymentHistory ?? [];
   const confirmedHistory = subHistory.filter(payment => !payment.status || payment.status === 'paid');
   // One figure for the client's money everywhere on this page (8 Oct 2026:
@@ -257,7 +260,15 @@ export function useUnifiedClientPayments(params: Params) {
       isInstallment: draft.bookingType === 'installment',
       courseId: isBundle ? undefined : (draft.courseId || undefined),
       bundleId,
-      courseExpected: draft.bookingType !== 'installment' && expected > 0 ? expected : undefined,
+      // An instalment carries a price only when the desk changed it in the dialog, as on the dashboard; otherwise the server takes
+      // the one agreed (api/lib/agreedPrice.js). It was dropped here, so a changed instalment price never reached the server (QA item 7).
+      courseExpected: draft.bookingType === 'installment'
+        ? (customExpected > 0 ? customExpected : undefined)
+        : (expected > 0 ? expected : undefined),
+      ...(draft.customPriceOn && customExpected > 0 ? { customPrice: true } : {}),
+      // Where the money was taken: the branch the dialog shows (the client's own unless the desk changed it). The server files the
+      // payment under the client's branch when none is sent (QA item 7).
+      branch: draft.branch || undefined,
       discount: discount || undefined,
       certId: draft.certReqId || undefined,
       certType: draft.certType || undefined,
@@ -289,19 +300,14 @@ export function useUnifiedClientPayments(params: Params) {
       const extras = extraPaymentEntries(draft, {
         courses, bundles, staff: currentStaff,
         noteParts: [draft.note, draft.transactionId ? `رقم العملية: ${draft.transactionId}` : undefined].filter(Boolean) as string[],
-      });
-      await recordSubscriberPayment(subscriber.id, { ...entry, ...tierFields } as unknown as Record<string, unknown>);
-      // The client's page used to record the main payment alone and drop every added row, silently.
-      for (const [position, extra] of extras.entries()) {
-        try {
-          await recordSubscriberPayment(subscriber.id, extra as unknown as Record<string, unknown>);
-        } catch (extraError) {
-          const left = extras.length - position;
-          // The main payment is already in: the dialog closes, so it cannot be sent twice.
-          setShowSubPayForm(false);
-          persistenceError('payment', new Error(`تم تسجيل الدفعة الأساسية، لكن فشل تسجيل ${left > 1 ? `${left} إضافات` : 'الإضافة'} (${extra.amount} ${extra.currency}): ${arabicReason(extraError)} — سجّلها من جديد من «حجز أو دفع جديد» ولا تكرر الدفعة الأساسية.`));
-          return;
-        }
+      }).map(extra => ({ ...extra, ...(draft.branch ? { branch: draft.branch } : {}) }));
+      const main = { ...entry, ...tierFields } as unknown as Record<string, unknown>;
+      // The main payment and its added rows are one receipt, saved whole or not at all (13 Dec 2026, the owner: «خلي كل الإيصال
+      // مع بعضه»). A refusal is thrown to the dialog, which shows it and prints no receipt, with nothing recorded (QA item 7).
+      if (extras.length) {
+        await recordSubscriberReceipt(subscriber.id, [main, ...extras as unknown as Record<string, unknown>[]]);
+      } else {
+        await recordSubscriberPayment(subscriber.id, main);
       }
       setShowSubPayForm(false);
       setPayModalDraft(createClientPaymentDraft({
@@ -351,7 +357,7 @@ export function useUnifiedClientPayments(params: Params) {
     showPayDetailModal, setShowPayDetailModal,
     subInstallmentPlans: serverInstallmentPlans,
     todayStr, soon3Str, instOverdueCount, instSoonCount,
-    leadPayments, leadPaidEGP, enrolledCourse, leadRemaining,
+    leadPayments, leadPaidEGP, enrolledCourse,
     subHistory, confirmedHistory, subPaidTotals, otherPaidTotals, bookingMap,
     subExpectedEGP, subRemainingEGP,
     settlementCurrency, settlementLabel,

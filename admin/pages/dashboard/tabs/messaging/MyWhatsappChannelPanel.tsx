@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { MessageCircle, Loader2, Send, Unlink, Save } from 'lucide-react';
 import { mysqlAdmin, type MessagingChannel } from '../../../../lib/mysqlapi';
-import { toDialable } from '../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import { MyChannelStatus } from './mine/MyChannelStatus';
 import { credentialsOf, isNotStaffError, providerOf, saveError, savedSecretHint } from './mine/myChannelModel';
 

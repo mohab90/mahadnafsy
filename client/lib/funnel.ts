@@ -10,7 +10,7 @@
 // A step is sent once per visit: a reload or a second visit to the same page adds nothing.
 
 import { visitAttribution } from './attribution';
-import { adConsentDenied, withoutSecrets } from './tracking';
+import { adConsentDenied, withoutSecrets } from './trackingPrivacy';
 
 export type FunnelStep = 'landed' | 'buy_click' | 'login_wall' | 'signup_start' | 'signup_done' | 'checkout' | 'method' | 'pay_start' | 'paid' | 'lead';
 

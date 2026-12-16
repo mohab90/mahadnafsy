@@ -24,7 +24,7 @@ function tables({ closed = false } = {}) {
     return undefined;
   };
 }
-const record = payment => run(router, 'POST', PATH, { as: 'owner', body: { subscriber_id: 'sub-1', payment: { currency: 'EGP', paymentMethod: 'cash', paymentType: 'OTHER', ...payment } }, harness: h });
+const record = payment => run(router, 'POST', PATH, { as: 'owner', body: { subscriber_id: 'sub-1', payment: { currency: 'EGP', paymentMethod: 'cash', paymentType: 'OTHER', note: 'رسوم إدارية', ...payment } }, harness: h });
 // A date some weeks back, so the test never ages out of the one-year window a payment may be dated in.
 const PAID = new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10);
 test.beforeEach(() => { h.calls.length = 0; h.state.transactions.length = 0; h.state.staff = null; tables(); });

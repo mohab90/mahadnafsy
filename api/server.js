@@ -60,7 +60,7 @@ migrationReady.then(migrationResult => {
     logger.warn('[migrate] database unavailable; API will start unready until MySQL recovers');
   }
 
-  const server = app.listen(PORT, () => {
+  const server = app.listen(...require('./lib/listenAddress').listenArgs(PORT), () => {
     server.keepAliveTimeout = 65000;
     server.headersTimeout = 66000;
     processLifecycle.setHttpServer(server);

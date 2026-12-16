@@ -116,9 +116,10 @@ test('the stylesheet is built from the shell folder too, where the button and it
   assert.match(config, /'\.\/shell\/\*\*\/\*\.\{ts,tsx\}'/, 'a class used only under client/shell would not exist in the built CSS');
 });
 
-test('the form is still counted as a lead, and the app mounts one contact button and no second chat', () => {
+test('a sales enquiry is still counted as a lead (and only a sales one, QA 53), and the app mounts one contact button and no second chat', () => {
   const widget = fs.readFileSync(path.join(ROOT, 'client', 'shell', 'LeadCaptureWidget.tsx'), 'utf8');
-  assert.match(widget, /trackLead\(\{ source: `enquiry:\$\{form\.department\}` \}\)/);
+  assert.match(widget, /if \(form\.department === 'sales'\) trackLead\(\{ source: 'enquiry:sales' \}\)/, 'a complaint or an HR question is not an ad conversion');
+  assert.equal((widget.match(/trackLead\(/g) || []).length, 1, 'one call');
   assert.match(widget, /sendEnquiry\(form\)[\s\S]{0,400}trackLead\(/, 'counted after the question is filed');
   const app = fs.readFileSync(path.join(ROOT, 'client', 'App.tsx'), 'utf8');
   assert.equal((app.match(/<LeadCaptureWidget\b/g) || []).length, 1);

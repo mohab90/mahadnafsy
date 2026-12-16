@@ -21,7 +21,7 @@ const load = () => {
   const js = require('node:module').stripTypeScriptTypes(read('shared/siteOffers.ts')).replace(/^export /gm, '');
   const module_ = { exports: {} };
   // eslint-disable-next-line no-new-func
-  new Function('module', 'exports', `${js}\nmodule.exports = { offerEnabled, offerHours, offerRemainingMs, offerIsOver, offerIsShown, offerPrices, popupIsLive, popupWasSeen, popupFrequency, popupTheme };`)(module_, module_.exports);
+  new Function('module', 'exports', `${js}\nmodule.exports = { offerEnabled, offerHours, offerRemainingMs, offerIsOver, offerIsShown, offerPrices, offerPriceText, offerDiscountText, popupIsLive, popupWasSeen, popupFrequency, popupTheme };`)(module_, module_.exports);
   return module_.exports;
 };
 const HOUR = 3600_000;
@@ -67,6 +67,22 @@ test('the price shown is the offer\'s own, else the course\'s, in the visitor\'s
   assert.equal(offerPrices({}, null, 'EGP'), null);
   // No discount: nothing to strike out.
   assert.deepEqual(offerPrices({ 'home.offer.discountPercent': '0' }, course, 'EGP'), { oldPrice: 3000, newPrice: 3000 });
+});
+
+test('QA 33: with no offer set, no price and no discount the page made up', () => {
+  const { offerPrices, offerPriceText, offerDiscountText } = load();
+  const course = { price: { EGP: 3000 } };
+  // No percent typed: no 45% of its own, so nothing to strike out.
+  assert.deepEqual(offerPrices({}, course, 'EGP'), { oldPrice: 3000, newPrice: 3000 });
+  assert.equal(offerDiscountText({}), null);
+  assert.deepEqual(offerPriceText({}, offerPrices({}, course, 'EGP'), 'EGP', 'ج.م'), { newPrice: '3000 ج.م', oldPrice: null });
+  // Nothing at all: the price block is not drawn (no «4500 ← 2500»).
+  assert.equal(offerPriceText({}, null, 'EGP', 'ج.م'), null);
+  assert.deepEqual(offerPriceText({ 'home.offer.newPrice': '2000 ج', 'home.offer.oldPrice': '3000 ج' }, null, 'EGP', 'ج.م'), { newPrice: '2000 ج', oldPrice: '3000 ج' });
+  assert.equal(offerDiscountText({ 'home.offer.discountPercent': '30' }), 'خصم 30%');
+  for (const file of ['client/components/home/OfferSpotlight.tsx', 'client/pages/HomeClassic.tsx']) {
+    assert.doesNotMatch(read(file), /4500|2500 \$\{/, `${file} prints no price of its own`);
+  }
 });
 
 test('the pop-up shows only while it is on, has something to say, and has not ended', () => {

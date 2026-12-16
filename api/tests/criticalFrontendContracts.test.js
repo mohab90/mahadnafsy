@@ -373,17 +373,10 @@ test('AI provider secrets stay behind the authenticated server proxy', () => {
   assert.doesNotMatch(browserSources, /Authorization['"]?: `Bearer \$\{apiKey\}`/);
 });
 
-test('admin namespace authenticates before database-backed feature gates', () => {
+test('the admin namespace asks for a session except on its public paths', () => {
   const httpApp = read('api/lib/httpApp.js');
-  const auth = read('api/middleware/auth.js');
-  const authIndex = httpApp.indexOf("app.use('/api/admin', (req, res, next)");
-  const featureIndex = httpApp.indexOf("app.use('/api/admin', adminFeatureGate)");
-
-  assert.ok(authIndex > 0 && featureIndex > authIndex);
-  
-  
+  assert.match(httpApp, /isPublicAdminPath\(pathname\) \? next\(\) : requireAuth\(req, res, next\)/);
 });
-
 
 
 

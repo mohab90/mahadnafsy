@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Send, Check, CheckCircle, Users, Award, BookOpen, Globe, Star, GraduationCap, Heart, Briefcase } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
 import { useSeo } from '../lib/useSeo';
 import { instituteFigures } from '../../shared/instituteFigures';
+import { TAGAMOA_PUBLIC_LABEL } from '../../shared/branchLabels';
 
 // Split out of the old single JoinUs.tsx (which toggled instructor/consultant/
 // employee copy in place with the same layout) per the owner's explicit
@@ -74,8 +75,10 @@ const JoinTeaching: React.FC = () => {
         createdAt: new Date().toLocaleString('ar-EG-u-nu-latn', { hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: CAIRO_TIME_ZONE }),
       });
       setSubmitted(true);
-    } catch {
-      setSubmitError('تعذر إرسال طلبك حاليًا. لم يتم حفظه، يرجى المحاولة مرة أخرى.');
+    } catch (error) {
+      // The same person on the same opening is refused (13 Dec 2026): say so, rather than «try again», which would only be refused again.
+      const already = (error as { code?: string } | null)?.code === 'ALREADY_APPLIED';
+      setSubmitError(already ? (error as Error).message : 'تعذر إرسال طلبك حاليًا. لم يتم حفظه، يرجى المحاولة مرة أخرى.');
     } finally {
       setSubmitting(false);
     }
@@ -273,7 +276,7 @@ const JoinTeaching: React.FC = () => {
                       <select required value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} className={inputCls}>
                         <option value="">اختر الفرع</option>
                         <option value="daqqi">فرع الدقي</option>
-                        <option value="tagamoa">فرع التجمع الخامس</option>
+                        <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
                         <option value="tanta_admin">الفرع الإداري — طنطا</option>
                         <option value="online_egypt">أونلاين — تصوير عن بُعد</option>
                       </select>

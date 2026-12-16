@@ -17,7 +17,6 @@ const {
   isString,
   isEmail,
   validateBody,
-  requireTenantQuota,
   resolveClientContext,
   ensureLeadForUser,
   createSessionBinding,
@@ -34,6 +33,7 @@ const {
 
 const { toIdentity } = require('../../lib/phoneNumber');
 const { attributionFromRequest } = require('../../lib/visitAttribution');
+const { publicSiteUrl } = require('../../lib/siteUrl');
 const {
   UNPROVEN_CLAIM_HOURS, issueEmailVerification, verifyEmailCode, verifyEmailToken,
 } = require('../../lib/emailVerification');
@@ -269,7 +269,7 @@ async function signup(req, res) {
 // GET /api/auth/verify-email?t=… — the link in the verification email. One
 // use; it lands the person back on the site with the result in the address.
 router.get('/api/auth/verify-email', resetOtpLimiter, async (req, res) => {
-  const site = String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/+$/, '');
+  const site = publicSiteUrl('CLIENT_URL');
   try {
     const result = await verifyEmailToken(pool, { tenantId: req.tenantId || 'tenant-default', token: String(req.query?.t || '') });
     if (result.ok) invalidateIdentity(result.tenantId, result.userId);
@@ -310,7 +310,7 @@ router.post('/api/auth/email/resend', requireAuth, otpLimiter, async (req, res) 
   }
 });
 
-router.post('/api/auth/register', registerLimiter, requireDb, requireTenantQuota('users'), validateSignup, signup);
-router.post('/api/user/signup', registerLimiter, requireDb, requireTenantQuota('users'), validateSignup, signup);
+router.post('/api/auth/register', registerLimiter, requireDb, validateSignup, signup);
+router.post('/api/user/signup', registerLimiter, requireDb, validateSignup, signup);
 
 module.exports = router;

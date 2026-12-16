@@ -30,6 +30,8 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const API_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const env = process.env;
+// Each file's rows under a tenant id of its own, chosen by X-Tenant-Id: test-only (middleware/tenantContext.js testTenant).
+env.MAHAD_TEST_TENANT_HEADER = '1';
 const setting = key => env[`TEST_DB_${key}`] || env[`DB_${key}`];
 const enabled = Boolean(setting('USER') && setting('NAME')) && env.MAHAD_IT_SHARED_DB !== '1';
 

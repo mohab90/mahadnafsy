@@ -80,7 +80,6 @@ export function FinancialOverviewPanel({
   currentMonth,
   onlineRevenueFiltered,
   revenueByMethodFiltered,
-  setFinancialSubTab,
   onOpenBox,
   paymentMethods,
   revenueByCourse,

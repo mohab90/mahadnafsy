@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Award, BadgeCheck, CalendarClock, Check, ChevronLeft, Clock, CreditCard, MessageCircle, Phone, PlayCircle, QrCode, Share2, ShieldCheck, Star, Users, Wallet } from 'lucide-react';
 import type { Course } from '../../types';
 import { cdnImg, cdnSrcSet } from '../../lib/img';
-import { instituteWhatsApp } from '../../lib/whatsappLink';
+import { instituteWhatsApp } from '../../../shared/links/whatsappLink';
 import { discountPercent, formatAmount, isDiscounted, toAmount } from '../../../shared/priceFormat';
 import { amountDueNow, enrollmentRates, percentLabel } from '../../../shared/enrollmentPricing';
 import { CAIRO_TIME_ZONE } from '../../../shared/cairoDate';

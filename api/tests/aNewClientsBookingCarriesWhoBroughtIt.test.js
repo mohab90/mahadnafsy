@@ -2,7 +2,7 @@
 
 // 2 Dec 2026 live test: a new client's first payment, booked from «عميل جديد», was the owner's — the dialog's answer to «الدفعة دي جت عن طريق مين؟» was
 // never sent (admin/lib/createClientWithPayment.ts). It goes now the way saveSubscriberPayment sends it (admin/lib/api/paymentsApi.ts), on the booking and on
-// every item booked with it.
+// every item booked with it. Since 13 Dec 2026 a booking with added items is one receipt, saved whole (mysqlAdmin.saveReceipt).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -21,7 +21,7 @@ function load() {
         contents: `const calls = globalThis.__calls;
           export const mysqlAdmin = {
             adminPost: async (url, body) => { calls.push({ url, body }); return { ok: true, subscriberId: 's-new' }; },
-            saveSubscriberPayment: async (id, payment) => { calls.push({ url: 'extra', id, payment }); return { ok: true }; },
+            saveReceipt: async (target, payments) => { calls.push({ url: 'receipt', target, payments }); return { ok: true, subscriberId: 's-new', items: payments.map(() => ({ ok: true })) }; },
           };`,
         loader: 'js',
       }));
@@ -54,10 +54,10 @@ test('the staff named in the dialog goes with a new client\'s booking and with w
     name: 'عميل', phone: '01000000000', amount: 500, currency: 'EGP', paymentType: 'course', courseId: 'c1', paymentMethod: 'cash', bookingType: 'installment',
     extraItems: [{ type: 'carnet', amount: 100, label: 'كارنيه' }],
   }, { branch: 'online', source: 'test' });
-  const booking = env.calls.find(call => call.url === '/admin/subscriber-payments');
-  assert.equal(booking.body.payment.staffId, 'staff-seller-1');
-  const extra = env.calls.find(call => call.url === 'extra');
-  assert.equal(extra.payment.staffId, 'staff-seller-1');
+  // The booking and its carnet are one receipt for the new client, both carrying who brought the money.
+  const receipt = env.calls.find(call => call.url === 'receipt');
+  assert.equal(receipt.target.subscriber.phone, '01000000000');
+  assert.deepEqual(receipt.payments.map(payment => [payment.paymentType, payment.staffId]), [['course', 'staff-seller-1'], ['carnet', 'staff-seller-1']]);
 
   // Read once: the next booking, with no answer, carries none.
   env.calls.length = 0;

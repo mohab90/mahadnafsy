@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
-import type { PaymentHistoryEntry, SubscriberItem } from '../../../../types';
+import type { SubscriberItem } from '../../../../types';
 import { useSiteData } from '../../../../context/SiteDataContext';
 import { fetchClientsByIds } from '../../useClientsByIds';
 import { pickClients, pickedClient } from './clientPicker';
 import { blankPaymentDraft, type PaymentDraft } from '../../../../components/PaymentModal';
-import { bookingTierFields } from '../../../../lib/bookingIdentity';
+import { clientPaymentEntries } from '../../../../lib/clientPaymentEntries';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type RecordPayment = (subscriberId: string, entry: Record<string, unknown>) => Promise<{ approvalRequired?: boolean }>;
@@ -22,7 +22,7 @@ export function useIncomeForm(branchFilter: string | undefined, recordSubscriber
 
   // The accounts record the income without reading the clients' files: the id, the code and the name (clientPicker.ts). What the client holds and owes is the dialog's
   // own question (lib/clientMoney.ts).
-  const { isAdmin, authUser } = useSiteData();
+  const { isAdmin, authUser, courses, bundles, recordSubscriberReceipt } = useSiteData();
   const readsClients = isAdmin || authUser?.permissions === '*'
     || (Array.isArray(authUser?.permissions) && ['view_subscribers', 'manage_daqqi'].some(key => (authUser.permissions as string[]).includes(key)));
 
@@ -52,30 +52,16 @@ export function useIncomeForm(branchFilter: string | undefined, recordSubscriber
   const handleAddIncome = async (draft: PaymentDraft) => {
     const sub = incomeClient;
     if (!sub) throw new Error('اختر العميل أولاً');
-    const entry: PaymentHistoryEntry = {
-      id: `inc-${Date.now()}`,
-      amount: Number(draft.amount) || 0,
-      currency: draft.currency,
-      note: draft.note || undefined,
-      // The transaction number is a field of the payment (unique), not note text.
-      transactionId: draft.transactionId || undefined,
-      paymentMethod: draft.paymentMethod || undefined,
-      fromAccountNumber: draft.fromAccountNumber || undefined,
-      senderName: draft.senderName || undefined,
-      source: 'staff' as const,
-      paymentType: draft.paymentType,
-      courseId: draft.courseId?.startsWith('bundle:') ? undefined : (draft.courseId || undefined),
-      bundleId: draft.courseId?.startsWith('bundle:') ? draft.courseId.slice(7) : undefined,
-      courseExpected: Number(draft.customExpected) || undefined,
-      isInstallment: draft.bookingType === 'installment',
-      at: draft.date,
-    };
-    // The branch tier and the client's real name (lib/bookingIdentity.ts); the server prices it.
-    const tierFields = draft.bookingType === 'new_booking' ? bookingTierFields(draft) : {};
-    const result = await recordSubscriberPayment(sub.id, { ...entry, ...tierFields } as unknown as Record<string, unknown>);
+    const entries = clientPaymentEntries(draft, { courses, bundles, idPrefix: 'inc' }) as unknown as Record<string, unknown>[];
+    // The whole receipt is saved at once or not at all (13 Dec 2026, the owner: «خلي كل الإيصال مع بعضه»): a refused item
+    // saves nothing, and the server's message names the item to fix before saving again.
+    const results = entries.length > 1
+      ? await recordSubscriberReceipt(sub.id, entries)
+      : [await recordSubscriberPayment(sub.id, entries[0])];
+    const pending = results.some(result => Boolean(result.approvalRequired));
     notify(
-      result.approvalRequired ? 'info' : 'success',
-      result.approvalRequired
+      pending ? 'info' : 'success',
+      pending
         ? 'تم تسجيل الدفعة كمعلّقة وتنتظر اعتماد الإدارة المالية.'
         : 'تم تسجيل الدخل وحفظ القيد المحاسبي بنجاح.',
     );

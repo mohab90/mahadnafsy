@@ -13,7 +13,6 @@ const { getTenantSetting, setTenantSetting } = require('../lib/tenantSettings');
 const { invalidateFxCache } = require('../lib/finance');
 const { redactSecrets, preserveStoredSecrets } = require('../lib/configSecrets');
 const { dateOnlyInTimeZone } = require('../lib/dates');
-const { loadTenantContext } = require('../lib/tenantScope');
 const { publicLimiter, aiLimiter } = require('../middleware/rateLimits');
 const { describeAiFailure, generateAdminAi } = require('../lib/adminAi');
 const { writeAuditEvent } = require('../lib/auditTrail');
@@ -55,15 +54,6 @@ function contentBranches(content) {
 
 async function saveContentAndBranchCatalog(req, content) {
   const branches = contentBranches(content);
-  if (branches) {
-    const context = await loadTenantContext(req.tenantId);
-    const limit = Number(context.planLimits?.branches);
-    if (Number.isInteger(limit) && limit >= 0 && branches.length > limit) {
-      throw Object.assign(new Error(`Tenant plan branches quota exceeded (${branches.length}/${limit})`), {
-        status: 409, code: 'PLAN_QUOTA_EXCEEDED',
-      });
-    }
-  }
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -172,13 +162,9 @@ router.put('/api/admin/settings/email', requireAuth, requireAdmin, async (req, r
       }
       const senderDomain = senderAddress.split('@')[1];
       const smtpDomain = String(next.smtpUser || '').toLowerCase().split('@')[1] || '';
-      const [[verifiedDomain]] = await pool.query(
-        "SELECT domain FROM tenant_domains WHERE tenant_id=? AND status='verified' LIMIT 1",
-        [req.tenantId]
-      ).catch(() => [[null]]);
-      if (senderDomain !== smtpDomain && senderDomain !== verifiedDomain?.domain && !require('../lib/email').isManagedRelay(next.smtpHost)) {
+      if (senderDomain !== smtpDomain && !require('../lib/email').isManagedRelay(next.smtpHost)) {
         return res.status(400).json({
-          error: 'Sender address must use the SMTP account domain or the verified tenant domain',
+          error: 'Sender address must use the SMTP account domain',
           code: 'UNVERIFIED_SENDER_DOMAIN',
         });
       }

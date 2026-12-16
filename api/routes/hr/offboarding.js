@@ -322,6 +322,24 @@ router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, re
         WHERE id=? AND tenant_id=?`,
       [lastDay, row.staff_id, req.tenantId]
     );
+    // The owner, 13 Dec 2026: «لازم السلفه تتخصم من آخر مرتب». Whatever is still owed on a paid-out advance becomes due, whole, in the month of the last
+    // working day, so the leaver's final payroll takes it (the run includes someone who left in its month: routes/hr/payroll.js). An instalment plan that ran
+    // past that month would otherwise never be recovered, since nobody who has left is in a later run.
+    const [[ended]] = await conn.query('SELECT YEAR(termination_date) AS y, MONTH(termination_date) AS m FROM staff WHERE id=? AND tenant_id=?', [row.staff_id, req.tenantId]);
+    const [owing] = await conn.query(
+      `SELECT id, deduct_year, deduct_month FROM salary_advances
+        WHERE tenant_id=? AND staff_id=? AND status='DISBURSED' AND amount > COALESCE(recovered_amount, 0) FOR UPDATE`,
+      [req.tenantId, row.staff_id]
+    );
+    for (const advance of owing) {
+      const lastMonth = Number(ended.y) * 12 + Number(ended.m);
+      const later = advance.deduct_year == null || advance.deduct_month == null
+        || Number(advance.deduct_year) * 12 + Number(advance.deduct_month) > lastMonth;
+      await conn.query(
+        'UPDATE salary_advances SET installments=1, deduct_year=?, deduct_month=? WHERE id=? AND tenant_id=?',
+        [later ? Number(ended.y) : advance.deduct_year, later ? Number(ended.m) : advance.deduct_month, advance.id, req.tenantId]
+      );
+    }
     if (users.length) {
       // The staff side is closed by staff.is_active above. The sign-in itself stays open for a person who is also a client with a course of their own (one login
       // serves both): only its sessions end, so the staff session is gone and the student signs in again.

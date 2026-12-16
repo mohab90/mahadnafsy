@@ -10,10 +10,6 @@ import React, { useState } from 'react';
 import { useBranches } from '../hooks/useBranches';
 import { useGoBack } from '../lib/useGoBack';
 import { useNavigate } from 'react-router-dom';
-import {
-  
-  CreditCard, 
-} from 'lucide-react';
 import { useSiteData, useEnsureLectures, useEnsureSiteLists } from '../context/SiteDataContext';
 import { useAccess } from '../hooks/useAccess';
 import { DaqqiHousingModal } from './dashboard/tabs/DaqqiHousingModal';
@@ -41,10 +37,8 @@ const UnifiedClientCoursesTab = React.lazy(() => import('./unified-client/Unifie
 const UnifiedClientDaqqiPanel = React.lazy(() => import('./unified-client/UnifiedClientDaqqiPanel').then(module => ({ default: module.UnifiedClientDaqqiPanel })));
 const UnifiedClientEditTab = React.lazy(() => import('./unified-client/UnifiedClientEditTab').then(module => ({ default: module.UnifiedClientEditTab })));
 const UnifiedClientInstallmentsPanel = React.lazy(() => import('./unified-client/UnifiedClientInstallmentsPanel').then(module => ({ default: module.UnifiedClientInstallmentsPanel })));
-const UnifiedClientLeadPaymentsPanel = React.lazy(() => import('./unified-client/UnifiedClientLeadPaymentsPanel').then(module => ({ default: module.UnifiedClientLeadPaymentsPanel })));
 const UnifiedClientLoyaltyPanel = React.lazy(() => import('./unified-client/UnifiedClientLoyaltyPanel').then(module => ({ default: module.UnifiedClientLoyaltyPanel })));
 const UnifiedClientOverviewTab = React.lazy(() => import('./unified-client/UnifiedClientOverviewTab').then(module => ({ default: module.UnifiedClientOverviewTab })));
-const UnifiedClientSubscriberPaymentsPanel = React.lazy(() => import('./unified-client/UnifiedClientSubscriberPaymentsPanel').then(module => ({ default: module.UnifiedClientSubscriberPaymentsPanel })));
 const ClientContactsPanel = React.lazy(() => import('./unified-client/ClientContactLog').then(module => ({ default: module.ClientContactsPanel })));
 const ClientContactDialog = React.lazy(() => import('./unified-client/ClientContactLog').then(module => ({ default: module.ClientContactDialog })));
 const UnifiedClientModalsHost = React.lazy(() => import('./unified-client/UnifiedClientModalsHost').then(module => ({ default: module.UnifiedClientModalsHost })));
@@ -106,7 +100,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
     setShowLeadPayForm,
     subInstallmentPlans,
     instOverdueCount, instSoonCount,
-    leadPayments, leadPaidEGP, enrolledCourse, leadRemaining, todayStr: _todayStr, soon3Str: _soon3Str,
+    leadPayments, leadPaidEGP, enrolledCourse, todayStr: _todayStr, soon3Str: _soon3Str,
     subHistory, subPaidTotals,
     settlementCurrency, settlementLabel,
     showLeadPayForm, leadPayDraft, setLeadPayDraft, handleAddLeadPayment,
@@ -244,7 +238,6 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
                   subCerts={activeSubCerts}
                   bookingMap={bookingMap}
                   enrolledCourse={enrolledCourse ?? undefined}
-                  leadRemaining={leadRemaining}
                   settlementCurrency={settlementCurrency}
                   settlementLabel={settlementLabel}
                   setActiveTab={(tab) => setActiveTab(tab as UnifiedClientTab)}

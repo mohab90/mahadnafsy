@@ -3,7 +3,7 @@
  * Each function takes its data as arguments (no component-state coupling) and
  * triggers a browser download. UTF-8 BOM prefix keeps Arabic readable in Excel.
  */
-import type { OrderItem, SubscriberItem, Bundle, Course } from '../../types';
+import type { OrderItem } from '../../types';
 import { cairoDateOnly } from '../../../shared/cairoDate';
 import { downloadCsv as writeCsv } from '../../../shared/csv';
 

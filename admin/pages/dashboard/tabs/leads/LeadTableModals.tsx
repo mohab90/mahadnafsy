@@ -5,7 +5,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 import { Phone } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { Bundle, LeadItem, LeadStatus } from '../../../../types';
-import { toDialable } from '../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../shared/links/whatsappLink';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { communicationsNewestFirst } from '../leadUtils';
 import { phoneShown } from '../../../../../shared/phoneDisplay';

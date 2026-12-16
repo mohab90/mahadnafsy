@@ -1,5 +1,5 @@
 import { ArrowRight, Phone, Mail, ChevronRight, Trash2, MessageSquare, Trophy } from 'lucide-react';
-import { toDialable } from '../../lib/whatsappLink';
+import { toDialable } from '../../../shared/links/whatsappLink';
 import { roleLabel } from '../../constants/permissions';
 import { ROLE_LABELS } from './staffProfileConstants';
 import type { StaffMember } from '../../types';

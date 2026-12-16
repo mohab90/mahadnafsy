@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { AlertCircle, Archive, Upload, Users } from 'lucide-react';
-import type { Bundle, Course, LeadItem, LeadStatus, NewLeadDraft, StaffMember, SubscriberItem } from '../../../../types';
+import type { Bundle, Course, LeadItem, NewLeadDraft, StaffMember, SubscriberItem } from '../../../../types';
 import type { NotifyFn } from '../CrmSettingsModal';
 import { LeadTable } from '../LeadTable';
-import { LEAD_STATUS_CFG, crmStatusLabels } from './LeadSubcomponents';
 import { BRANCH_LABELS_AR, normalizeBranch, type BranchKey } from '../../../../constants/branches';
 import { courseBadgeLabel, matchCourseOrBundle, toRawCourse } from './leadCourseLabel';
 import {

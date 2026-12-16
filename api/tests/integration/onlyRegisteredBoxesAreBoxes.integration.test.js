@@ -70,9 +70,9 @@ test('an expense, a payment, a transfer and a box transfer into an unregistered 
   assert.match(transfer.body.error, /مش مسجلة في السيستم/);
   const sent = await call('POST', '/api/admin/finance/boxes/withdraw', { kind: 'other', amount: 5, currency: 'SAR', method: 'فودافون كاش 4645', force: true });
   assert.equal(sent.status, 400, sent.text);
-  const paid = await call('POST', '/api/admin/subscriber-payments', { subscriber_id: 'sub-rb-1', payment: { amount: 10, currency: 'SAR', paymentMethod: 'أحمد السعودية', paymentType: 'OTHER', status: 'paid' } });
+  const paid = await call('POST', '/api/admin/subscriber-payments', { subscriber_id: 'sub-rb-1', payment: { amount: 10, currency: 'SAR', paymentMethod: 'أحمد السعودية', paymentType: 'OTHER', note: 'رسوم إدارية', status: 'paid' } });
   assert.equal(paid.status, 200, 'the Saudi box in riyals is registered: ' + paid.text);
-  const wrong = await call('POST', '/api/admin/subscriber-payments', { subscriber_id: 'sub-rb-1', payment: { amount: 10, currency: 'EGP', paymentMethod: 'أحمد السعودية', paymentType: 'OTHER', status: 'paid' } });
+  const wrong = await call('POST', '/api/admin/subscriber-payments', { subscriber_id: 'sub-rb-1', payment: { amount: 10, currency: 'EGP', paymentMethod: 'أحمد السعودية', paymentType: 'OTHER', note: 'رسوم إدارية', status: 'paid' } });
   assert.equal(wrong.status, 400, wrong.text);
   assert.equal(wrong.body.code, 'BOX_NOT_REGISTERED');
   const [[after]] = await pool.query('SELECT (SELECT COUNT(*) FROM expenses WHERE tenant_id = ?) AS e, (SELECT COUNT(*) FROM payments WHERE tenant_id = ?) AS p, (SELECT COUNT(*) FROM incoming_transfers WHERE tenant_id = ?) AS t', [T, T, T]);

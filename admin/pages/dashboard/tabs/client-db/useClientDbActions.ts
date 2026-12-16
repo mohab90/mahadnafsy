@@ -21,10 +21,13 @@ export function useClientDbActions({ notify, onBook, refreshPage, reloadSubscrib
   const navigate = useNavigate();
   const [regBusy, setRegBusy] = useState<string | null>(null);
 
+  // No branch is named: the server takes the person's lead's branch, else the one their number points to (QA 58). This named ONLINE_EGYPT for
+  // everyone, a Saudi client included. Each action also stands while one is running, so a second press makes no second conversion.
   const convertRegistration = async (id: string, to: 'online' | 'lead', name: string) => {
+    if (regBusy) return;
     setRegBusy(id);
     try {
-      if (to === 'online') await mysqlAdmin.convertRegistrationToOnline(id, 'ONLINE_EGYPT');
+      if (to === 'online') await mysqlAdmin.convertRegistrationToOnline(id);
       else await mysqlAdmin.convertRegistrationToLead(id);
       refreshPage();
       notify('success', to === 'online'
@@ -39,6 +42,7 @@ export function useClientDbActions({ notify, onBook, refreshPage, reloadSubscrib
   // Converting is also what issues their client code, so this is the moment the
   // code appears — a registration has none because it is not a client yet.
   const convertThenBook = async (row: ClientRow) => {
+    if (regBusy) return;
     if (!await confirmDialog({
       title: 'تحويل لعميل أونلاين',
       message: [
@@ -50,7 +54,7 @@ export function useClientDbActions({ notify, onBook, refreshPage, reloadSubscrib
     })) return;
     setRegBusy(row.id);
     try {
-      const { subscriberId } = await mysqlAdmin.convertRegistrationToOnline(row.id, 'ONLINE_EGYPT');
+      const { subscriberId } = await mysqlAdmin.convertRegistrationToOnline(row.id);
       refreshPage();
       await reloadSubscribers();
       notify('success', `تم تحويل ${row.name || 'العميل'} لعميل أونلاين — افتح الدفع الآن`);
@@ -62,11 +66,21 @@ export function useClientDbActions({ notify, onBook, refreshPage, reloadSubscrib
 
   // Opening the file of somebody who is still only a sign-up: they have no file
   // yet, so this makes one — the same conversion the booking button does, minus
-  // the payment — and lands on it.
+  // the payment — and lands on it, once the desk has said yes (QA 58: it turned the account into a client with no question).
   const convertThenOpen = async (userId: string, name: string | null) => {
+    if (regBusy) return;
+    if (!await confirmDialog({
+      title: 'فتح ملف عميل',
+      message: [
+        `${name || 'هذا المسجَّل'} لسه تسجيل موقع ومالوش ملف.`,
+        'فتح الملف هيحوّله لعميل أونلاين ويتصدر له كود عميل.',
+      ].join('\n'),
+      confirmLabel: 'تحويل وفتح الملف',
+      tone: 'normal',
+    })) return;
     setRegBusy(userId);
     try {
-      const { subscriberId } = await mysqlAdmin.convertRegistrationToOnline(userId, 'ONLINE_EGYPT');
+      const { subscriberId } = await mysqlAdmin.convertRegistrationToOnline(userId);
       refreshPage();
       await reloadSubscribers();
       notify('success', `تم تحويل ${name || 'العميل'} لعميل أونلاين`);

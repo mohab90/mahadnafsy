@@ -124,7 +124,7 @@ function startBackgroundScheduler({ pool, logger, port }) {
   }, 3 * 60 * 1000);
   // Paymob's settlements to the bank, recorded as transfers out of the Paymob box (lib/paymobSettlements.js), every six hours for the institutes that turned it on.
   later(() => {
-    const settle = () => require('./scheduledTenants').forEachActiveTenant(async function paymobSettlements(tenantId) {
+    const settle = () => require('./scheduledJob').runScheduled(async function paymobSettlements(tenantId) {
       const paymob = require('./paymobSettlements');
       const settings = await paymob.getSettings(tenantId);
       if (!settings.auto_pull || !settings.bank_box) return;
@@ -249,7 +249,6 @@ function startBackgroundScheduler({ pool, logger, port }) {
   const financeOutbox = require('./financeOutbox');
   const leadDealValue = require('./leadDealValue');
   const commissionCalc = require('./commissionCalc');
-  const crmSla = require('./crmSla');
   const connectorEvents = require('./connectorEvents');
   const { processFacebookLeadEvent } = require('./facebookLeadEvents');
   const handlers = {
@@ -275,7 +274,6 @@ function startBackgroundScheduler({ pool, logger, port }) {
   // for its 20 seconds a message held what a rep was owed behind the queue.
   const { exclusiveTick } = require('./jobLock');
   const messageWorker = exclusiveTick('message_outbox', async () => {
-    await crmSla.enqueueOverdueLeadAlerts();
     await promoteLegacyEmailSequenceQueue();
     await outbox.drain({
       // A category queued with the message (a receipt is 'payment') survives

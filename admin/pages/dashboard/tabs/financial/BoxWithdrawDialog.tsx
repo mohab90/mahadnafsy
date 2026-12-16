@@ -46,7 +46,7 @@ export function BoxWithdrawDialog({ box, currency, balance, boxes, partners, onC
     setError('');
     try {
       await mysqlAdmin.adminPost('/admin/finance/boxes/withdraw', {
-        method: box, currency, amount: value, kind, date, note, force, idempotencyKey: idempotencyKey.current,
+        method: box, currency, amount: value, kind, date, note, force, ...(force ? { forceReason: note } : {}), idempotencyKey: idempotencyKey.current,
         ...(kind === 'partner' ? { partner: direction.slice('partner:'.length) } : {}),
         ...(kind === 'expense' || kind === 'other' ? { accountCode } : {}),
         ...(kind === 'transfer' ? { toMethod } : {}),
@@ -97,12 +97,12 @@ export function BoxWithdrawDialog({ box, currency, balance, boxes, partners, onC
             <input type="date" value={date} onChange={event => setDate(event.target.value)} className={`${field} mt-1`} />
           </label>
         </div>
-        <label className="block text-xs font-bold text-gray-600">ملاحظة (اختياري)
+        <label className="block text-xs font-bold text-gray-600">{needsConfirm ? 'سبب السحب بأكتر من الرصيد (لازم)' : 'ملاحظة (اختياري)'}
           <input value={note} onChange={event => setNote(event.target.value)} className={`${field} mt-1`} />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
         <div className="flex gap-2">
-          <button type="button" disabled={busy || !ready} onClick={() => void submit(needsConfirm)}
+          <button type="button" disabled={busy || !ready || (needsConfirm && !note.trim())} onClick={() => void submit(needsConfirm)}
             className="flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">
             {busy && <Loader2 size={12} className="animate-spin" />}{needsConfirm ? 'أكّد السحب برضه' : 'سجّل السحب'}
           </button>

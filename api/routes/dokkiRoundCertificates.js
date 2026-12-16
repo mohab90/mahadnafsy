@@ -10,6 +10,7 @@ const { isBranchStaff, readers } = require('../lib/dokkiCertificateAccess');
 const { issuedCertificateRows, roundCertificates } = require('../lib/dokkiRoundCertificates');
 const { batchCertificatesPage } = require('../lib/certificateRender');
 const { getBrandSettings } = require('../lib/brandSettings');
+const { publicSiteUrl } = require('../lib/siteUrl');
 
 const refuse = (res, error, tag) => {
   if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ error: error.message, code: error.code });
@@ -39,7 +40,7 @@ router.get('/api/admin/dokki-rounds/:roundId/certificates/print', ...readers, as
     const { round, rows } = await issuedCertificateRows(pool, { tenantId: req.tenantId, roundId: req.params.roundId });
     const brand = await getBrandSettings(req.tenantId);
     const nonce = crypto.randomBytes(16).toString('base64');
-    const clientBase = String(process.env.CLIENT_URL || 'https://mahadnafsy.com').replace(/\/$/, '');
+    const clientBase = publicSiteUrl('CLIENT_URL');
     res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`);
     res.setHeader('Cache-Control', 'no-store');
     res.type('html').send(batchCertificatesPage({ rows, clientBase, nonce, title: `شهادات روند ${round.code}`, primaryColor: brand.primaryColor }));

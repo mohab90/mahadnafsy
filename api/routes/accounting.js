@@ -190,6 +190,19 @@ router.post('/api/admin/accounting-periods/:id/close', requireAuth, requireAdmin
              AND NOT EXISTS (
                SELECT 1 FROM journal_entries je
                 WHERE je.tenant_id=pr.tenant_id AND je.ref_type='payroll' AND je.ref_id=pr.id
+             )
+             -- The net pay leaves a box (routes/hr/payroll.js): that withdrawal, or the slips paid
+             -- out of a box before, books the cost. The run's own entry is written only for
+             -- advances and withholdings, so a month without them could never close.
+             AND NOT EXISTS (
+               SELECT 1 FROM box_withdrawals bw
+                WHERE bw.tenant_id=pr.tenant_id AND bw.idempotency_key=CONCAT('payroll-paid-', pr.id)
+                  AND bw.voided_at IS NULL AND bw.journal_entry_id IS NOT NULL
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM salary_payouts sp
+                WHERE sp.tenant_id=pr.tenant_id AND sp.payroll_run_id=pr.id
+                  AND sp.voided_at IS NULL AND sp.journal_entry_id IS NOT NULL
              )) AS payroll_without_journal,
          (SELECT COUNT(*) FROM payments p
            WHERE p.tenant_id=? AND p.status='pending' AND p.deleted_at IS NULL

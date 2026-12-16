@@ -2,7 +2,7 @@
 // words after each action and how close a channel is to its daily limit. Pure, so each is tested (api/tests/messagingChannelModelPinned.test.js): a token is
 // secret and a wrong patch can seal a key without its instance, so what is sent is what these functions say.
 import type { MessagingChannel, MessagingChannelInput } from '../../../../../lib/mysqlapi';
-import { toDialable } from '../../../../../lib/whatsappLink';
+import { toDialable } from '../../../../../../shared/links/whatsappLink';
 
 export type ChannelDraft = {
   kind: 'whatsapp' | 'messenger'; provider: string; label: string; displayNumber: string;

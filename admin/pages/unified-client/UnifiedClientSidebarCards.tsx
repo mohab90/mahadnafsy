@@ -8,7 +8,7 @@ import { moneyItemsOf, moneyLineTitle } from '../../lib/agreedPrice';
 import { branchLabels, clientStanding, normBranchKey, statusLabels } from './constants';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { CertificateItem } from './CertificateItem';
-import { toDialable } from '../../lib/whatsappLink';
+import { toDialable } from '../../../shared/links/whatsappLink';
 import { normalizeInterestLevel } from '../dashboard/tabs/leadUtils';
 import { CAIRO_TIME_ZONE, cairoDay } from '../../../shared/cairoDate';
 import { useSiteData } from '../../context/SiteDataContext';
@@ -120,9 +120,6 @@ type FinancialCardProps = {
 
 export function UnifiedClientSidebarFinancialCard({
   subscriber,
-  courses,
-  bundles,
-  settlementCurrency,
   subPaidTotals,
   subRemainingEGP,
   otherPaid,
@@ -290,7 +287,6 @@ type LeadCourseCardProps = {
   lead?: LeadItem;
   enrolledCourse?: Course | null;
   leadPaidEGP: number;
-  leadRemaining: number;
   settlementLabel: string;
 };
 
@@ -298,7 +294,6 @@ export function UnifiedClientSidebarLeadCourseCard({
   lead,
   enrolledCourse,
   leadPaidEGP,
-  leadRemaining,
   settlementLabel,
 }: LeadCourseCardProps) {
   if (!lead || !enrolledCourse) return null;
@@ -311,7 +306,6 @@ export function UnifiedClientSidebarLeadCourseCard({
         {leadPaidEGP > 0 && (
           <div className="flex items-center justify-between mt-1.5 flex-wrap gap-1">
             <span className="text-[10px] text-emerald-700 font-bold">{leadPaidEGP.toLocaleString('ar-EG-u-nu-latn')} {settlementLabel} مدفوع</span>
-            {leadRemaining > 0 && <span className="text-[10px] text-red-600 font-bold">متبقي {leadRemaining.toLocaleString('ar-EG-u-nu-latn')} {settlementLabel}</span>}
           </div>
         )}
       </div>

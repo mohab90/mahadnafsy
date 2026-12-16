@@ -7,15 +7,13 @@ const { syncStaffName } = require('../lib/staffNameCopies');
 const logger = require('../lib/logger').child({ module: 'staff-route' });
 const { sqlCairoToday } = require('../lib/dates');
 
-function routeError(res, error, message = 'route failed') {
-  logger.error(message, error);
-  return res.status(500).json({ error: 'Internal server error' });
-}
+const routeError = (res, error, message = 'route failed') => failRoute(res, error, message);
 
 const { uuidv4 } = require('../lib/id');
 const { pool } = require('../lib/db');
-const { tryJson, EMAIL_RE } = require('../lib/helpers');
+const { tryJson, EMAIL_RE, failRoute } = require('../lib/helpers');
 const { requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, holdsOwnerPowers, isOwnerAddress, isOwnerRequest } = require('../middleware/auth');
+const { privilegedAccountRefusal } = require('../lib/privilegedAccountGuard');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { handBackWork } = require('../lib/followUpPool');
 
@@ -24,7 +22,6 @@ const { handBackWork } = require('../lib/followUpPool');
 // order to refuse removing the last one.
 const SUPER_ADMIN_ROLES = ['admin', 'manager'];
 const { hasPermission, normalizeDataScope, resolveDataScope, resolvePermissions, DATA_SCOPE, PERMISSIONS } = require('../constants/permissions');
-const { requireTenantQuota } = require('../middleware/tenantQuota');
 const { mapTherapist } = require('../lib/mappers');
 const { consultationClock } = require('../lib/consultationRequests');
 const { onConsultationCompleted } = require('../lib/consultationCompletion');
@@ -176,7 +173,7 @@ router.patch('/api/staff/therapist-portal/consultations/:id', requireAuth, requi
 // found" to every caller including the owner, in about five milliseconds: adding
 // an employee from the HR screen had never once worked. It was the only route of
 // the 362 guarded this way that was missing it.
-router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermission('manage_staff'), requireTenantQuota('staff'), async (req, res) => {
+router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermission('manage_staff'), async (req, res) => {
   try {
     const s = req.body;
     const id = s.id || uuidv4();
@@ -531,6 +528,8 @@ router.delete('/api/admin/staff/:id', requireAuth, requireSuperAdmin, async (req
       [req.params.id, req.tenantId]
     );
     if (!target) return res.status(404).json({ error: 'الموظف غير موجود', code: 'STAFF_NOT_FOUND' });
+    const refusal = privilegedAccountRefusal(req, target);
+    if (refusal) return res.status(refusal.status).json(refusal.body);
 
     // The screen already refuses this; the route has to as well, or a direct
     // call locks the caller out of their own tenant.
@@ -579,6 +578,31 @@ router.delete('/api/admin/staff/:id', requireAuth, requireSuperAdmin, async (req
     );
     if (!result.affectedRows) return res.status(404).json({ error: 'الموظف غير موجود', code: 'STAFF_NOT_FOUND' });
 
+    // The same closing as the end of offboarding (routes/hr/offboarding.js): a deleted therapist stayed on the site and open for consultations, and their
+    // sign-in kept its sessions. The sign-in stays open only for a person who is also a client with a course of their own (one login serves both).
+    const email = String(target.email || '').toLowerCase().trim();
+    if (email) {
+      const [[client]] = await pool.query(
+        `SELECT s.id FROM subscribers s JOIN enrollments en ON en.subscriber_id=s.id AND en.tenant_id=s.tenant_id AND en.status='active'
+          WHERE s.tenant_id=? AND s.deleted_at IS NULL AND LOWER(TRIM(s.email))=? LIMIT 1`,
+        [req.tenantId, email]
+      );
+      await pool.query(
+        `UPDATE users
+            SET is_active=IF(?,1,0),session_version=session_version+1,
+                active_session_id=NULL,active_session_ip_hash=NULL,
+                active_session_started_at=NULL,active_session_last_seen_at=NULL
+          WHERE tenant_id=? AND LOWER(TRIM(email))=?`,
+        [client ? 1 : 0, req.tenantId, email]
+      );
+    }
+    await pool.query(
+      `UPDATE therapists
+          SET is_active=0,is_consultation_enabled=0,featured=0,show_on_home=0,show_on_about=0
+        WHERE tenant_id=? AND staff_id=?`,
+      [req.tenantId, target.id]
+    );
+
     await writeAuditEvent({
       action: 'staff.deleted', entityType: 'staff', entityId: target.id,
       tenantId: req.tenantId, actorEmail: req.user?.email || null,
@@ -599,10 +623,12 @@ router.delete('/api/admin/staff/:id', requireAuth, requireSuperAdmin, async (req
 router.put('/api/admin/staff/:id/restore', requireAuth, requireSuperAdmin, async (req, res) => {
   try {
     const [[target]] = await pool.query(
-      'SELECT id, name, email FROM staff WHERE id=? AND tenant_id=? AND deleted_at IS NOT NULL LIMIT 1',
+      'SELECT id, name, email, role FROM staff WHERE id=? AND tenant_id=? AND deleted_at IS NOT NULL LIMIT 1',
       [req.params.id, req.tenantId]
     );
     if (!target) return res.status(404).json({ error: 'مفيش موظف محذوف بالمعرّف ده', code: 'STAFF_NOT_FOUND' });
+    const refusal = privilegedAccountRefusal(req, target);
+    if (refusal) return res.status(refusal.status).json(refusal.body);
 
     // The email is unique per tenant, so a live row may have taken it since.
     const [[clash]] = await pool.query(
@@ -622,6 +648,13 @@ router.put('/api/admin/staff/:id/restore', requireAuth, requireSuperAdmin, async
       'UPDATE staff SET deleted_at=NULL, is_active=1 WHERE id=? AND tenant_id=?',
       [req.params.id, req.tenantId]
     );
+    // Delete closed the sign-in; bringing the employee back opens it again. The therapist page stays hidden until someone shows it on purpose.
+    if (String(target.email || '').trim()) {
+      await pool.query(
+        'UPDATE users SET is_active=1 WHERE tenant_id=? AND LOWER(TRIM(email))=?',
+        [req.tenantId, String(target.email).toLowerCase().trim()]
+      );
+    }
     await writeAuditEvent({
       action: 'staff.restored', entityType: 'staff', entityId: target.id,
       tenantId: req.tenantId, actorEmail: req.user?.email || null,

@@ -123,7 +123,7 @@ test('customers are counted at every sign-in, staff never; the screen shows the 
   const auth = authRouteSource();
   assert.equal(auth.split('await registerCustomerDevice(conn, { tenantId, userId: id, req });').length - 1, 1, 'one sign-up handler');
   for (const route of ['/api/auth/register', '/api/user/signup']) {
-    assert.ok(auth.includes(`router.post('${route}', registerLimiter, requireDb, requireTenantQuota('users'), validateSignup, signup);`), `${route} goes through it`);
+    assert.ok(auth.includes(`router.post('${route}', registerLimiter, requireDb, validateSignup, signup);`), `${route} goes through it`);
   }
   assert.match(auth, /err\?\.code === 'DEVICE_LIMIT' && !res\.headersSent/);
   const screen = read('client/pages/Auth.tsx');
