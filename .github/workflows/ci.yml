@@ -26,7 +26,7 @@ jobs:
     # said little about a deploy.
     services:
       mysql:
-        image: mariadb:10.11
+        image: public.ecr.aws/docker/library/mariadb:10.11  # the official image, from its AWS copy: Docker Hub refuses anonymous pulls past its limit (429, 16 Dec 2026)
         env:
           MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
           MARIADB_DATABASE: mahad_ci
@@ -170,7 +170,7 @@ jobs:
     # so the reference snapshot is the floor every database is built from.
     services:
       mysql:
-        image: mariadb:10.11
+        image: public.ecr.aws/docker/library/mariadb:10.11  # the official image, from its AWS copy: Docker Hub refuses anonymous pulls past its limit (429, 16 Dec 2026)
         env:
           MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
           MARIADB_DATABASE: mahad_fresh
@@ -222,7 +222,7 @@ jobs:
     # them; the two builds run side by side.
     services:
       mysql:
-        image: mariadb:10.11
+        image: public.ecr.aws/docker/library/mariadb:10.11  # the official image, from its AWS copy: Docker Hub refuses anonymous pulls past its limit (429, 16 Dec 2026)
         env:
           MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
           MARIADB_DATABASE: mahad_e2e_ci
