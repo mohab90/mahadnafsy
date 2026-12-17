@@ -35,4 +35,7 @@ async function writeActivity(db, { tenantId, action, entity, entityId = null, la
       String(label).slice(0, 2000), who.actor, who.actorName ? String(who.actorName).slice(0, 255) : null, who.department, details]);
 }
 
-module.exports = { activityIdentity, currentRequest, writeActivity };
+/** The name a screen shows for a line's «who»: the staff record's (one source), else the name kept on the line, else the account. `a` is the activity_logs alias. */
+const activityActorNameSql = a => `COALESCE((SELECT s.name FROM staff s WHERE s.tenant_id=${a}.tenant_id AND s.email=${a}.actor LIMIT 1), NULLIF(${a}.actor_name,''), ${a}.actor)`;
+
+module.exports = { activityIdentity, activityActorNameSql, currentRequest, writeActivity };

@@ -1,4 +1,5 @@
 'use strict';
+const { activityActorNameSql } = require('./activityIdentity');
 
 const { pool } = require('./db');
 const { withStaffNames } = require('./staffNames');
@@ -60,7 +61,9 @@ async function listCustomerTimeline(tenantId, subscriberId, db = pool, { staff =
        FROM orders o
        WHERE o.tenant_id=? AND o.subscriber_id=? AND o.deleted_at IS NULL
        UNION ALL
-       SELECT 'client',a.action,a.id,a.at,a.label,a.action,NULL,NULL,a.actor,NULL
+       -- Who: the line keeps the account (lib/activityIdentity.js); the name shown is the staff record's, else the name kept on the line.
+       SELECT 'client',a.action,a.id,a.at,a.label,a.action,NULL,NULL,
+              ${activityActorNameSql('a')},NULL
        FROM activity_logs a
        WHERE a.tenant_id=? AND a.entity='subscriber' AND a.entity_id=?
      ) timeline

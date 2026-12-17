@@ -226,11 +226,13 @@ router.post('/api/admin/orders', requireAuth, requireAdminOrStaff, requirePermis
     } else if (!['all', 'branch'].includes(scope.kind)) {
       return res.status(403).json({ error: 'Assigned staff must link the order to an assigned subscriber' });
     }
+    // An order made here is the desk's: it carries who made it when no seller is named, so it is never read as a client's unfinished checkout (lib/waitingReview.js).
     let staffName = o.staff_name || null;
     if (!staffName && o.staff_id) {
       const [[u]] = await pool.query('SELECT name FROM staff WHERE id = ? AND tenant_id = ? LIMIT 1', [o.staff_id, req.tenantId]).catch(() => [[null]]);
       if (u) staffName = u.name || null;
     }
+    if (!staffName) staffName = req.staffRecord?.name || (req.isSuperAdmin && !req.staffRecord ? 'المالك' : null);
     await pool.query(
       `INSERT INTO orders (id, subscriber_id, item_id, item_title, type, status, amount,
          currency, payment_method, notes, staff_id, staff_name, tenant_id, branch_id, customer_name, customer_email, customer_phone, created_at)

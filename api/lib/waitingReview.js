@@ -19,9 +19,11 @@ const WAITING_PAYMENT_SQL = alias => `${alias}.status = 'pending' AND ${alias}.a
  */
 const ORDER_CLAIMS_MONEY_SQL = alias => `(COALESCE(${alias}.transaction_id, '') <> ''
   OR EXISTS (SELECT 1 FROM payment_proofs pq WHERE pq.order_id = ${alias}.id AND pq.tenant_id = ${alias}.tenant_id AND pq.status IN ('PENDING', 'APPROVED')))`;
-const WAITING_ORDER_SQL = alias => `${alias}.status = 'pending' AND ${alias}.deleted_at IS NULL AND COALESCE(${alias}.type, '') <> 'transfer' AND ${ORDER_CLAIMS_MONEY_SQL(alias)}`;
-/** An order the client opened and paid nothing on: not on any desk. */
-const UNFINISHED_CHECKOUT_SQL = alias => `(${alias}.status = 'pending' AND NOT ${ORDER_CLAIMS_MONEY_SQL(alias)})`;
+/** An order an employee made (a dashboard order, a converted quote): it waits for review on its own, with or without a receipt. */
+const ORDER_BY_STAFF_SQL = alias => `(${alias}.staff_id IS NOT NULL OR COALESCE(${alias}.staff_name, '') <> '' OR ${alias}.payment_method = 'MANUAL')`;
+const WAITING_ORDER_SQL = alias => `${alias}.status = 'pending' AND ${alias}.deleted_at IS NULL AND COALESCE(${alias}.type, '') <> 'transfer' AND (${ORDER_CLAIMS_MONEY_SQL(alias)} OR ${ORDER_BY_STAFF_SQL(alias)})`;
+/** An order the client opened on the site and paid nothing on (a payment page opened, a card refused): not on any desk. */
+const UNFINISHED_CHECKOUT_SQL = alias => `(${alias}.status = 'pending' AND NOT ${ORDER_CLAIMS_MONEY_SQL(alias)} AND NOT ${ORDER_BY_STAFF_SQL(alias)})`;
 
 async function waitingReview(db, { tenantId }) {
   const [[[payments]], [[orders]], [[requests]]] = await Promise.all([
@@ -43,4 +45,4 @@ function waitingReviewText(counts) {
   return `${counts.total.toLocaleString('en-US')} مستنية مراجعة${parts.length > 1 ? ` (${parts.join(' · ')})` : ''}`;
 }
 
-module.exports = { WAITING_PAYMENT_SQL, WAITING_ORDER_SQL, ORDER_CLAIMS_MONEY_SQL, UNFINISHED_CHECKOUT_SQL, waitingReview, waitingReviewText };
+module.exports = { WAITING_PAYMENT_SQL, WAITING_ORDER_SQL, ORDER_CLAIMS_MONEY_SQL, ORDER_BY_STAFF_SQL, UNFINISHED_CHECKOUT_SQL, waitingReview, waitingReviewText };

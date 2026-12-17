@@ -64,7 +64,9 @@ before(async () => {
   // The ways a waiting payment is born.
   born.dokkiManual = (await book(who.dokki, 'sub-wq-dokki', { branch: 'DAQQI' })).body.id;
   born.accountantManual = (await book(who.accountant, 'sub-wq-online', {})).body.id;
-  born.adminManual = (await book(who.admin, 'sub-wq-online', { paymentMethod: 'تحويل بنكي' })).body.id;
+  // The admin's own transfer is confirmed as recorded (the owner's powers act alone, 17 Dec 2026): it waits for nobody, checked below.
+  const adminOwn = (await book(who.admin, 'sub-wq-online', { paymentMethod: 'تحويل بنكي' })).body.id;
+  assert.equal((await one('SELECT status FROM payments WHERE id=?', [adminOwn])).status, 'paid', 'the admin\'s transfer is confirmed as entered');
   born.repManual = (await book(who.rep, 'sub-wq-online', { paymentMethod: 'فودافون كاش 2020' })).body.id;
   const instalment = await book(who.dokki, 'sub-wq-dokki', { isInstallment: true, courseExpected: 30000, branch: 'DAQQI' });
   assert.equal(instalment.status, 200, instalment.text);
@@ -84,6 +86,11 @@ before(async () => {
     `INSERT INTO orders (id, tenant_id, type, item_id, item_title, amount, currency, payment_method, customer_name, status, subscriber_id, course_id, branch_id, created_at)
      VALUES ('ord-wq-2', ?, 'COURSE', ?, 'كورس', 900, 'EGP', 'paymob', 'عميلة', 'PENDING', 'sub-wq-online', ?, 'branch-online-egypt', UTC_TIMESTAMP())`, [T, COURSE, COURSE]);
   born.deskOrder = 'ord-wq-1';
+  // An order an employee made on the dashboard, no receipt yet: it waits for review on its own.
+  await pool.query(
+    `INSERT INTO orders (id, tenant_id, type, item_id, item_title, amount, currency, payment_method, customer_name, status, subscriber_id, course_id, branch_id, staff_id, staff_name, created_at)
+     VALUES ('ord-wq-3', ?, 'COURSE', ?, 'كورس', 700, 'EGP', 'MANUAL', 'عميلة', 'PENDING', 'sub-wq-online', ?, 'branch-online-egypt', 'st-wq-rep', 'rep', UTC_TIMESTAMP())`, [T, COURSE, COURSE]);
+  born.staffOrder = 'ord-wq-3';
   born.removedClient = (await book(who.accountant, 'sub-wq-gone', { paymentMethod: 'انستا باي' })).body.id;
   await pool.query("UPDATE subscribers SET deleted_at=NOW() WHERE id='sub-wq-gone'");
 });
@@ -96,7 +103,7 @@ after(async () => {
 test('every way a waiting payment is born leaves it waiting, with money booked nowhere', { skip }, async () => {
   for (const [way, id] of Object.entries(born)) {
     assert.ok(id, `${way} was created`);
-    if (way === 'deskOrder') { assert.equal(String((await one('SELECT status FROM orders WHERE id=?', [id])).status).toLowerCase(), 'pending'); continue; }
+    if (way === 'deskOrder' || way === 'staffOrder') { assert.equal(String((await one('SELECT status FROM orders WHERE id=?', [id])).status).toLowerCase(), 'pending'); continue; }
     const row = await one('SELECT status FROM payments WHERE id=?', [id]);
     assert.equal(row.status, 'pending', way);
   }
@@ -108,7 +115,7 @@ test('the accountant, customer service, the admin and the manager each see every
     const list = await reviewList(who[key]);
     for (const [way, id] of Object.entries(born)) {
       assert.ok(tab.includes(id), `${key}: ${way} is in the Orders & payments review tab`);
-      if (way !== 'deskOrder') assert.ok(list.includes(id), `${key}: ${way} is in the payment review list`);
+      if (way !== 'deskOrder' && way !== 'staffOrder') assert.ok(list.includes(id), `${key}: ${way} is in the payment review list`);
     }
   }
 });

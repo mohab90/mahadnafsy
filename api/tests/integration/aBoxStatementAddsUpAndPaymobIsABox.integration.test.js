@@ -61,7 +61,10 @@ after(async () => {
 test('every flow in and out of the cash box is counted once, and the statement adds up to the balance', { skip }, async () => {
   // Opening counted by the desk: 1,000, from now.
   await boxes.setBoxBalance(pool, { tenantId: T, method: CASH, currency: 'EGP', amount: 1000, actor: 'tester', note: 'جرد الديسك أول اليوم' });
+  // A second apart, as people do them: box events are stamped to the second, and the statement reads the counts made after the reset.
+  await new Promise(resolve => setTimeout(resolve, 1100));
   await boxes.resetBox(pool, { tenantId: T, method: CASH, currency: 'EGP', actor: 'tester', note: 'بداية الدورة الجديدة' });
+  await new Promise(resolve => setTimeout(resolve, 1100));
   await boxes.setBoxBalance(pool, { tenantId: T, method: CASH, currency: 'EGP', amount: 1000, actor: 'tester', note: 'جرد الديسك أول اليوم' });
   assert.equal(await balanceOf(CASH), 1000);
   await new Promise(resolve => setTimeout(resolve, 1100));

@@ -472,10 +472,11 @@ test('a problem still open after a week reaches the administration once, as urge
 // E5 — live: one client, two pending orders of 150 and 149 SAR two days apart; nothing on the review list said so.
 test('a request that looks like a second copy of another of the same client is marked on the review list, and an order beside the payment it became is not', { skip }, async () => {
   await pool.query(
-    `INSERT INTO orders (id, tenant_id, type, item_id, item_title, amount, currency, payment_method, customer_name, status, subscriber_id, created_at) VALUES
-       ('ord-fa-e5a', ?, 'COURSE', 'x', 'كورس', 150, 'SAR', 'تحويل', 'عميل الاسترداد', 'PENDING', 'sub-fa-1', NOW() - INTERVAL 2 DAY),
-       ('ord-fa-e5b', ?, 'COURSE', 'x', 'كورس', 149, 'SAR', 'تحويل', 'عميل الاسترداد', 'PENDING', 'sub-fa-1', NOW()),
-       ('ord-fa-e5c', ?, 'COURSE', 'x', 'كورس', 400, 'SAR', 'تحويل', 'عميل الاسترداد', 'PENDING', 'sub-fa-1', NOW())`, [T, T, T]);
+    // The client's transfer requests, each with the reference they sent (a request that claims no money is on no list — lib/waitingReview.js).
+    `INSERT INTO orders (id, tenant_id, type, item_id, item_title, amount, currency, payment_method, customer_name, status, subscriber_id, transaction_id, created_at) VALUES
+       ('ord-fa-e5a', ?, 'COURSE', 'x', 'كورس', 150, 'SAR', 'تحويل', 'عميل الاسترداد', 'PENDING', 'sub-fa-1', 'TR-e5a', NOW() - INTERVAL 2 DAY),
+       ('ord-fa-e5b', ?, 'COURSE', 'x', 'كورس', 149, 'SAR', 'تحويل', 'عميل الاسترداد', 'PENDING', 'sub-fa-1', 'TR-e5b', NOW()),
+       ('ord-fa-e5c', ?, 'COURSE', 'x', 'كورس', 400, 'SAR', 'تحويل', 'عميل الاسترداد', 'PENDING', 'sub-fa-1', 'TR-e5c', NOW())`, [T, T, T]);
   const page = await app.call('GET', '/api/admin/orders/page?tab=review&pageSize=200', { session: admin });
   assert.equal(page.status, 200, page.text);
   const byId = new Map(page.body.rows.map(row => [row.id, row]));

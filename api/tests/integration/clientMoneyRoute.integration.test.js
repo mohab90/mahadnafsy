@@ -76,9 +76,9 @@ test('the course: catalogue, agreed price and its source, paid, remaining — an
   line = answer.body.items.find(item => item.item === COURSE);
   assert.deepEqual([line.agreed, line.source, line.paid, line.priorPaid, line.remaining], [2500, 'client', 1000, 300, 1200], 'agreed 2,500 − paid 1,000 − before the system 300');
 
-  const [[log]] = await pool.query("SELECT actor, label FROM activity_logs WHERE tenant_id=? AND entity_id='sub-cm-1' AND action='price_changed' ORDER BY at DESC LIMIT 1", [T]);
+  const [[log]] = await pool.query("SELECT actor, actor_name, label FROM activity_logs WHERE tenant_id=? AND entity_id='sub-cm-1' AND action='price_changed' ORDER BY at DESC LIMIT 1", [T]);
   assert.ok(log, 'the change of price is in the client\'s history');
-  assert.ok(log.actor && !log.actor.includes('@'), 'who: the name of the person, not an email');
+  assert.ok(log.actor_name && !log.actor_name.includes('@'), 'who: the name of the person, kept beside the account');
   assert.match(log.label, /3,000 ← 2,500/, 'old price ← new price');
 });
 

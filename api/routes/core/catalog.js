@@ -203,7 +203,7 @@ router.get('/api/admin/subscribers/archived', requireAuth, requireAdminOrStaff, 
       const ids = rows.map(row => row.id);
       const [[actors], [paid]] = await Promise.all([
         pool.query(
-          `SELECT a.entity_id AS id, a.actor
+          `SELECT a.entity_id AS id, ${require('../../lib/activityIdentity').activityActorNameSql('a')} AS actor
              FROM activity_logs a WHERE a.tenant_id=? AND a.entity='subscriber' AND a.action='archived' AND a.entity_id IN (?) ORDER BY a.at ASC`,
           [req.tenantId, ids]),
         // In pounds, paid money only — refunds come off it, a payment still waiting is not paid (7 Dec 2026 review, L6).

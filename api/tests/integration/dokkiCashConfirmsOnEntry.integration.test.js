@@ -79,8 +79,9 @@ test('a rep\'s cash still waits for the accounts', { skip }, async () => {
   assert.equal(await statusOf(res.body.id), 'pending');
 });
 
-test('no other box confirms on entry, whoever types it', { skip }, async () => {
-  for (const key of ['dokki', 'admin', 'manager', 'accountant', 'support', 'online', 'reception', 'rep']) {
+// 17 Dec 2026, the owner: «الادمن بيدخل حاجه وغيره لازم يقبلها دا سخيف»: the admin's own entries are confirmed as recorded (test below).
+test('no other box confirms on entry, whoever types it but the admin', { skip }, async () => {
+  for (const key of ['dokki', 'manager', 'accountant', 'support', 'online', 'reception', 'rep']) {
     for (const method of ['انستا باي', 'تحويل بنكي', 'فودافون كاش 2020', 'card', 'بنك الراجحي']) {
       const res = await record(who[key], method);
       assert.equal(res.status, 200, `${key} ${method}: ${res.text}`);
@@ -102,13 +103,17 @@ test('a payment waiting cannot be confirmed by a branch or online manager, nor b
     assert.equal(other.status, 403, `${key}: ${other.text}`);
   }
   assert.equal(await statusOf(made.body.id), 'pending');
-  const byAdminOwn = await record(who.admin, 'انستا باي');
-  const self = await confirm(who.admin, byAdminOwn.body.id);
-  assert.equal(self.status, 403, 'an admin does not confirm what they typed');
-  assert.equal(self.body.code, 'PAYMENT_SELF_APPROVAL');
   const selfAccountant = await record(who.accountant, 'انستا باي');
   assert.equal((await confirm(who.accountant, selfAccountant.body.id)).status, 403, 'nor the accountant');
   assert.equal(await statusOf(made.body.id), 'pending');
+});
+
+test('the admin records a payment of any box confirmed, with its journal, and nobody has to accept it', { skip }, async () => {
+  for (const method of ['انستا باي', 'تحويل بنكي']) {
+    const res = await record(who.admin, method);
+    assert.equal(res.status, 200, res.text);
+    assert.equal(await statusOf(res.body.id), 'paid', method);
+  }
 });
 
 test('customer service, the accountant (with the transfer) and another admin confirm what someone else recorded', { skip }, async () => {

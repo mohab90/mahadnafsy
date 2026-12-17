@@ -152,9 +152,9 @@ test('the merge: every payment, course and old money on the kept file, totals un
   assert.deepEqual([order.subscriber_id, order.customer_name, order.customer_phone], ['cm-a', 'سارة محمود عبد الله', '01011112222'], 'what moved carries the kept file\'s name and number');
   const [[lead]] = await pool.query("SELECT assigned_sales_id, branch FROM leads WHERE id='cm-l2'");
   assert.deepEqual([lead.assigned_sales_id, lead.branch], ['seller-lead', 'ONLINE_EGYPT'], 'the lead keeps its seller and branch');
-  const [logs] = await pool.query("SELECT entity_id, actor, label FROM activity_logs WHERE tenant_id=? AND action='merged' ORDER BY entity_id", [T]);
+  const [logs] = await pool.query("SELECT entity_id, actor, actor_name, label FROM activity_logs WHERE tenant_id=? AND action='merged' ORDER BY entity_id", [T]);
   assert.deepEqual(logs.map(item => item.entity_id), ['cm-a', 'cm-b']);
-  for (const log of logs) { assert.equal(log.actor, 'المدير وليد'); assert.match(log.label, /نفس العميلة اتسجلت مرتين/); }
+  for (const log of logs) { assert.equal(log.actor, 'st-cm-admin@example.test'); assert.equal(log.actor_name, 'المدير وليد'); assert.match(log.label, /نفس العميلة اتسجلت مرتين/); }
   const [[audit]] = await pool.query('SELECT keep_id, merged_id, actor, reason, reverted_at FROM client_merge_audit WHERE tenant_id=? AND id=?', [T, undoId]);
   assert.deepEqual([audit.keep_id, audit.merged_id, audit.actor, audit.reason, audit.reverted_at], ['cm-a', 'cm-b', 'المدير وليد', 'نفس العميلة اتسجلت مرتين', null]);
   // The merged file cannot be merged again.
