@@ -188,6 +188,16 @@ router.get('/api/admin/reconciliation-dashboard', requireAuth, requireAdminOrSta
                ORDER BY p.date DESC LIMIT 100`,
       },
       {
+        key: 'invoice_standing_on_money_not_received', severity: 'critical',
+        sql: `SELECT p.id,p.subscriber_id,inv.amount,inv.currency,p.date,inv.document_number,p.status
+                FROM financial_documents inv
+                JOIN payments p ON p.tenant_id=inv.tenant_id AND p.id=SUBSTRING_INDEX(inv.source_id, '#', 1)
+               WHERE inv.tenant_id=? AND inv.document_type='invoice' AND inv.source_type IN ('payment','payment_reissue') AND (p.deleted_at IS NOT NULL OR p.status IN ('pending','failed'))${paymentBranchSql}
+                 AND inv.amount - COALESCE((SELECT SUM(cn.amount) FROM financial_documents cn
+                 WHERE cn.tenant_id=inv.tenant_id AND cn.document_type='credit_note' AND cn.related_document_id=inv.id), 0) > 0.004
+               ORDER BY p.date DESC LIMIT 100`,
+      },
+      {
         key: 'unbalanced_journal', severity: 'critical',
         sql: `SELECT je.id,je.entry_date,je.ref_type,je.ref_id,je.total_debit,je.total_credit
                  FROM journal_entries je

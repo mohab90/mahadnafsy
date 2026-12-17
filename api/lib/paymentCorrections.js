@@ -31,6 +31,7 @@ const { assertBranchCurrency } = require('./branchCurrency');
 const { pool } = require('./db');
 const { insertNotification, settleWaitingNotifications } = require('./notification');
 const { postJournalEntry, logPaymentAudit, logFinancialAudit } = require('./finance');
+const { creditInvoicesOfPayment } = require('./financialDocuments');
 const { netPaymentLines, mirrorOf } = require('./paymentJournalNet');
 const { assertWritable, closedPeriodFor } = require('./periodLock');
 const { optionalStep, ignoreUnlessFatal } = require('./optionalStep');
@@ -196,6 +197,9 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
     await planFollowsMoney(conn, { ...planItem, before: planBefore, voided: { id: paymentId, amount: Number(pay.amount), currency: pay.currency || 'EGP' }, today });
   }
   await conn.query('UPDATE orders SET deleted_at=NOW() WHERE id=? AND tenant_id=? AND deleted_at IS NULL', [paymentId, tenantId]);
+  // Its invoice is cancelled by a credit note, in the same transaction: the money is no longer the client's payment, so the invoice no longer stands
+  // (lib/financialDocuments.js creditInvoicesOfPayment). A correction voids the payment it replaces here too, so the money keeps one invoice.
+  const creditNotes = await creditInvoicesOfPayment(conn, { tenantId, paymentId, reason: 'payment_void', actor });
   // The transfer it was confirmed against is free again — it stayed «linked» to
   // a payment that no longer exists, and nothing else could use the money.
   await require('./incomingTransfers').releaseTransfer(conn, { tenantId, paymentId });
@@ -242,7 +246,7 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
       `إيصال رقم ${pay.receipt_no} (${pay.branch === 'TAGAMOA' ? 'التجمع' : 'الدقي'}) — ${Number(pay.amount)} ${pay.currency || 'EGP'} اتمسح بواسطة ${actor}: ${why}`,
       { receiptNo: pay.receipt_no, branch: pay.branch, paymentId, reason: why, tab: 'orders' }, tenantId, null).catch(ignoreUnlessFatal);
   }
-  return { voided: true, journalId, subscriberId: pay.subscriber_id };
+  return { voided: true, journalId, subscriberId: pay.subscriber_id, creditNote: creditNotes.length ? creditNotes[creditNotes.length - 1].document_number : null };
 }
 
 /** Method, date, note, transaction number — the parts of a payment that are not its money. */

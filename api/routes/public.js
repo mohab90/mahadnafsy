@@ -2,6 +2,7 @@
 const logger = require('../lib/logger');
 const { listCustomerTimeline } = require('../lib/customerTimeline');
 const { resolveSubscriberRow } = require('../lib/subscriberIdentity');
+const { currentInvoiceNumberSql } = require('../lib/financialDocuments');
 const { Router } = require('express');
 const QRCode = require('qrcode');
 const path = require('node:path');
@@ -1116,10 +1117,8 @@ router.get('/api/me/subscriber', requireAuth, async (req, res) => {
        p.payment_method, p.transaction_id, p.is_installment, p.\`date\`, p.note, p.status,
        p.staff_id, p.staff_name, p.from_account, p.source, p.item_title, p.cert_type,
        p.certificate_request_id, p.course_expected, p.branch, p.created_at,
-       fd.document_number
+       ${currentInvoiceNumberSql('p')} AS document_number
        FROM payments p
-       LEFT JOIN financial_documents fd ON fd.tenant_id=p.tenant_id
-         AND fd.document_type='invoice' AND fd.source_type='payment' AND fd.source_id=p.id
        WHERE p.subscriber_id = ? AND p.tenant_id=? AND p.deleted_at IS NULL
        ORDER BY p.date DESC LIMIT 200`, [sub.id, req.tenantId]),
     pool.query(

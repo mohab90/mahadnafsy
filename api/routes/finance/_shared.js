@@ -9,6 +9,7 @@ const { uuidv4 } = require('../../lib/id');
 const { pool } = require('../../lib/db');
 const { tryJson, validate } = require('../../lib/helpers');
 const { getBrandSettings } = require('../../lib/brandSettings');
+const { currentInvoiceNumberSql } = require('../../lib/financialDocuments');
 const { getTenantSetting } = require('../../lib/tenantSettings');
 const { applyRefundReversal, applyUnlinkedRefund } = require('../../lib/refunds');
 const { itemTitle, parseItem } = require('../../lib/clientCourseActions');
@@ -34,15 +35,13 @@ const { takeIdOutOfNote } = require('../../lib/nationalIdNote');
 
 async function _loadPaymentForPrint(paymentId, tenantId) {
   const [[p]] = await pool.query(`
-    SELECT p.*, fd.document_number, s.name AS client_name, s.email AS client_email, s.phone AS client_phone,
+    SELECT p.*, ${currentInvoiceNumberSql('p')} AS document_number, s.name AS client_name, s.email AS client_email, s.phone AS client_phone,
            s.client_code, s.assigned_cs_id, s.assigned_sales_id,
            c.title AS course_title, b.title AS bundle_title
     FROM payments p
     LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
     LEFT JOIN courses c ON c.id = p.course_id AND c.tenant_id = p.tenant_id
     LEFT JOIN bundles b ON b.id = p.bundle_id AND b.tenant_id = p.tenant_id
-    LEFT JOIN financial_documents fd ON fd.tenant_id=p.tenant_id
-      AND fd.document_type='invoice' AND fd.source_type='payment' AND fd.source_id=p.id
     WHERE p.id = ? AND p.tenant_id = ? AND p.deleted_at IS NULL
   `, [paymentId, tenantId]);
   if (!p) return null;

@@ -63,6 +63,8 @@ function mockConn(responses) {
       if (sql.includes('FROM box_aliases')) return [[]];
       if (sql.includes('UPDATE subscribers SET assigned_cs_id')) return [{ affectedRows: 0 }];
       if (sql.includes('SELECT * FROM financial_documents')) return [[]];
+      // the payment's invoices so far (lib/financialDocuments.js invoicesOfPayment): none
+      if (sql.includes('FROM financial_documents inv')) return [[]];
       if (sql.includes('INSERT INTO finance_document_sequences')) return [{}];
       if (sql.includes('SELECT next_number FROM finance_document_sequences')) {
         return [[{ next_number: 2 }]];

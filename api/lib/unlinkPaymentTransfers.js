@@ -14,6 +14,7 @@ const { syncCertificateRequest } = require('./certificatePayments');
 const { syncLeadDealValue } = require('./leadDealValue');
 const { dateOnlyInTimeZone } = require('./dates');
 const { netPaymentLines, mirrorOf } = require('./paymentJournalNet');
+const { creditInvoicesOfPayment } = require('./financialDocuments');
 const { reopenEntriesOfPayment } = require('./installmentMath');
 const { syncPlanEntries } = require('./installmentEntries');
 const { planFollowsMoney, itemRemaining } = require('./planFollowsMoney');
@@ -105,6 +106,9 @@ async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, r
   await conn.query(
     `UPDATE payments SET status=IF(status='paid','pending',status), note=CONCAT(COALESCE(note,''), IF(COALESCE(note,'')='', '', ' | '), ?) WHERE tenant_id=? AND id=?`,
     [note, tenantId, paymentId]);
+  // Back in review, it is no longer money received: its invoice is cancelled by a credit note, and confirming it again invoices it again
+  // (lib/financialDocuments.js ensureInvoiceForPayment). 17 Dec 2026: the invoice stood on 8 payments in review or rejected.
+  if (wasPaid) await creditInvoicesOfPayment(conn, { tenantId, paymentId, reason: 'payment_unconfirm', actor: who });
   if (planItem) {
     await planFollowsMoney(conn, { ...planItem, before: planBefore, voided: { id: paymentId, amount: Number(payment.amount), currency: payment.currency || 'EGP' } });
   }

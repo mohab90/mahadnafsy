@@ -14,6 +14,7 @@ const CHECK_IN_WORDS = Object.freeze({
   dup_transaction: 'رقم عملية متكرر على أكتر من دفعة',
   payment_without_invoice: 'دفعات مدفوعة من غير فاتورة مرقّمة',
   refund_without_credit_note: 'استردادات من غير إشعار دائن مربوط بفاتورتها',
+  invoice_standing_on_money_not_received: 'فواتير قايمة على دفعات اتمسحت أو رجعت للمراجعة أو اترفضت من غير إشعار دائن',
   unlinkable_paid_orders: 'طلبات كورس مدفوعة ناقصها الدفعة أو القيد أو العميل أو الاشتراك',
   orphan_customer_users: 'حسابات سجّلت لوحدها ولسه مستنية حد يراجعها',
   converted_leads_without_subscriber: 'ليدز اتحولت لعملاء من غير ملف عميل مربوط',
