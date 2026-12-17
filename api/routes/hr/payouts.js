@@ -130,9 +130,7 @@ router.post('/api/admin/hr/payouts', ...payers, async (req, res) => {
     if (!result.repeated) {
       const who = result.due?.name || body.staffId;
       const label = `صرف ${body.payee === 'lecturer' ? 'أتعاب المحاضر' : 'مرتب'} ${who} — ${body.month}/${body.year}: ${result.amount} ${result.due?.currency || 'EGP'} من خزنة ${body.method}`;
-      await conn.query(
-        'INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor) VALUES (?,?,?,?,?,?,?)',
-        [uuidv4(), req.tenantId, 'salary_payout', 'salary_payout', result.id, label.slice(0, 500), req.user?.email || actor]);
+      await require('../../lib/activityIdentity').writeActivity(conn, { tenantId: req.tenantId, action: 'salary_payout', entity: 'salary_payout', entityId: result.id, label: label.slice(0, 500), actor });
       await writeAuditEvent({
         action: 'hr.salary.payout', entityType: 'salary_payout', entityId: result.id, severity: 'critical', req, db: conn,
         metadata: { payee: body.payee, staffId: body.staffId, month: Number(body.month), year: Number(body.year), amount: result.amount, box: body.method, journalEntryId: result.journalId },

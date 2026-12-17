@@ -95,12 +95,7 @@ router.post('/api/admin/sms/send', requireAuth, requireAdmin, async (req, res) =
     }
 
     // Log to activity
-    await pool.query(
-      `INSERT INTO activity_logs
-         (id, tenant_id, action, entity, entity_id, label, actor, at)
-       VALUES (UUID(),?,'sms_sent','messaging',NULL,?,?,NOW())`,
-      [req.tenantId, `SMS sent via ${cfg.provider}`, req.user?.email || req.user?.uid || 'admin']
-    ).catch(() => {});
+    await require('../../lib/activityIdentity').writeActivity(pool, { tenantId: req.tenantId, action: 'sms_sent', entity: 'messaging', label: `SMS sent via ${cfg.provider}`, actor: 'admin' }).catch(() => {});
 
     res.json({ ok: true, result });
   } catch (e) { logger.error(e); res.status(500).json({ error: 'Internal server error' }); }

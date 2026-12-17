@@ -361,11 +361,9 @@ router.post('/api/admin/leads/:id/convert', requireAuth, requireAdminOrStaff, re
     );
 
     // 10. Log activity
-    await conn.query(
-      'INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor) VALUES (?,?,?,?,?,?,?)',
-      [uuidv4(), req.tenantId, 'lead_converted', 'leads', leadId,
-       `تحويل ليد → مشترك: ${lead.name}`, req.user?.email || 'admin']
-    ).catch(() => {});
+    await require('../../../lib/activityIdentity').writeActivity(conn, {
+      tenantId: req.tenantId, action: 'lead_converted', entity: 'leads', entityId: leadId, label: `تحويل ليد → مشترك: ${lead.name}`, actor: 'admin',
+    }).catch(() => {});
 
     await conn.commit();
     transactionStarted = false;

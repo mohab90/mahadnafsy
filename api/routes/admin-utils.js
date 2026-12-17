@@ -504,10 +504,9 @@ async function openRefund(req, body = req.body || {}) {
       [id, tenantId, subInTenant.branch_id || null, subscriber_id, payment_id || null, requestedAmount, refundCurrency,
         String(reason).substring(0, 1000), refund_method || null, 'PENDING', item, payment ? refundTypeOfPayment(payment.payment_type) : 'COURSE', require('../lib/hrLimits').actorIdOf(req)]
     );
-    await pool.query(
-      'INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor) VALUES (?,?,?,?,?,?,?)',
-      [uuidv4(), tenantId, 'refund_created', 'refund_requests', id, `طلب استرداد بقيمة ${amount} ${refundCurrency} — بواسطة ${actor}`, actor]
-    ).catch(() => {});
+    await require('../lib/activityIdentity').writeActivity(pool, {
+      tenantId, action: 'refund_created', entity: 'refund_requests', entityId: id, label: `طلب استرداد بقيمة ${amount} ${refundCurrency} — بواسطة ${actor}`, actor,
+    }).catch(() => {});
     const title = item ? await itemTitle(pool, tenantId, parseItem(item)) : null;
     await logClientEvent(pool, {
       tenantId, subscriberId: subscriber_id, action: 'refund_requested', actor,

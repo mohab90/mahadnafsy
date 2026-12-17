@@ -50,8 +50,10 @@ test('the first page replaces the rows, a later one is added after them, and a s
 
 test('the people to filter by are the owner and every named employee; the download is named by the minute', { skip }, () => {
   const { actorOptions, exportStamp } = model;
-  assert.deepEqual(actorOptions([{ name: 'منى' }, { name: '' }, { name: null }, {}, { name: 'علي' }]), ['المالك', 'منى', 'علي']);
-  assert.deepEqual(actorOptions([]), ['المالك']);
+  // By staff id, sorted by name; a row with no id or no name is not offered (17 Dec 2026: the filter matched names, and found nothing for the Dokki manager).
+  assert.deepEqual(actorOptions([{ id: 's2', name: 'منى' }, { id: 's3', name: '' }, { id: 's4', name: null }, {}, { name: 'بلا رقم' }, { id: 's1', name: 'علي' }]),
+    [{ value: 'owner', label: 'المالك' }, { value: 's1', label: 'علي' }, { value: 's2', label: 'منى' }]);
+  assert.deepEqual(actorOptions([]), [{ value: 'owner', label: 'المالك' }]);
   assert.equal(exportStamp(new Date('2026-11-18T14:05:59Z')), '2026-11-18-14-05');
 });
 
@@ -87,7 +89,7 @@ const drawn = (file, name, props) => {
 };
 
 test('the filter panel offers the departments and parts the server names, and «مسح الفلاتر» only when a filter is set', t => {
-  const base = { draft: { q: '', actor: '', department: '', section: '', from: '', to: '' }, onField() {}, onClear() {}, actors: ['المالك', 'منى'] };
+  const base = { draft: { q: '', actor: '', department: '', section: '', from: '', to: '' }, onField() {}, onClear() {}, actors: [{ value: 'owner', label: 'المالك' }, { value: 'st-1', label: 'منى' }] };
   const html = drawn('ActivityFilters.tsx', 'ActivityFilters', base);
   if (html === null) return t.skip('admin dependencies are not installed here');
   for (const text of ['كل الموظفين', 'المالك', 'منى', 'الأونلاين', 'خدمة العملاء', 'الاستردادات', 'كل أجزاء السيستم', 'مسح الفلاتر']) assert.ok(html.includes(text), text);
@@ -95,6 +97,7 @@ test('the filter panel offers the departments and parts the server names, and «
   const on = drawn('ActivityFilters.tsx', 'ActivityFilters', { ...base, draft: { ...base.draft, department: 'الأونلاين' } });
   assert.doesNotMatch(on, /<button[^>]*disabled=""[^>]*>\s*مسح الفلاتر/);
   assert.match(on, /<option value="الأونلاين" selected="">/);
+  assert.match(html, /<option value="st-1">منى<\/option>/, 'an employee is chosen by staff id, shown by name');
 });
 
 test('a row of the log is drawn by name, department and action, with its facts; a row with no sentence shows its label, then a dash', t => {

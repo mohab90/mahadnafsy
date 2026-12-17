@@ -59,7 +59,13 @@ export function withPage(prev: LogRow[], page: unknown, offset: number): { rows:
 }
 
 /** The people the «المسئول» filter offers: the owner, then every named employee. */
-export const actorOptions = (staff: Array<{ name?: string | null }>): string[] => ['المالك', ...staff.map(member => member.name).filter((name): name is string => Boolean(name))];
+// «who»: each employee by their staff id, the owner as «owner» — the server matches the account, never a name a line happened to keep (17 Dec 2026).
+export type ActorOption = { value: string; label: string };
+export const actorOptions = (staff: Array<{ id?: string | null; name?: string | null }>): ActorOption[] => [
+  { value: 'owner', label: 'المالك' },
+  ...staff.filter(member => member.id && member.name).map(member => ({ value: String(member.id), label: String(member.name) }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'ar')),
+];
 
 /** «2026-11-18-14-05»: the stamp in the name of a download. */
 export const exportStamp = (now: Date): string => now.toISOString().slice(0, 16).replace(/[:T]/g, '-');

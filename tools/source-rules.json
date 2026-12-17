@@ -26168,7 +26168,7 @@
    {
     "file": "api/routes/public.js",
     "must": {
-     "source": "fd\\.document_number",
+     "source": "currentInvoiceNumberSql\\('p'\\)\\} AS document_number",
      "flags": ""
     }
    }
@@ -29228,7 +29228,7 @@
     "from": "router.get('/api/admin/activity-logs'",
     "to": "router.post('/api/admin/activity-logs'",
     "must": {
-     "source": "const searchesStaff = Boolean\\(actor\\)",
+     "source": "where\\.push\\('a\\.actor IN \\(\\?\\)'\\)",
      "flags": ""
     }
    },
@@ -29254,8 +29254,8 @@
     "file": "api/routes/admin-operations.js",
     "from": "router.get('/api/admin/activity-logs'",
     "to": "router.post('/api/admin/activity-logs'",
-    "must": {
-     "source": "searchesStaff\\s*\\? `SELECT[\\s\\S]*?FROM activity_logs a\\s+\\$\\{joins\\}",
+    "mustNot": {
+     "source": "COALESCE\\(a\\.actor_name, st\\.name, a\\.actor\\) = \\?",
      "flags": ""
     }
    }
