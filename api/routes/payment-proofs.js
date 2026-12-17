@@ -25,7 +25,8 @@ const { grantCourseSelections } = require('../lib/entitlements');
 const { financialRecordMatches, financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
 const { hasReason, notifyPaymentRejected, reasonOf, REASON_REQUIRED } = require('../lib/paymentRejection');
 const { notifyPaymentOutcome } = require('../lib/paymentNotices');
-const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, holdsOwnerPowers } = require('../middleware/auth');
+const { requireClientInScope } = require('../lib/clientFileScope');
 const { inspectProofImageDataUrl } = require('../lib/uploadSafety');
 const { discardObject, readProofImage, storeProofImage } = require('../lib/storedFiles');
 const { isJourneyState } = require('../lib/journeyStates');
@@ -229,7 +230,7 @@ router.patch('/api/me/progress', requireAuth, async (req, res) => {
   }
 });
 
-router.get('/api/admin/subscribers/:id/progress', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), async (req, res) => {
+router.get('/api/admin/subscribers/:id/progress', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), requireClientInScope, async (req, res) => {
   try {
     const tenantId = tenantIdFor(req);
     const [[subscriber]] = await pool.query(
@@ -318,7 +319,9 @@ router.get('/api/admin/payment-proofs', requireAuth, requireAdminOrStaff, requir
                FROM payment_proofs pp
                LEFT JOIN subscribers s ON s.id = pp.subscriber_id AND s.tenant_id=pp.tenant_id
                LEFT JOIN courses c ON c.id = pp.course_id AND c.tenant_id=pp.tenant_id
-               WHERE pp.tenant_id=?`;
+               WHERE pp.tenant_id=?
+                 -- A receipt of an order that was deleted is gone with it (lib/orderClosure.js, 17 Dec 2026): not on the client's file, not counted.
+                 AND NOT EXISTS (SELECT 1 FROM orders od WHERE od.id = pp.order_id AND od.tenant_id = pp.tenant_id AND od.deleted_at IS NOT NULL)`;
     const params = [tenantId];
     const within = financialScopeClause(scope, { branchColumn: 'pp.branch_id', subscriberAlias: 's' });
     sql += within.sql; params.push(...within.params);
@@ -448,6 +451,7 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
       secondReviewRequired: Boolean(proof.second_review_required),
       firstReviewerId: proof.first_reviewer_id,
       actorId,
+      alone: holdsOwnerPowers(req),
     });
     const reviewed_at = new Date();
     if (reviewStep === 'first_approve') {

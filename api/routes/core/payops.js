@@ -174,17 +174,38 @@ router.get('/api/admin/reconciliation-dashboard', requireAuth, requireAdminOrSta
       },
       {
         key: 'refund_without_credit_note', severity: 'critical',
+        // Old-shape refunds (the payment rewritten as 'refunded', its note naming the payment) and, since 24 Nov 2026, refund rows
+        // of their own (refund_of_payment_id, the note naming the row) — lib/reconcileChecks.js reads both the same way.
         sql: `SELECT p.id,p.subscriber_id,p.amount,p.currency,p.date
                 FROM payments p
-               WHERE p.tenant_id=? AND p.status='refunded' AND p.deleted_at IS NULL${paymentBranchSql}
-                 AND NOT EXISTS (
-                   SELECT 1 FROM financial_documents cn
-                   JOIN financial_documents inv
-                     ON inv.id=cn.related_document_id AND inv.tenant_id=cn.tenant_id
-                    WHERE cn.tenant_id=p.tenant_id AND cn.document_type='credit_note'
-                      AND cn.source_type='payment_refund' AND cn.source_id=p.id
-                      AND inv.document_type='invoice' AND inv.source_type='payment' AND inv.source_id=p.id
+               WHERE p.tenant_id=? AND p.deleted_at IS NULL${paymentBranchSql}
+                 AND (
+                   (p.status='refunded' AND NOT EXISTS (
+                     SELECT 1 FROM financial_documents cn
+                     JOIN financial_documents inv
+                       ON inv.id=cn.related_document_id AND inv.tenant_id=cn.tenant_id
+                      WHERE cn.tenant_id=p.tenant_id AND cn.document_type='credit_note'
+                        AND cn.source_type='payment_refund' AND cn.source_id=p.id
+                        AND inv.document_type='invoice' AND inv.source_type='payment' AND inv.source_id=p.id))
+                   OR
+                   (p.source='refund' AND p.amount<0 AND p.refund_of_payment_id IS NOT NULL AND NOT EXISTS (
+                     SELECT 1 FROM financial_documents cn
+                     JOIN financial_documents inv
+                       ON inv.id=cn.related_document_id AND inv.tenant_id=cn.tenant_id
+                      WHERE cn.tenant_id=p.tenant_id AND cn.document_type='credit_note'
+                        AND cn.source_type='payment_refund' AND cn.source_id=p.id
+                        AND inv.document_type='invoice' AND inv.source_type='payment' AND inv.source_id=p.refund_of_payment_id))
                  )
+               ORDER BY p.date DESC LIMIT 100`,
+      },
+      {
+        key: 'invoice_standing_on_money_not_received', severity: 'critical',
+        sql: `SELECT p.id,p.subscriber_id,inv.amount,inv.currency,p.date,inv.document_number,p.status
+                FROM financial_documents inv
+                JOIN payments p ON p.tenant_id=inv.tenant_id AND p.id=SUBSTRING_INDEX(inv.source_id, '#', 1)
+               WHERE inv.tenant_id=? AND inv.document_type='invoice' AND inv.source_type IN ('payment','payment_reissue') AND (p.deleted_at IS NOT NULL OR p.status IN ('pending','failed'))${paymentBranchSql}
+                 AND inv.amount - COALESCE((SELECT SUM(cn.amount) FROM financial_documents cn
+                 WHERE cn.tenant_id=inv.tenant_id AND cn.document_type='credit_note' AND cn.related_document_id=inv.id), 0) > 0.004
                ORDER BY p.date DESC LIMIT 100`,
       },
       {

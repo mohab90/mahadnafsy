@@ -1,11 +1,11 @@
 // «سجل النظام»'s filter panel: search, who, department, part of the system, from/to, and «مسح الفلاتر».
 import type React from 'react';
 import { Search } from 'lucide-react';
-import { anyFilter, DEPARTMENTS, SECTIONS, type Filters } from './activityLogModel';
+import { anyFilter, DEPARTMENTS, SECTIONS, type ActorOption, type Filters } from './activityLogModel';
 
 const field = 'rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm';
 
-type Props = { draft: Filters; onField: (key: keyof Filters, value: string) => void; onClear: () => void; actors: string[] };
+type Props = { draft: Filters; onField: (key: keyof Filters, value: string) => void; onClear: () => void; actors: ActorOption[] };
 
 export function ActivityFilters({ draft, onField, onClear, actors }: Props) {
   const set = (key: keyof Filters) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onField(key, event.target.value);
@@ -19,7 +19,7 @@ export function ActivityFilters({ draft, onField, onClear, actors }: Props) {
         </label>
         <select value={draft.actor} onChange={set('actor')} className={field} aria-label="المسئول">
           <option value="">كل الموظفين</option>
-          {actors.map(item => <option key={item} value={item}>{item}</option>)}
+          {actors.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
         <select value={draft.department} onChange={set('department')} className={field} aria-label="القسم">
           <option value="">كل الأقسام</option>

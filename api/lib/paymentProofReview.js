@@ -35,10 +35,11 @@ function classifyPaymentProof({ amount, currency, policy }) {
   };
 }
 
-function paymentProofReviewStep({ action, secondReviewRequired, firstReviewerId, actorId }) {
+// `alone`: the owner's powers approve in one step (17 Dec 2026, the owner: «موضوع ان الادمن بيدخل حاجه وغيره لازم يقبلها دا سخيف افتح صلاحيات الادمن بالكامل»).
+function paymentProofReviewStep({ action, secondReviewRequired, firstReviewerId, actorId, alone = false }) {
   if (!['approve', 'reject'].includes(action)) throw new Error('Invalid payment proof review action');
   if (action === 'reject') return 'final_reject';
-  if (!secondReviewRequired) return 'final_approve';
+  if (!secondReviewRequired || alone) return 'final_approve';
   if (!firstReviewerId) return 'first_approve';
   if (String(firstReviewerId) === String(actorId)) {
     const error = new Error('لازم مراجع تاني غير اللي وافق أول مرة يعتمد الدفعة دي');

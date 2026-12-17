@@ -60,9 +60,12 @@ after(async () => {
 
 test('every flow in and out of the cash box is counted once, and the statement adds up to the balance', { skip }, async () => {
   // Opening counted by the desk: 1,000, from now.
-  await boxes.setBoxBalance(pool, { tenantId: T, method: CASH, currency: 'EGP', amount: 1000, actor: 'tester' });
-  await boxes.resetBox(pool, { tenantId: T, method: CASH, currency: 'EGP', actor: 'tester' });
-  await boxes.setBoxBalance(pool, { tenantId: T, method: CASH, currency: 'EGP', amount: 1000, actor: 'tester' });
+  await boxes.setBoxBalance(pool, { tenantId: T, method: CASH, currency: 'EGP', amount: 1000, actor: 'tester', note: 'جرد الديسك أول اليوم' });
+  // A second apart, as people do them: box events are stamped to the second, and the statement reads the counts made after the reset.
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  await boxes.resetBox(pool, { tenantId: T, method: CASH, currency: 'EGP', actor: 'tester', note: 'بداية الدورة الجديدة' });
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  await boxes.setBoxBalance(pool, { tenantId: T, method: CASH, currency: 'EGP', amount: 1000, actor: 'tester', note: 'جرد الديسك أول اليوم' });
   assert.equal(await balanceOf(CASH), 1000);
   await new Promise(resolve => setTimeout(resolve, 1100));
   await payment('bs-in-1', 800, CASH);
@@ -80,8 +83,12 @@ test('every flow in and out of the cash box is counted once, and the statement a
   // By hand: 1000 + 800 + 700 - 100 - 150 - 300 - 120 - 80 - 200 + 50 = 1600
   assert.equal(await balanceOf(CASH), 1600);
   const statement = await boxes.boxStatement(pool, { tenantId: T, method: CASH, currency: 'EGP' });
-  assert.equal(statement.opening, 1000);
-  assert.equal(statement.totalIn, 800 + 700 + 50);
+  // The count after the reset is a line of its own, by who and why — not inside the opening (17 Dec 2026).
+  assert.equal(statement.opening, 0);
+  assert.equal(statement.in.find(line => line.key === 'adjust').amount, 1000);
+  const count = statement.rows.find(row => row.kind === 'adjust');
+  assert.deepEqual([count.amount, count.note], [1000, 'جرد الديسك أول اليوم — بواسطة tester']);
+  assert.equal(statement.totalIn, 1000 + 800 + 700 + 50);
   assert.equal(statement.totalOut, 100 + 150 + 300 + 120 + 80 + 200);
   assert.equal(statement.balance, 1600);
   assert.ok(statement.addsUp, 'opening + in - out is the balance');

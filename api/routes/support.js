@@ -171,11 +171,12 @@ router.get('/api/admin/cx-performance', requireAuth, requireAdminOrStaff,
             WHERE tenant_id=? AND deleted_at IS NULL GROUP BY status ORDER BY n DESC`, tenant),
         // The shared inbox, by whoever is carrying it.
         pool.query(
-          `SELECT COALESCE(NULLIF(TRIM(assigned_to_staff_name),''), '—') name,
-                  assigned_to_staff_id id, COUNT(*) conversations,
-                  COALESCE(SUM(unread_count),0) unread
-             FROM inbox_conversations WHERE tenant_id=?
-            GROUP BY assigned_to_staff_id, name ORDER BY conversations DESC`, tenant),
+          `SELECT COALESCE(NULLIF(TRIM(MAX(st.name)),''), '—') name,
+                  t.assigned_staff_id id, COUNT(*) conversations,
+                  COALESCE(SUM(t.unread_count),0) unread
+             FROM inbox_threads t LEFT JOIN staff st ON st.id=t.assigned_staff_id AND st.tenant_id=t.tenant_id
+            WHERE t.tenant_id=? AND t.status='open'
+            GROUP BY t.assigned_staff_id ORDER BY conversations DESC`, tenant),
       ]);
 
       const number = value => (value === null || value === undefined ? null : Number(value));

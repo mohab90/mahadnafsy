@@ -27,7 +27,7 @@ const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
 const { cleanDriveLink, cleanPhotoLinks } = require('../lib/googleDrive');
 const { nextReceiptNo, receiptSeriesOf, stampPaymentNumber } = require('../lib/receiptNumbers');
-const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope, holdsOwnerPowers } = require('../middleware/auth');
 const { cairoDayOf, cairoToday } = require('../lib/dates');
 const { branchIdForBranch, branchForId, normalizeBranch } = require('../lib/branches');
 const { STOPPED_BRANCH_MESSAGE, disabledBranchKeys } = require('../lib/enabledBranches');
@@ -367,9 +367,10 @@ async function recordPayment(req, input = {}) {
     // A client being registered by this very booking belongs to nobody yet (assigned_* are null), so the
     // ownership rule can only refuse it — «مسئول تحصيل بيضيف مشترك جديد في الأونلاين بيقوله العميل مع موظف تاني
     // وهو أصلاً مش موجود». The branch the desk may book into is still enforced by resolveFinancialScope above.
-    // An employee asked to correct their own payment while it waits (routes/payment-corrections.js askedToEdit, 4 Dec 2026) corrects it whoever the client is assigned to.
-    const correctsOwnAsked = Boolean(correction?.asRecorder);
-    if (!createFromDraft && !bookAny && !correctsOwnAsked && !financialRecordMatches(scope, subRow)) {
+    // A correction is the management's (routes/payment-corrections.js, lib/paymentCorrections.js canCorrectPayments, 17 Dec 2026): it re-records a payment
+    // already taken, whoever the client is assigned to — the ownership rule is for booking new money.
+    const correcting = Boolean(correction);
+    if (!createFromDraft && !bookAny && !correcting && !financialRecordMatches(scope, subRow)) {
       return answer(403, { error: 'العميل ده خارج نطاق صلاحياتك في الدفع — ده عميل مسئول عنه موظف أو فرع تاني.', code: 'SUBSCRIBER_OUT_OF_SCOPE' });
     }
     // «متخليش السيستم يقبل عميل دفع بدون رقم تليفون حقيقي»: money is recorded
@@ -1631,7 +1632,7 @@ router.get('/api/admin/subscriber-requests', requireAuth, requireAdminOrStaff, r
 const refuseReviewer = (req, request, method) => {
   if (reviewedByManager(req)) return 'اعتماد حجوزات التحصيل شغل المسئول';
   if (method !== undefined && !mayConfirm(req, method)) return CONFIRM_ROLE_REQUIRED.body.error;
-  if (request && String(request.requested_by) === String(req.staffRecord?.id || '')) return 'مينفعش تعتمد طلب انت اللي سجلته';
+  if (request && !holdsOwnerPowers(req) && String(request.requested_by) === String(req.staffRecord?.id || '')) return 'مينفعش تعتمد طلب انت اللي سجلته';
   return null;
 };
 

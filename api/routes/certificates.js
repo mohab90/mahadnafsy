@@ -987,9 +987,12 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     if (nationality && !CERT_NATS.includes(nationality)) return res.status(400).json({ error: 'Invalid nationality' });
     // A request an employee opens (a sales rep, a collection officer, the Dokki desk) carries the client's name in English and the course's start and end dates (23 Nov 2026):
     // the English name typed here, else the one already on the client's file.
-    const [[holder]] = await pool.query('SELECT name_en, name_en_source, branch FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
+    const [[holder]] = await pool.query('SELECT name_en, name_en_source, branch, national_id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [subscriberId, req.tenantId]);
     const details = checkCertificateRequestDetails({ nameEn: b.nameEn || holder?.name_en, startDate: b.courseStartDate, endDate: b.courseEndDate });
     if (!details.ok) return res.status(400).json({ error: details.error, code: details.code });
+    // The id typed here is the client's too (17 Dec 2026): it was kept on the request alone, unchecked, and the client's file and their next certificate never had it.
+    const typedId = checkNationalId(b.idNumber, { egyptian: !nationality || nationality === 'EGYPTIAN' });
+    if (!typedId.ok) return res.status(400).json({ error: typedId.error, code: 'INVALID_NATIONAL_ID' });
 
     conn = await pool.getConnection();
     await conn.beginTransaction();
@@ -1064,13 +1067,14 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
       [requestId, code, subscriberId, track ? null : courseId, track, type, b.customName || null,
         nameForRequest,
         details.nameEn, b.nameEn ? 'staff' : holder?.name_en_source || null,
-       nationality, b.idNumber || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId]
+       nationality, typedId.value || holder?.national_id || null, initialStatus, finalPrice, finalCurrency, b.note || null, req.tenantId]
     ));
     if (inPounds && finalPrice > 0) await freezeDokkiPrice(conn, { tenantId: req.tenantId, subscriberId, requestId, price: finalPrice });
     // What the employee typed here is the client's (30 Nov 2026: a second spelling kept on the request alone was read by nobody, so it looked unsaved) — in one place only
     // (13 Dec 2026, the owner: «خليه مكان واحد فقط»): under the track, else the course, else the request itself, as every list reads it (ITEM_OF_REQUEST_SQL).
     await setItemDates(conn, { tenantId: req.tenantId, subscriberId, itemId: track || courseId || requestId, start: details.startDate, end: details.endDate, actor: actorName(req) });
     if (b.nameEn && details.nameEn !== holder?.name_en) await setClientEnglishName(conn, { tenantId: req.tenantId, subscriberId, nameEn: details.nameEn });
+    if (typedId.value && typedId.value !== String(holder?.national_id || '').replace(/[\s-]/g, '')) await setClientNationalId(conn, { tenantId: req.tenantId, subscriberId, nationalId: typedId.value });
     await conn.commit();
     conn.release();
     conn = null;
@@ -1087,7 +1091,7 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
       try { await conn.rollback(); } catch {}
       conn.release();
     }
-    if (['CERTIFICATE_RATE_MISSING', 'DOKKI_POUNDS_ONLY'].includes(e?.code)) return res.status(e.statusCode).json({ error: e.message, code: e.code });
+    if (['CERTIFICATE_RATE_MISSING', 'DOKKI_POUNDS_ONLY', 'NATIONAL_ID_TAKEN'].includes(e?.code)) return res.status(e.statusCode || 409).json({ error: e.message, code: e.code });
     logger.error('[certificate-create]', e.message);
     if (e?.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'An active certificate request already exists' });
@@ -1412,7 +1416,7 @@ async function certificateEligible(db, { tenantId, subscriberId, courseId, track
 router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
   try {
     const tenantId = req.tenantId || req.user?.tenant_id || 'tenant-default';
-    const sub = await resolveSubscriberRow(req, ['id', 'name', 'name_ar', 'branch']);
+    const sub = await resolveSubscriberRow(req, ['id', 'name', 'name_ar', 'branch', 'name_en', 'name_en_source', 'national_id', 'nationality']);
     if (!sub) return res.status(403).json({ error: 'not_subscribed' });
     const b = req.body || {};
     const pricingConfig = await loadPricing(tenantId);
@@ -1434,6 +1438,33 @@ router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
       return res.status(409).json({ error: 'certificate_request_exists', id: duplicate.id });
     }
 
+    // The English name and the id are the client's, typed once (17 Dec 2026, the owner: «بتتسجل مرة وخلاص … ويسمع في حساب العميل»): this form kept
+    // them on the request alone, so the client's file never had them and the next certificate asked again. One already on the client is theirs and
+    // stands — an id on file is not replaced from here, and an English name an employee typed is not either (routes/auth/profile.js keeps the same rule).
+    const english = checkEnglishName(b.nameEn);
+    if (!english.ok) return res.status(400).json({ error: english.error, code: 'INVALID_NAME_EN' });
+    const typedId = checkNationalId(b.idNumber, { egyptian: !nationality || nationality === 'EGYPTIAN' });
+    if (!typedId.ok) return res.status(400).json({ error: typedId.error, code: 'INVALID_NATIONAL_ID' });
+    const idOnFile = String(sub.national_id || '').trim() || null;
+    const keepsName = english.value && (!sub.name_en || ['auto', 'client'].includes(sub.name_en_source));
+    const keepsNationality = nationality && !sub.nationality; // the client's when nobody recorded one: the next form and the desk's booking start from it
+    if ((typedId.value && !idOnFile) || keepsName || keepsNationality) {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        if (typedId.value && !idOnFile) await setClientNationalId(conn, { tenantId, subscriberId: sub.id, nationalId: typedId.value });
+        if (keepsName) await setClientEnglishName(conn, { tenantId, subscriberId: sub.id, nameEn: english.value, source: 'client' });
+        if (keepsNationality) await conn.query('UPDATE subscribers SET nationality=? WHERE id=? AND tenant_id=? AND nationality IS NULL', [nationality, sub.id, tenantId]);
+        await conn.commit();
+      } catch (e) {
+        await conn.rollback().catch(() => {});
+        if (e?.code === 'NATIONAL_ID_TAKEN') return res.status(409).json({ error: 'الرقم القومي ده متسجل لحساب تاني — كلمنا على واتساب.', code: e.code });
+        throw e;
+      } finally { conn.release(); }
+    }
+    const requestNameEn = keepsName ? english.value : (sub.name_en || english.value || null);
+    const requestIdNumber = idOnFile || typedId.value || null;
+
     const clientContext = await resolveClientContext(req);
     // No country means price by nationality, and if that cannot price it either
     // the row lands PENDING for an admin — never a refusal.
@@ -1448,8 +1479,8 @@ router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
       `INSERT INTO certificate_requests
          (id, certificate_code, subscriber_id, course_id, bundle_id, type, custom_name, name_ar, name_en, name_en_source, nationality, id_number, status, price, currency, note, tenant_id, requested_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [requestId, code, sub.id, track ? null : b.courseId, track, type, b.customName || null, b.nameAr || sub.name_ar || certificateNameOf(sub.name), b.nameEn || null, b.nameEn ? 'client' : null,
-       nationality, b.idNumber || null, status, price, currency,
+      [requestId, code, sub.id, track ? null : b.courseId, track, type, b.customName || null, b.nameAr || sub.name_ar || certificateNameOf(sub.name), requestNameEn, keepsName ? 'client' : (sub.name_en ? sub.name_en_source || null : null),
+       nationality, requestIdNumber, status, price, currency,
        // Say so on the row when the country could not be resolved, so the admin
        // pricing a PENDING request knows this one was priced by nationality
        // alone rather than by where the customer actually was.

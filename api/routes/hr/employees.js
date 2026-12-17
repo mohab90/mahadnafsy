@@ -294,6 +294,13 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
         code: 'PERMISSIONS_REQUIRE_SUPERADMIN',
       });
     }
+    // An administrator's or manager's permissions and data scope are the owner's to change, like their role (review, 17 Dec 2026: a MANAGER
+    // passes isSuperAdmin and could rewrite another manager's grid).
+    const accessFieldsRefusal = sentAccessFields ? privilegedAccountRefusal(req, current) : null;
+    if (accessFieldsRefusal) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(accessFieldsRefusal.status).json(accessFieldsRefusal.body);
+    }
 
     if (req.isSuperAdmin) {
       const rawPerms = req.body.permissions !== undefined ? req.body.permissions : req.body.permissions_json;

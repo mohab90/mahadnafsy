@@ -20,6 +20,7 @@ const {
   requireAuth,
   requireAdminOrStaff,
   requirePermission,
+  holdsOwnerPowers,
 } = require('../middleware/auth');
 
 const router = express.Router();
@@ -140,7 +141,9 @@ router.post('/api/admin/crm/quotes', ...manage, async (req, res) => {
     const snapshots = await loadCatalogSnapshots(conn, req.tenantId, validated);
     const priced = calculateQuote(validated, snapshots);
     const policy = await quotePolicy(req.tenantId);
-    const approval = resolveDiscountApproval(priced.discountPercent, policy.discountBands);
+    // The owner's powers give a discount without asking anyone (17 Dec 2026, the owner: «الادمن بيدخل حاجه وغيره لازم يقبلها دا سخيف»).
+    const banded = resolveDiscountApproval(priced.discountPercent, policy.discountBands);
+    const approval = holdsOwnerPowers(req) ? { ...banded, required: false } : banded;
     const validUntil = exactDate(req.body?.valid_until)
       || addDaysToDateOnly(cairoToday(), Math.round(Number(policy.defaultValidDays) || 0));
     const today = cairoToday();

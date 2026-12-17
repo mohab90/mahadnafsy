@@ -26,6 +26,7 @@ const { requireDeleteRight, canDeleteMoneyRecords } = require('../../lib/deleteR
 const { MAX_CUSTOMER_DEVICES, clearCustomerDevices, listCustomerDevices } = require('../../lib/customerDevices');
 const { enqueueEmailSequence } = require('../../lib/emailSequence');
 const { ADMIN_EMAILS, ADMIN_UIDS, requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
+const { requireClientInScope } = require('../../lib/clientFileScope');
 const { paymobLimiter, whatsappSendLimiter, publicLimiter, contactLimiter } = require('../../middleware/rateLimits');
 const { safeDateOnly } = require('../../lib/dates');
 const { isString, validateBody } = require('../../middleware/validate');
@@ -203,7 +204,7 @@ router.get('/api/admin/subscribers/archived', requireAuth, requireAdminOrStaff, 
       const ids = rows.map(row => row.id);
       const [[actors], [paid]] = await Promise.all([
         pool.query(
-          `SELECT a.entity_id AS id, a.actor
+          `SELECT a.entity_id AS id, ${require('../../lib/activityIdentity').activityActorNameSql('a')} AS actor
              FROM activity_logs a WHERE a.tenant_id=? AND a.entity='subscriber' AND a.action='archived' AND a.entity_id IN (?) ORDER BY a.at ASC`,
           [req.tenantId, ids]),
         // In pounds, paid money only — refunds come off it, a payment still waiting is not paid (7 Dec 2026 review, L6).
@@ -318,7 +319,7 @@ async function customerUserIds(tenantId, subscriberId) {
   return users.map(user => user.id);
 }
 
-router.get('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), async (req, res) => {
+router.get('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), requireClientInScope, async (req, res) => {
   try {
     const userIds = await customerUserIds(req.tenantId, req.params.id);
     if (!userIds) return res.status(404).json({ error: 'العميل غير موجود' });
@@ -327,7 +328,7 @@ router.get('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaf
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.delete('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), async (req, res) => {
+router.delete('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), requireClientInScope, async (req, res) => {
   try {
     const userIds = await customerUserIds(req.tenantId, req.params.id);
     if (!userIds) return res.status(404).json({ error: 'العميل غير موجود' });
@@ -848,6 +849,7 @@ router.delete('/api/admin/consultations/:id', requireAuth, requireAdminOrStaff, 
         "UPDATE orders SET deleted_at=NOW() WHERE id=? AND tenant_id=? AND type='CONSULTATION' AND status='pending' AND deleted_at IS NULL",
         [orderId, req.tenantId]
       );
+      await require('../../lib/orderClosure').closeWhatHangsOnOrders(pool, { tenantId: req.tenantId, orderIds: [orderId], reason: 'الاستشارة اتمسحت' });
       return res.json({ ok: true });
     }
     // A booking that is already gone (deleted in another tab, by a colleague) is the state the person asked for.

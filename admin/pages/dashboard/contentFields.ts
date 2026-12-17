@@ -4,6 +4,7 @@
 // editor label. No component state involved.
 
 import { HERO_VARIANTS, type HeroText, type HeroVariantId } from '../../../shared/siteDesigns';
+import { MAX_OFFER_DISCOUNT_PERCENT } from '../../../shared/siteOffers';
 import type { EditorField } from './content-editor/types';
 import type { TabKey } from './navigation';
 
@@ -53,7 +54,7 @@ export const homeOfferFields: ContentField[] = [
   { key: 'home.bestSellers.viewAll', label: 'زرار «عرض الكل»', multiline: false, section: 'programs' },
   // ── A featured course at a special price ──
   { key: 'home.featured.courseId', label: 'الكورس المميز', multiline: false, section: 'featured', type: 'select', hint: 'سيبه فاضي عشان الشريط ده ميظهرش' },
-  { key: 'home.featured.discountPercent', label: 'نسبة الخصم %', multiline: false, section: 'featured', type: 'number', min: 0, max: 99, placeholder: '0', hint: 'لازم تكون أكبر من صفر عشان الشريط يظهر' },
+  { key: 'home.featured.discountPercent', label: 'نسبة الخصم %', multiline: false, section: 'featured', type: 'number', min: 0, max: MAX_OFFER_DISCOUNT_PERCENT, placeholder: '0', hint: 'لازم تكون أكبر من صفر عشان الشريط يظهر، وأقصى خصم ٥٠٪' },
   // ── The 24h offer ──
   { key: 'home.offer.badge', label: 'الشارة فوق العنوان', multiline: false, section: 'offer' },
   { key: 'home.offer.title', label: 'عنوان العرض', multiline: false, section: 'offer', hint: 'بيتكتب لوحده لما تختار كورس فوق، وبيظهر كمان في الشريط اللي فوق الهيدر' },

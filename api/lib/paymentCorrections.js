@@ -31,6 +31,7 @@ const { assertBranchCurrency } = require('./branchCurrency');
 const { pool } = require('./db');
 const { insertNotification, settleWaitingNotifications } = require('./notification');
 const { postJournalEntry, logPaymentAudit, logFinancialAudit } = require('./finance');
+const { creditInvoicesOfPayment } = require('./financialDocuments');
 const { netPaymentLines, mirrorOf } = require('./paymentJournalNet');
 const { assertWritable, closedPeriodFor } = require('./periodLock');
 const { optionalStep, ignoreUnlessFatal } = require('./optionalStep');
@@ -41,20 +42,21 @@ const { clawBackPaidCommission, rejectRetentionBonus, revokeAccessWithoutOtherGr
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('./paymentEntitlementAccess');
 const { grantCourseEntitlement } = require('./entitlements');
 const { agreedPrice, isItemPaymentType } = require('./agreedPrice');
-const { hasPermission } = require('../constants/permissions');
 
-const CORRECTING_ROLES = new Set(['admin', 'manager', 'accountant']);
-const BRANCH_CORRECTORS = { daqqi_manager: 'DAQQI' };
+// A payment once recorded is changed (its amount, method, date, course, branch) by the management only: the owner, an ADMIN and a MANAGER account (17 Dec 2026,
+// the owner: «ازاي موظف يقدر يعدل الفواتير بعد رفعها؟ دي صلاحيه الادارة فقط»). The accounts, the Dokki manager, customer service and an employee asked to
+// correct their own payment used to change it themselves; they now ask (POST /api/admin/payments/:id/inquiry) and the management corrects. Confirming or
+// refusing a payment waiting for review is the review itself, not a correction, and stays with the accounts.
+const CORRECTING_ROLES = new Set(['admin', 'manager']);
 
-/** Any payment: the owner, the jobs above, and whoever the owner ticks «تصحيح الدفعات» (correct_payments) for (9 Dec 2026). */
+/** Any payment: the owner and the management. */
 function canCorrectPayments(req) {
-  return Boolean(req.isSuperAdmin || CORRECTING_ROLES.has(String(req.staffRecord?.role || '').toLowerCase())
-    || hasPermission(req.staffRecord, 'correct_payments'));
+  return Boolean(req.isSuperAdmin || CORRECTING_ROLES.has(String(req.staffRecord?.role || '').toLowerCase()));
 }
 
-/** The branch whose receipts this account corrects (the Dokki manager: DAQQI), or null. */
-function correctedBranchOf(req) {
-  return canCorrectPayments(req) ? null : (BRANCH_CORRECTORS[String(req.staffRecord?.role || '').toLowerCase()] || null);
+/** No branch corrects its own receipts any more (17 Dec 2026): null for everyone, kept for the callers that ask. */
+function correctedBranchOf() {
+  return null;
 }
 
 const refuse = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
@@ -196,6 +198,9 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
     await planFollowsMoney(conn, { ...planItem, before: planBefore, voided: { id: paymentId, amount: Number(pay.amount), currency: pay.currency || 'EGP' }, today });
   }
   await conn.query('UPDATE orders SET deleted_at=NOW() WHERE id=? AND tenant_id=? AND deleted_at IS NULL', [paymentId, tenantId]);
+  // Its invoice is cancelled by a credit note, in the same transaction: the money is no longer the client's payment, so the invoice no longer stands
+  // (lib/financialDocuments.js creditInvoicesOfPayment). A correction voids the payment it replaces here too, so the money keeps one invoice.
+  const creditNotes = await creditInvoicesOfPayment(conn, { tenantId, paymentId, reason: 'payment_void', actor });
   // The transfer it was confirmed against is free again — it stayed «linked» to
   // a payment that no longer exists, and nothing else could use the money.
   await require('./incomingTransfers').releaseTransfer(conn, { tenantId, paymentId });
@@ -242,7 +247,7 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
       `إيصال رقم ${pay.receipt_no} (${pay.branch === 'TAGAMOA' ? 'التجمع' : 'الدقي'}) — ${Number(pay.amount)} ${pay.currency || 'EGP'} اتمسح بواسطة ${actor}: ${why}`,
       { receiptNo: pay.receipt_no, branch: pay.branch, paymentId, reason: why, tab: 'orders' }, tenantId, null).catch(ignoreUnlessFatal);
   }
-  return { voided: true, journalId, subscriberId: pay.subscriber_id };
+  return { voided: true, journalId, subscriberId: pay.subscriber_id, creditNote: creditNotes.length ? creditNotes[creditNotes.length - 1].document_number : null };
 }
 
 /** Method, date, note, transaction number — the parts of a payment that are not its money. */

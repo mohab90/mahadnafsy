@@ -14,6 +14,7 @@ const { syncCertificateRequest } = require('./certificatePayments');
 const { syncLeadDealValue } = require('./leadDealValue');
 const { dateOnlyInTimeZone } = require('./dates');
 const { netPaymentLines, mirrorOf } = require('./paymentJournalNet');
+const { creditInvoicesOfPayment } = require('./financialDocuments');
 const { reopenEntriesOfPayment } = require('./installmentMath');
 const { syncPlanEntries } = require('./installmentEntries');
 const { planFollowsMoney, itemRemaining } = require('./planFollowsMoney');
@@ -50,7 +51,9 @@ async function restoreRemainders(conn, tenantId, transfer) {
 
 // `ownerPowers` (the owner, an ADMIN — 10 Dec 2026: «الادمن مينفعش توقفه او ترفض طلبه نهائيا»): untied whatever holds the payment; the instalment it closed is open again,
 // and a commission or a lecturer's share already in a payroll stays where it is.
-async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, reason = '', ownerPowers = false }) {
+// `changesConfirmed`: untying a CONFIRMED payment takes its invoice back — a recorded payment is changed by the management only (17 Dec 2026,
+// lib/paymentCorrections.js canCorrectPayments). One still waiting for review is untied by whoever reviews it.
+async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, reason = '', ownerPowers = false, changesConfirmed = ownerPowers }) {
   const [[payment]] = await conn.query(
     'SELECT * FROM payments WHERE tenant_id=? AND id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE', [tenantId, paymentId]);
   if (!payment) throw refused('الدفعة مش موجودة', 404, 'PAYMENT_NOT_FOUND');
@@ -58,6 +61,7 @@ async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, r
     'SELECT * FROM incoming_transfers WHERE tenant_id=? AND payment_id=? ORDER BY id FOR UPDATE', [tenantId, paymentId]);
   if (!tied.length && !payment.linked_transfer_id) throw refused('الدفعة مش مربوطة بتحويل', 409, 'NOT_LINKED');
   const wasPaid = payment.status === 'paid';
+  if (wasPaid && !changesConfirmed) throw refused('الدفعة دي اتأكدت وليها فاتورة — فك ربطها للإدارة بس (المالك والأدمن والمدير)', 403, 'MANAGEMENT_ONLY');
   if (wasPaid && !ownerPowers) {
     const blocked = await blockerOf(conn, tenantId, paymentId);
     if (blocked) throw refused(blocked, 409, 'UNLINK_BY_HAND');
@@ -105,6 +109,9 @@ async function unlinkPaymentTransfers(conn, { tenantId, paymentId, actor = {}, r
   await conn.query(
     `UPDATE payments SET status=IF(status='paid','pending',status), note=CONCAT(COALESCE(note,''), IF(COALESCE(note,'')='', '', ' | '), ?) WHERE tenant_id=? AND id=?`,
     [note, tenantId, paymentId]);
+  // Back in review, it is no longer money received: its invoice is cancelled by a credit note, and confirming it again invoices it again
+  // (lib/financialDocuments.js ensureInvoiceForPayment). 17 Dec 2026: the invoice stood on 8 payments in review or rejected.
+  if (wasPaid) await creditInvoicesOfPayment(conn, { tenantId, paymentId, reason: 'payment_unconfirm', actor: who });
   if (planItem) {
     await planFollowsMoney(conn, { ...planItem, before: planBefore, voided: { id: paymentId, amount: Number(payment.amount), currency: payment.currency || 'EGP' } });
   }

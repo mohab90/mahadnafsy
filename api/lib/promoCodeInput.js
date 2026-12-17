@@ -4,9 +4,11 @@
  * What a new promo code may be. Checked before the INSERT, because the database either accepts nonsense (a 150 % code, a negative one: the checkout then says
  * «الكود غير صالح» to every customer while staff were told «تم إنشاء الكوبون») or answers a 500 (a code longer than the column).
  *
- * The checkout (lib/effectivePrice.js) takes a code only when the price after it is above 0 and below the price before, so a percent is above 0 and below 100, and a
- * fixed amount (pounds) is above 0.
+ * The checkout (lib/effectivePrice.js) takes a code only when the price after it is above 0 and below the price before. A percent is above 0 and at most
+ * half (the owner's cap, lib/discountCap.js); a fixed amount (pounds) is above 0, and the checkout never lets it take more than half the price.
  */
+
+const { MAX_OFFER_DISCOUNT_PERCENT } = require('./discountCap');
 
 const CODE_RE = /^[\p{L}\p{N}_-]{3,50}$/u;
 const MAX_FIXED = 1000000;
@@ -23,7 +25,7 @@ function parsePromoInput(body = {}) {
 
   const value = Number(body.discount_value);
   if (!Number.isFinite(value) || value <= 0) return fail('الكود والخصم مطلوبان', 'discount_value');
-  if (type === 'percent' && value >= 100) return fail('نسبة الخصم لازم تكون أكبر من 0 وأقل من 100', 'discount_value');
+  if (type === 'percent' && value > MAX_OFFER_DISCOUNT_PERCENT) return fail(`أقصى نسبة خصم ${MAX_OFFER_DISCOUNT_PERCENT}%`, 'discount_value');
   if (type === 'fixed' && value > MAX_FIXED) return fail('مبلغ الخصم كبير أوي', 'discount_value');
 
   const min = body.min_order_amount == null || body.min_order_amount === '' ? 0 : Number(body.min_order_amount);

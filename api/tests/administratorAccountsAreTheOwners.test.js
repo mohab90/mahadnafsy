@@ -99,6 +99,9 @@ test('a manager cannot make himself an admin or move an administrator\'s sign-in
   refused(await call(MANAGER, 'PUT', '/api/admin/hr/employees/staff-mgr', { role: 'ADMIN' }), 'HR_SELF_ROLE');
   refused(await call(MANAGER, 'PUT', '/api/admin/hr/employees/staff-walid', { email: 'attacker@evil.test' }), 'OWNER_REQUIRED_FOR_PRIVILEGED_ACCOUNT');
   refused(await call(MANAGER, 'PUT', '/api/admin/hr/employees/staff-rep', { role: 'MANAGER' }), 'OWNER_REQUIRED_FOR_PRIVILEGED_ACCOUNT');
+  // Review, 17 Dec 2026: another manager's or an administrator's permissions and data scope are the owner's to change too.
+  refused(await call(MANAGER, 'PUT', '/api/admin/hr/employees/staff-mgr-b', { permissions: ['view_clients'] }), 'OWNER_REQUIRED_FOR_PRIVILEGED_ACCOUNT');
+  refused(await call(MANAGER, 'PUT', '/api/admin/hr/employees/staff-walid', { data_scope: 'own' }), 'OWNER_REQUIRED_FOR_PRIVILEGED_ACCOUNT');
 });
 
 test('an ADMIN-role account holds the owner\'s powers over the other accounts, but not over the owner\'s own file', { skip }, async () => {

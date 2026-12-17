@@ -400,6 +400,9 @@ function mapSubscriber(r) {
     nameEn: r.name_en || crm.nameEn || null,
     // Which ID the booking dialog asks for (24 Nov 2026: the nationality, not the price — lib/bookingIdentity.js nationalIdIsEgyptian).
     nationality: r.nationality ? String(r.nationality).toLowerCase() : null,
+    // The id on the client's file, as its last four digits (17 Dec 2026): the certificate form does not ask for it again once it is there
+    // («بتتسجل مرة وخلاص»), and the whole number is not sent to the browser.
+    nationalIdOnFile: String(r.national_id || '').trim() ? String(r.national_id).trim().slice(-4) : null,
     clientCode: r.client_code || crm.clientCode || null,
     // The plan the customer is actually paying was admin-only. Their payments
     // tab declares a section for it and their dashboard computes upcoming due

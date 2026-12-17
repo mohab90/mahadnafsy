@@ -114,17 +114,44 @@ const CHECKS = [
     key: 'refund_without_credit_note',
     name: 'refunded payments have a credit note linked to their invoice',
     severity: 'critical',
-    sql: `SELECT COUNT(*) AS n FROM payments p
-          WHERE p.status='refunded' AND p.deleted_at IS NULL
-            AND NOT EXISTS (
-              SELECT 1 FROM financial_documents cn
-              JOIN financial_documents inv
-                ON inv.id=cn.related_document_id AND inv.tenant_id=cn.tenant_id
-               WHERE cn.tenant_id=p.tenant_id AND cn.document_type='credit_note'
-                 AND cn.source_type='payment_refund' AND cn.source_id=p.id
-                 AND inv.document_type='invoice' AND inv.source_type='payment' AND inv.source_id=p.id
-            )`,
+    // Two shapes of refund (17 Dec 2026): the old one rewrote the payment as 'refunded' and its note names the payment; since
+    // 24 Nov 2026 a refund is its own negative row (refund_of_payment_id) and its note names that row. Reading only the first
+    // shape, this check saw no refund at all once the second took over, and every refund since went without a note unseen.
+    sql: `SELECT
+            (SELECT COUNT(*) FROM payments p
+              WHERE p.status='refunded' AND p.deleted_at IS NULL
+                AND NOT EXISTS (
+                  SELECT 1 FROM financial_documents cn
+                  JOIN financial_documents inv
+                    ON inv.id=cn.related_document_id AND inv.tenant_id=cn.tenant_id
+                   WHERE cn.tenant_id=p.tenant_id AND cn.document_type='credit_note'
+                     AND cn.source_type='payment_refund' AND cn.source_id=p.id
+                     AND inv.document_type='invoice' AND inv.source_type='payment' AND inv.source_id=p.id
+                ))
+          + (SELECT COUNT(*) FROM payments r
+              WHERE r.source='refund' AND r.amount<0 AND r.refund_of_payment_id IS NOT NULL AND r.deleted_at IS NULL
+                AND NOT EXISTS (
+                  SELECT 1 FROM financial_documents cn
+                  JOIN financial_documents inv
+                    ON inv.id=cn.related_document_id AND inv.tenant_id=cn.tenant_id
+                   WHERE cn.tenant_id=r.tenant_id AND cn.document_type='credit_note'
+                     AND cn.source_type='payment_refund' AND cn.source_id=r.id
+                     AND inv.document_type='invoice' AND inv.source_type='payment' AND inv.source_id=r.refund_of_payment_id
+                )) AS n`,
     hint: 'A refund must preserve the original invoice and issue a linked credit note.',
+  },
+  {
+    // 17 Dec 2026: voiding a payment, or sending it back to review, reversed everything but its invoice — 66 invoices, 681,124 EGP, stood on voided
+    // payments and 8 on payments in review or rejected, with nothing cancelling them.
+    key: 'invoice_standing_on_money_not_received',
+    name: 'an invoice stands only on a payment that is received (voided, in review or rejected: cancelled by a credit note)',
+    severity: 'critical',
+    sql: `SELECT COUNT(*) AS n FROM financial_documents inv
+          JOIN payments p ON p.tenant_id=inv.tenant_id AND p.id=SUBSTRING_INDEX(inv.source_id, '#', 1)
+          WHERE inv.document_type='invoice' AND inv.source_type IN ('payment','payment_reissue') AND (p.deleted_at IS NOT NULL OR p.status IN ('pending','failed'))
+            AND inv.amount - COALESCE((SELECT SUM(cn.amount) FROM financial_documents cn
+                 WHERE cn.tenant_id=inv.tenant_id AND cn.document_type='credit_note' AND cn.related_document_id=inv.id), 0) > 0.004`,
+    hint: 'lib/financialDocuments.js creditInvoicesOfPayment, called by voidPayment and unlinkPaymentTransfers; old ones: tools/backfill-void-credit-notes.cjs.',
   },
   {
     key: 'unlinkable_paid_orders',

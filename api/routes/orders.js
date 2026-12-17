@@ -4,6 +4,8 @@ const logger = require('../lib/logger');
 const express = require('express');
 const { mustLinkTransfer, mayConfirm, CONFIRM_ROLE_REQUIRED, TRANSFER_REQUIRED } = require('../lib/paymentApprovalPolicy');
 const { refuseBranchManagers } = require('../lib/branchBooks');
+const { UNFINISHED_CHECKOUT_SQL } = require('../lib/waitingReview');
+const { closeWhatHangsOnOrders } = require('../lib/orderClosure');
 const router = express.Router();
 const { uuidv4 } = require('../lib/id');
 
@@ -15,7 +17,7 @@ const { classifyPaymentProof, paymentProofReviewStep } = require('../lib/payment
 const { getTenantSetting } = require('../lib/tenantSettings');
 const { hasReason, notifyPaymentRejected, reasonOf, REASON_REQUIRED } = require('../lib/paymentRejection');
 const { notifyPaymentOutcome } = require('../lib/paymentNotices');
-const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission, holdsOwnerPowers } = require('../middleware/auth');
 const { safeIsoString, cairoToday, dateOnlyInTimeZone } = require('../lib/dates');
 const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
 const { assertWritable } = require('../lib/periodLock');
@@ -47,7 +49,8 @@ router.get('/api/admin/orders', requireAuth, requireAdminOrStaff, requirePermiss
       requestedBranch: req.query.branch || null,
       allowAssigned: true,
     });
-    let orderWhere = 'o.tenant_id=? AND o.deleted_at IS NULL';
+    // An order the client opened and paid nothing on (a declined card, a page closed) is not on the desk (lib/waitingReview.js, 17 Dec 2026).
+    let orderWhere = `o.tenant_id=? AND o.deleted_at IS NULL AND NOT ${UNFINISHED_CHECKOUT_SQL('o')}`;
     let orderParams = [req.tenantId];
     [orderWhere, orderParams] = appendScope(orderWhere, orderParams, scope, 'o');
     const [rows] = await pool.query(
@@ -223,11 +226,13 @@ router.post('/api/admin/orders', requireAuth, requireAdminOrStaff, requirePermis
     } else if (!['all', 'branch'].includes(scope.kind)) {
       return res.status(403).json({ error: 'Assigned staff must link the order to an assigned subscriber' });
     }
+    // An order made here is the desk's: it carries who made it when no seller is named, so it is never read as a client's unfinished checkout (lib/waitingReview.js).
     let staffName = o.staff_name || null;
     if (!staffName && o.staff_id) {
       const [[u]] = await pool.query('SELECT name FROM staff WHERE id = ? AND tenant_id = ? LIMIT 1', [o.staff_id, req.tenantId]).catch(() => [[null]]);
       if (u) staffName = u.name || null;
     }
+    if (!staffName) staffName = req.staffRecord?.name || (req.isSuperAdmin && !req.staffRecord ? 'المالك' : null);
     await pool.query(
       `INSERT INTO orders (id, subscriber_id, item_id, item_title, type, status, amount,
          currency, payment_method, notes, staff_id, staff_name, tenant_id, branch_id, customer_name, customer_email, customer_phone, created_at)
@@ -331,7 +336,7 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
     const actorId = req.staffRecord?.id || req.user?.uid || req.user?.email || 'system';
     if (proof) {
       const step = paymentProofReviewStep({
-        action: 'approve', secondReviewRequired: Boolean(proof.second_review_required), firstReviewerId: proof.first_reviewer_id, actorId,
+        action: 'approve', secondReviewRequired: Boolean(proof.second_review_required), firstReviewerId: proof.first_reviewer_id, actorId, alone: holdsOwnerPowers(req),
       });
       if (step === 'first_approve') {
         await conn.query(
@@ -350,7 +355,7 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
       const policy = await getTenantSetting('payment_review_policy', { tenantId: req.tenantId, fallback: {}, db: conn });
       const review = classifyPaymentProof({ amount: order.amount, currency: order.currency || 'EGP', policy });
       const step = paymentProofReviewStep({
-        action: 'approve', secondReviewRequired: review.secondReviewRequired, firstReviewerId: order.first_approver_id, actorId,
+        action: 'approve', secondReviewRequired: review.secondReviewRequired, firstReviewerId: order.first_approver_id, actorId, alone: holdsOwnerPowers(req),
       });
       if (step === 'first_approve') {
         await conn.query(
@@ -489,6 +494,7 @@ router.patch('/api/admin/orders/:id', requireAuth, requireAdminOrStaff, requireP
     if (hasMarker) {
       await conn.query('UPDATE orders SET linked_transfer_id=? WHERE id=? AND tenant_id=?', [linkId, req.params.id, req.tenantId]);
     }
+    if (newStatus === 'failed') await closeWhatHangsOnOrders(conn, { tenantId: req.tenantId, orderIds: [req.params.id], reason: rejectionReason });
     await conn.commit();
     logPaymentAudit(req.params.id, 'order_status', order.status, newStatus, null, order.subscriber_id || null, req.user?.email || req.user?.uid, req.tenantId).catch(() => {});
     if (newStatus === 'failed' && String(order.status || '').toLowerCase() !== 'failed') {
@@ -539,6 +545,8 @@ router.delete('/api/admin/orders/:id', requireAuth, requireAdmin, async (req, re
     }
     await conn.query('UPDATE orders SET deleted_at=NOW() WHERE id=? AND tenant_id=?', [req.params.id, req.tenantId]);
     if (delPay) await conn.query('UPDATE payments SET deleted_at=NOW() WHERE id=? AND tenant_id=?', [req.params.id, req.tenantId]);
+    // What hung on the order goes with it (lib/orderClosure.js).
+    if (order) await closeWhatHangsOnOrders(conn, { tenantId: req.tenantId, orderIds: [order.id], reason: 'الطلب اتمسح' });
     await conn.commit();
     logPaymentAudit(req.params.id, 'archive', delPay?.status || order?.status || null, null, delPay?.amount || null, delPay?.subscriber_id || null, req.user?.email || req.user?.uid, req.tenantId).catch(() => {});
     res.json({ ok: true });

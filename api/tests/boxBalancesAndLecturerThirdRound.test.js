@@ -78,7 +78,7 @@ test('an expense recorded against a box comes out of that box, however the box n
   assert.equal(await balanceOf(db, 'فودافون كاش 7722'), 750, 'a payment of 1000 less an expense of 250 typed with a double space');
   assert.equal(await balanceOf(db, 'خزنة الدقي - كاش'), 400, 'an expense in another currency does not touch the pound box');
   assert.equal(await balanceOf(db, 'خزنة الدقي - كاش', 'SAR'), -100, 'it is that currency\'s box going negative, said as it is');
-  await boxes.resetBox(db, { tenantId: 't1', method: 'فودافون كاش 7722', currency: 'EGP' });
+  await boxes.resetBox(db, { tenantId: 't1', method: 'فودافون كاش 7722', currency: 'EGP', note: 'بداية الدورة الجديدة للخزنة' });
   db.state.clock = 7;
   assert.equal(await balanceOf(db, 'فودافون كاش 7722'), 0, 'a reset starts the box again');
 });
@@ -94,7 +94,7 @@ test('«تصفير»: the box starts again from zero and only what comes in afte
   const payments = [spend('كاش', 300, 1), spend('كاش', 200, 2)];
   const db = boxDb({ payments });
   db.state.clock = 10;
-  const result = await boxes.resetBox(db, { tenantId: 't1', method: 'خزنة الدقي - كاش', currency: 'EGP', note: 'سلّمنا الخزنة', actor: 'منى' });
+  const result = await boxes.resetBox(db, { tenantId: 't1', method: 'خزنة الدقي - كاش', currency: 'EGP', note: 'سلّمنا الخزنة للمدير', actor: 'منى' });
   assert.equal(result.before, 500);
   assert.equal(result.after, 0);
   // 9 Dec 2026, the owner: «تصفير الخزنة يعمل قيد في الدفاتر» — the 500 leaves «نقدية وبنوك» against «فروق تصفير الخزن».
@@ -111,13 +111,15 @@ test('«تصفير»: the box starts again from zero and only what comes in afte
 test('«تعديل الرصيد»: the box is set to what was counted, and later payments add to it', async () => {
   const payments = [spend('انستاباي 1010', 1000, 1)];
   const db = boxDb({ payments });
-  assert.equal((await boxes.setBoxBalance(db, { tenantId: 't1', method: 'انستا باي 1010', currency: 'EGP', amount: 850, note: 'جرد' })).before, 1000);
+  assert.equal((await boxes.setBoxBalance(db, { tenantId: 't1', method: 'انستا باي 1010', currency: 'EGP', amount: 850, note: 'جرد آخر الشهر — لقينا الرصيد ده' })).before, 1000);
   assert.equal(await balanceOf(db, 'انستا باي 1010'), 850);
   payments.push(spend('انستاباي 1010', 50, 5));
   assert.equal(await balanceOf(db, 'انستا باي 1010'), 900);
   await assert.rejects(() => boxes.setBoxBalance(db, { tenantId: 't1', method: 'انستا باي 1010', currency: 'EGP', amount: 'abc' }), /رصيد/);
   // A negative balance is allowed to be written: a box can be overdrawn by refunds.
-  await boxes.setBoxBalance(db, { tenantId: 't1', method: 'انستا باي 1010', currency: 'EGP', amount: -20 });
+  await assert.rejects(() => boxes.setBoxBalance(db, { tenantId: 't1', method: 'انستا باي 1010', currency: 'EGP', amount: -20, note: '.' }), /سبب التعديل/, 'a count with no reason in words is refused (17 Dec 2026)');
+  await assert.rejects(() => boxes.setBoxBalance(db, { tenantId: 't1', method: 'انستا باي 1010', currency: 'EGP', amount: -20, note: 'تعديل الرصيد' }), /سبب التعديل/);
+  await boxes.setBoxBalance(db, { tenantId: 't1', method: 'انستا باي 1010', currency: 'EGP', amount: -20, note: 'عجز 870 لقيناه في الجرد' });
   assert.equal(await balanceOf(db, 'انستا باي 1010'), -20);
 });
 
@@ -125,7 +127,7 @@ test('«تعديل الرصيد العام»: only the general adjustment moves,
   const payments = [spend('كاش', 300, 1), spend('انستاباي 1010', 700, 2)];
   const db = boxDb({ payments });
   const before = await boxes.currentBalances(db, { tenantId: 't1' });
-  const result = await boxes.setTotalBalance(db, { tenantId: 't1', currency: 'EGP', amount: 5000, note: 'رصيد افتتاحي' });
+  const result = await boxes.setTotalBalance(db, { tenantId: 't1', currency: 'EGP', amount: 5000, note: 'رصيد افتتاحي للسنة الجديدة' });
   assert.deepEqual({ ...result, journalId: undefined }, { before: 1000, after: 5000, journalId: undefined });
   // QA 48: the 4,000 the count added comes into «نقدية وبنوك» against the adjustment account, so the books follow the boxes.
   assert.deepEqual(db.state.journal.at(-1), { refType: 'box_adjust', lines: [{ code: '3900', debit: 0, credit: 4000 }, { code: '1100', debit: 4000, credit: 0 }] });
@@ -150,9 +152,10 @@ test('the boxes report carries balance, today and yesterday; only the institute\
   
   
   
-  for (const action of ['reset', 'balance', 'total']) assert.match(route, new RegExp(`router\\.post\\('/api/admin/finance/boxes/${action}', \\.\\.\\.mainBooks, boxChange\\(`), action);
+  // Setting, zeroing or merging a balance by hand is the owner's and an ADMIN account's only (17 Dec 2026).
+  for (const action of ['reset', 'balance', 'total', 'merge']) assert.match(route, new RegExp(`router\\.post\\('/api/admin/finance/boxes/${action}', \\.\\.\\.mainBooks, requireMoneyDeleteRight, boxChange\\(`), action);
   // «تصفير الكل» goes through the typed-word guard first (16 Nov 2026), then the same boxChange.
-  assert.match(route, /router\.post\('\/api\/admin\/finance\/boxes\/reset-all', \.\.\.mainBooks, \(req, res, next\) => [\s\S]*?\nboxChange\(/);
+  assert.match(route, /router\.post\('\/api\/admin\/finance\/boxes\/reset-all', \.\.\.mainBooks, requireMoneyDeleteRight, \(req, res, next\) => [\s\S]*?\nboxChange\(/);
   
   const panel = boxesSource();
   for (const text of ['الرصيد الحالي', 'دخل امبارح', 'تصفير', 'تعديل الرصيد العام', 'تصفير الكل', 'سجل تعديلات الخزائن']) assert.ok(panel.includes(text), text);

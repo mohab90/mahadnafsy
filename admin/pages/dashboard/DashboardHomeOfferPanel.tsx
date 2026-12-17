@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 
 import { DESIGNS, HERO_VARIANTS, siteDesign } from '../../../shared/siteDesigns';
+import { MAX_OFFER_DISCOUNT_PERCENT } from '../../../shared/siteOffers';
 import { useStaticData } from '../../context/siteDataSlices';
 import { ContentEditor } from './content-editor/ContentEditor';
 import type { EditorField, EditorSection } from './content-editor/types';
@@ -179,7 +180,7 @@ export function DashboardHomeOfferPanel({ fields, notify }: { fields: ContentFie
         </label>
         <label className="w-28">
           <span className="mb-1 block text-xs font-bold text-amber-800">الخصم %</span>
-          <input type="number" min="0" max="99" value={discount} onChange={event => setDiscount(event.target.value)}
+          <input type="number" min="0" max={MAX_OFFER_DISCOUNT_PERCENT} value={discount} onChange={event => setDiscount(event.target.value)}
             className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm" />
         </label>
         <button type="button" onClick={() => void applyCourse()}

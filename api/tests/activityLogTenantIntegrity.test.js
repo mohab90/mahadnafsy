@@ -13,8 +13,8 @@ test('activity log schema, writes and reads are tenant owned', () => {
   const audit = read('middleware', 'adminAudit.js');
   
   
-  // Both statements (the search and the page cut before the staff join) name the tenant themselves, and it is the first value.
-  assert.equal(operations.split('WHERE a.tenant_id=?${filters}').length - 1, 2);
+  // The one statement (the page cut before the staff join, for a search and the «who» filter too since 17 Dec 2026) names the tenant itself, first.
+  assert.equal(operations.split('WHERE a.tenant_id=?${filters}').length - 1, 1);
   
   
   // Plain INSERT, not INSERT IGNORE. This test is about tenant ownership and

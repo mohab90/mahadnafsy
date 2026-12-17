@@ -1,5 +1,6 @@
 'use strict';
 const { Router } = require('express');
+const { holdsOwnerPowers } = require('../../middleware/auth');
 const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { requireHr, staffReachSql, seesHrPay } = require('../../lib/branchHr');
@@ -663,7 +664,9 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
       await conn.rollback(); transactionStarted = false;
       return res.status(403).json({ error: 'تعذر تحديد منفذ إجراء الرواتب' });
     }
-    if (status === 'APPROVED' && String(prevRun.calculated_by || '') === String(actorId)) {
+    // 17 Dec 2026, the owner: «موضوع ان الادمن بيدخل حاجه وغيره لازم يقبلها دا سخيف افتح صلاحيات الادمن بالكامل»: the owner's powers calculate, approve and pay a run alone.
+    const alone = holdsOwnerPowers(req);
+    if (status === 'APPROVED' && !alone && String(prevRun.calculated_by || '') === String(actorId)) {
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'فصل المهام يمنع نفس الشخص من احتساب واعتماد مسير الرواتب', code: 'PAYROLL_SOD' });
     }
@@ -673,7 +676,7 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
         `SELECT pi.override_by, pi.bonus, pi.bonus_note, pi.other_deductions, pi.deductions_note, s.name
            FROM payroll_items pi LEFT JOIN staff s ON s.id = pi.staff_id AND s.tenant_id = pi.tenant_id
           WHERE pi.tenant_id=? AND pi.payroll_run_id=? AND pi.is_manual_override=1`, [tenantId, runId]);
-      if (overrides.some(row => String(row.override_by || '') === String(actorId))) {
+      if (!alone && overrides.some(row => String(row.override_by || '') === String(actorId))) {
         await conn.rollback(); transactionStarted = false;
         return res.status(409).json({ error: 'فصل المهام: انت عدّلت بند في المسير ده بإيدك، فاعتماده لحد تاني.', code: 'PAYROLL_SOD' });
       }
@@ -683,7 +686,7 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
         return res.status(409).json({ error: `في ${overrides.length} بند اتعدّل بإيده في المسير ده — راجعهم قبل الاعتماد:\n${lines.join('\n')}`, code: 'PAYROLL_MANUAL_OVERRIDES' });
       }
     }
-    if (status === 'PAID' && String(prevRun.approved_by || '') === String(actorId)) {
+    if (status === 'PAID' && !alone && String(prevRun.approved_by || '') === String(actorId)) {
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'فصل المهام يمنع نفس الشخص من اعتماد وصرف مسير الرواتب', code: 'PAYROLL_SOD' });
     }

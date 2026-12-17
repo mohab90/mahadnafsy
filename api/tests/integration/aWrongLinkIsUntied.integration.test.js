@@ -137,3 +137,18 @@ test('untying a payment that paid only part of a course instalment opens that pa
   assert.equal(arr(plan.paid_amounts).reduce((sum, value) => sum + (Number(value) || 0), 0), 0, 'nothing of the 500 is still counted on the plan');
   assert.equal(Number(plan.paid_count), 0);
 });
+
+// 17 Dec 2026, the owner: «ازاي موظف يقدر يعدل الفواتير بعد رفعها؟ دي صلاحيه الادارة فقط». Untying a confirmed payment takes its invoice back: the management's only.
+test('a confirmed payment is not untied by someone who does not change recorded payments', { skip }, async () => {
+  const { unlinkPaymentTransfers } = require('../../lib/unlinkPaymentTransfers');
+  await pool.query(`INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, status, payment_type, payment_method, date, branch_id, linked_transfer_id, created_at)
+    VALUES ('pay-ul-mg', ?, 'sub-ul-1', 300, 300, 'EGP', 'paid', 'OTHER', 'فودافون كاش', NOW(), 'branch-online-egypt', 'tr-ul-mg', NOW())`, [TENANT]);
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await assert.rejects(() => unlinkPaymentTransfers(conn, { tenantId: TENANT, paymentId: 'pay-ul-mg', actor: { name: 'المحاسب' } }), error => error.code === 'MANAGEMENT_ONLY' && error.statusCode === 403);
+    await conn.rollback();
+  } finally { conn.release(); }
+  const [[still]] = await pool.query("SELECT status FROM payments WHERE tenant_id=? AND id='pay-ul-mg'", [TENANT]);
+  assert.equal(still.status, 'paid');
+});

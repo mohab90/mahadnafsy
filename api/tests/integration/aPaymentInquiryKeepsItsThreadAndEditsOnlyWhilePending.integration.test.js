@@ -60,26 +60,22 @@ test('an inquiry and its answer stay on the payment, and the accountant reads th
   assert.equal(stranger.status, 403, stranger.text);
 });
 
-test('asked to correct it, the employee may while it waits for review, and not once it is confirmed', { skip }, async () => {
+// 17 Dec 2026, the owner: «ازاي موظف يقدر يعدل الفواتير بعد رفعها؟ دي صلاحيه الادارة فقط». Asked to correct it, the employee answers in words; the management corrects.
+test('asked to correct it, the employee answers the inquiry and cannot change the payment, waiting or confirmed', { skip }, async () => {
   await payment('piq-b');
-  // Not asked: no edit.
   const before = await app.call('PATCH', '/api/admin/payments/piq-b', { session: seller, body: { reason: 'تصحيح', amount: 450 } });
   assert.equal(before.status, 403, before.text);
   const sent = await ask('piq-b', 'edit', 'المبلغ غلط');
   assert.equal(sent.status, 200, sent.text);
-  const open = await app.call('GET', '/api/staff/me/payments/piq-b', { session: seller });
-  assert.equal(open.status, 200, open.text);
   const edited = await app.call('PATCH', '/api/admin/payments/piq-b', { session: seller, body: { reason: 'تصحيح', amount: 450 } });
-  assert.equal(edited.status, 200, edited.text);
-  const [[now]] = await pool.query("SELECT id, status FROM payments WHERE tenant_id=? AND subscriber_id='sub-piq-1' AND amount=450 AND deleted_at IS NULL LIMIT 1", [T]);
-  assert.ok(now, 'the corrected payment is there');
-
+  assert.equal(edited.status, 403, edited.text);
+  assert.equal(edited.body.code, 'MANAGEMENT_ONLY');
+  const [[still]] = await pool.query("SELECT amount FROM payments WHERE tenant_id=? AND id='piq-b'", [T]);
+  assert.equal(Number(still.amount), 500, 'the payment is as it was recorded');
   await payment('piq-c', 'paid');
   await ask('piq-c', 'edit', 'راجع التاريخ');
   const locked = await app.call('PATCH', '/api/admin/payments/piq-c', { session: seller, body: { reason: 'تصحيح', amount: 400 } });
   assert.equal(locked.status, 403, locked.text);
-  assert.equal(locked.body.code, 'CONFIRMED_LOCKED');
-  // A colleague who was not asked has no way in.
   const colleague = await app.call('PATCH', '/api/admin/payments/piq-b', { session: other, body: { reason: 'x', amount: 1 } });
   assert.equal(colleague.status, 403, colleague.text);
 });
@@ -113,13 +109,14 @@ test('every answer is listed, not one per question', { skip }, async () => {
   assert.deepEqual(thread.body.items.map(item => item.kind), ['question', 'reply', 'reply']);
 });
 
-test('the corrected payment keeps its thread, and the asked employee cannot move it to another branch', { skip }, async () => {
+test('the payment the management corrected keeps its thread; the asked employee moves nothing', { skip }, async () => {
+  const admin = await signInStaff(pool, app, { tenantId: T, id: 'st-piq-adm', role: 'ADMIN', name: 'الأدمن', permissions: ['manage_financial', 'view_financial'] });
   await payment('piq-t');
   await ask('piq-t', 'edit', 'المبلغ غلط');
   const moved = await app.call('PATCH', '/api/admin/payments/piq-t', { session: seller, body: { reason: 'نقل', branch: 'DAQQI' } });
   assert.equal(moved.status, 403, moved.text);
-  assert.equal(moved.body.code, 'BRANCH_LOCKED');
-  const fixed = await app.call('PATCH', '/api/admin/payments/piq-t', { session: seller, body: { reason: 'تصحيح', amount: 420 } });
+  assert.equal(moved.body.code, 'MANAGEMENT_ONLY');
+  const fixed = await app.call('PATCH', '/api/admin/payments/piq-t', { session: admin, body: { reason: 'تصحيح', amount: 420 } });
   assert.equal(fixed.status, 200, fixed.text);
   const thread = await app.call('GET', `/api/admin/payments/${fixed.body.newId}/inquiries`, { session: accountant });
   assert.equal(thread.status, 200, thread.text);
@@ -128,10 +125,10 @@ test('the corrected payment keeps its thread, and the asked employee cannot move
 });
 
 test('someone who corrects payments anyway is not locked out of their own confirmed one by an edit request', { skip }, async () => {
-  const second = await signInStaff(pool, app, { tenantId: T, id: 'st-piq-acc2', role: 'ACCOUNTANT', name: 'محاسب تاني', permissions: ['manage_financial', 'confirm_transfers', 'view_financial'] });
+  const second = await signInStaff(pool, app, { tenantId: T, id: 'st-piq-acc2', role: 'MANAGER', name: 'مدير تاني', permissions: ['manage_financial', 'confirm_transfers', 'view_financial'] });
   await pool.query(
     `INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, status, payment_type, payment_method, date, branch_id, staff_id, staff_name, created_at)
-     VALUES ('piq-m', ?, 'sub-piq-1', 500, 500, 'EGP', 'paid', 'OTHER', 'instapay', NOW(), 'branch-online-egypt', 'st-piq-acc2', 'محاسب تاني', NOW())`, [T]);
+     VALUES ('piq-m', ?, 'sub-piq-1', 500, 500, 'EGP', 'paid', 'OTHER', 'instapay', NOW(), 'branch-online-egypt', 'st-piq-acc2', 'مدير تاني', NOW())`, [T]);
   await ask('piq-m', 'edit', 'راجعها');
   const res = await app.call('PATCH', '/api/admin/payments/piq-m', { session: second, body: { reason: 'تصحيح الملاحظة', note: 'ملاحظة' } });
   assert.notEqual(res.body?.code, 'CONFIRMED_LOCKED', res.text);

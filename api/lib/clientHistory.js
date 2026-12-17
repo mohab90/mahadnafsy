@@ -11,16 +11,14 @@
 const { requestStore } = require('./performanceMonitor');
 const { uuidv4 } = require('./id');
 const { signerName } = require('./staffNames');
+const { writeActivity } = require('./activityIdentity');
 
 const ENTITY = 'subscriber';
 
 /** Inside the caller's transaction, so the act and its record commit together. */
 async function logClientEvent(db, { tenantId, subscriberId, action, label, actor }) {
-  await db.query(
-    'INSERT INTO activity_logs (id, tenant_id, action, entity, entity_id, label, actor) VALUES (?,?,?,?,?,?,?)',
-    [uuidv4(), tenantId, String(action).slice(0, 50), ENTITY, subscriberId,
-      String(label).slice(0, 2000), actor ? String(actor).slice(0, 255) : null],
-  );
+  // By the account being served, its name and department (lib/activityIdentity.js); `actor` is kept only outside a request.
+  await writeActivity(db, { tenantId, action, entity: ENTITY, entityId: subscriberId, label, actor });
   // The request now has its line in words: the audit middleware writes no second, path-shaped one for it (7 Dec 2026, «كل دفعة بتتسجل سطرين في سجل النشاط»).
   const store = requestStore();
   if (store) store.readableLogged = true;

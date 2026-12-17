@@ -33,6 +33,12 @@ async function getVatPercent(tenantId = DEFAULT_TENANT) {
   return Number.isFinite(configured) && configured > 0 ? configured : 0;
 }
 
+// Who a money audit line is by (17 Dec 2026): the account being served — its email, else its id — whatever the caller named, the way «سجل النظام»
+// keeps it (lib/activityIdentity.js). Callers passed the signer's NAME ('الإدارة', 'nashwa', 'fatmacs'), so the trail of the Dokki cash box said
+// «الإدارة» for an employee and no line could be traced to an account. The readers show the staff record's name (lib/staffNames.js withStaffNames).
+// Outside a request (a job, a tool) the actor given is kept.
+const auditActor = given => require('./activityIdentity').activityIdentity(given).actor || given || 'system';
+
 // Logs a payment status change to payment_audit_log table.
 async function logPaymentAudit(paymentId, action, oldStatus, newStatus, amount, subscriberId, actor, tenantId = DEFAULT_TENANT, db = pool, strict = false) {
   try {
@@ -41,7 +47,7 @@ async function logPaymentAudit(paymentId, action, oldStatus, newStatus, amount, 
          (id, tenant_id, payment_id, action, old_status, new_status, amount, subscriber_id, actor)
        VALUES (?,?,?,?,?,?,?,?,?)`,
       [uuidv4(), tenantId, paymentId, action, oldStatus || null, newStatus || null,
-       amount ?? null, subscriberId || null, actor || 'system']
+       amount ?? null, subscriberId || null, String(auditActor(actor)).slice(0, 255)]
     );
   } catch (e) {
     if (strict) throw e;
@@ -58,7 +64,7 @@ async function logFinancialAudit({ entityType, entityId, action, oldData, newDat
        VALUES (?,?,?,?,?,?,?,?,?)`,
       [uuidv4(), tenantId, entityType, entityId || null, action,
        oldData ? JSON.stringify(oldData) : null, newData ? JSON.stringify(newData) : null,
-       amount != null ? amount : null, actor || 'system']
+       amount != null ? amount : null, String(auditActor(actor)).slice(0, 120)]
     );
   } catch (e) {
     if (strict) throw e;

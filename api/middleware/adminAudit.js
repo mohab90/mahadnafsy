@@ -10,8 +10,10 @@ const NOT_WORTH_A_ROW = /^\/api\/admin\/notifications\/[^/]+\/read$|^\/api\/staf
 
 function createAdminAuditMiddleware({ pool, uuidv4, publishRealtimeEvent }) {
   return function auditAdmin(req, res, next) {
-    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
     const store = requestStore();
+    // Every line written while this request is served is by its account (lib/activityIdentity.js): the request object fills in as the sign-in is read.
+    if (store) store.auditReq = req;
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
     res.on('finish', () => {
       if (res.statusCode >= 200 && res.statusCode < 300) {
         try {

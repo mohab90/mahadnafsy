@@ -13,15 +13,16 @@ test('the permission exists and the accountant has it by default', () => {
   assert.ok(ROLE_PERMS.accountant.includes('correct_payments'));
 });
 
-test('a sales rep corrects payments only once the box is ticked for them', () => {
+// 17 Dec 2026, the owner: «ازاي موظف يقدر يعدل الفواتير بعد رفعها؟ دي صلاحيه الادارة فقط». The tick no longer makes anyone a corrector.
+test('a ticked «تصحيح الدفعات» no longer lets an employee change a recorded payment', () => {
   assert.equal(canCorrectPayments(asStaff('sales')), false);
-  assert.equal(canCorrectPayments(asStaff('sales', ['view_leads', 'manage_payments'])), false);
-  assert.equal(canCorrectPayments(asStaff('sales', ['view_leads', 'manage_payments', 'correct_payments'])), true);
-  assert.equal(canCorrectPayments(asStaff('support', ['confirm_transfers', 'correct_payments'])), true);
+  assert.equal(canCorrectPayments(asStaff('sales', ['view_leads', 'manage_payments', 'correct_payments'])), false);
+  assert.equal(canCorrectPayments(asStaff('support', ['confirm_transfers', 'correct_payments'])), false);
 });
 
-test('the jobs that corrected before keep it, whatever an old grid says', () => {
-  assert.equal(canCorrectPayments(asStaff('accountant', ['view_orders', 'manage_financial'])), true);
+test('the management corrects — the owner, admin and manager; the accounts and the Dokki manager do not', () => {
+  assert.equal(canCorrectPayments(asStaff('accountant', ['view_orders', 'manage_financial', 'correct_payments'])), false);
+  assert.equal(canCorrectPayments(asStaff('daqqi_manager', ['manage_financial'])), false);
   assert.equal(canCorrectPayments(asStaff('manager', ['view_dashboard'])), true);
   assert.equal(canCorrectPayments(asStaff('admin')), true);
   assert.equal(canCorrectPayments({ isSuperAdmin: true, staffRecord: null }), true);

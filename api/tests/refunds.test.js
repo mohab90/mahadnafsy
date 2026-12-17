@@ -19,7 +19,7 @@ const assert = require('node:assert/strict');
 // direct unit tests (periodLock.test.js, journal.test.js).
 const { applyRefundReversal } = require('../lib/refunds');
 
-function mockConn(paymentRow, { periodClosed = false, leadId = null } = {}) {
+function mockConn(paymentRow, { periodClosed = false, leadId = null, ledgerClosed = false } = {}) {
   const calls = [];
   return {
     calls,
@@ -30,7 +30,7 @@ function mockConn(paymentRow, { periodClosed = false, leadId = null } = {}) {
         return periodClosed ? [[{ id: 'p1', period_label: '2026-01', status: 'closed' }]] : [[]];
       }
       if (sql.includes('SELECT code,is_active FROM tenant_chart_of_accounts')) {
-        return [params.slice(1).map(code => ({ code, is_active: 1 }))];
+        return [params.slice(1).map(code => ({ code, is_active: ledgerClosed ? 0 : 1 }))];
       }
       if (sql.includes('FROM financial_documents')) return [[]];
       if (sql.includes('SELECT next_number FROM finance_document_sequences')) {
@@ -88,6 +88,16 @@ test('applyRefundReversal: the whole payment back is its own row out of the box;
   assert.deepEqual(orderUpdateCall.params, ['t1', 'pay-1', 'txn-abc']);
   assert.ok(conn.calls.some(c => c.sql.includes('UPDATE consultations')), 'a consultation paid by it is not paid any more');
   assert.equal(result.fullyRefunded, true);
+});
+
+test('applyRefundReversal: a refund whose journal cannot post is refused, so the caller rolls it back (17 Dec 2026 review)', async () => {
+  const conn = mockConn({
+    id: 'pay-7', subscriber_id: 's1', course_id: 'c1', bundle_id: null,
+    amount: 500, amount_egp: 500, currency: 'EGP', payment_type: 'COURSE', status: 'paid', transaction_id: null,
+  }, { ledgerClosed: true });
+  await assert.rejects(() => applyRefundReversal({ paymentId: 'pay-7', refundAmount: 500, refundCurrency: 'EGP', tenantId: 't1', actor: 'admin', box: 'خزنة الدقي' }, conn),
+    error => error.code === 'REFUND_JOURNAL_FAILED' && error.status === 409);
+  assert.ok(!conn.calls.some(c => c.sql.includes("UPDATE enrollments SET status='revoked'")), 'nothing after the refund row runs');
 });
 
 test('applyRefundReversal: a refund that names no box is refused (one refund model, 7 Dec 2026 review A9)', async () => {

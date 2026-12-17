@@ -13,7 +13,7 @@ const { startApp, signInStaff, ensureTenant } = require('./support/http');
 
 const T = 'tenant-client-acts-it';
 let pool; let app; let admin;
-const lines = async () => (await pool.query("SELECT action, label, actor FROM activity_logs WHERE tenant_id=? AND entity='subscriber' AND entity_id='sub-ca-1' ORDER BY at, label", [T]))[0];
+const lines = async () => (await pool.query("SELECT action, label, actor, actor_name FROM activity_logs WHERE tenant_id=? AND entity='subscriber' AND entity_id='sub-ca-1' ORDER BY at, label", [T]))[0];
 const settle = () => new Promise(resolve => setTimeout(resolve, 400));
 
 before(async () => {
@@ -36,11 +36,12 @@ test('seated, moved and taken off a round: each is a line with the rounds\' numb
   assert.equal((await app.call('POST', '/api/admin/daqqi-rounds/transfer-attendee', { session: admin, body: { subscriberId: 'sub-ca-1', fromRoundId: 'rd-ca-1', toRoundId: 'rd-ca-2' } })).status, 200);
   assert.equal((await app.call('DELETE', '/api/admin/daqqi-rounds/rd-ca-2/attendees/sub-ca-1', { session: admin })).status, 200);
   await settle();
-  const got = (await lines()).map(row => [row.action, row.label, row.actor]);
+  // The line keeps the account and the staff record's name (lib/activityIdentity.js, 17 Dec 2026).
+  const got = (await lines()).map(row => [row.action, row.label, row.actor, row.actor_name]);
   // One second can hold all three: compared as a set.
   assert.deepEqual(got.map(row => row[0]).sort(), ['dokki_moved', 'dokki_seated', 'dokki_unseated']);
   assert.deepEqual(got.map(row => row[1]).sort(), ['اتسكّن في روند 7101', 'اتنقل من روند 7101 لروند 7102', 'اتشال من روند 7102'].sort());
-  assert.ok(got.every(row => ['مديرة', 'الإدارة'].includes(row[2])), JSON.stringify(got)); // the administrator signs as «الإدارة» (lib/staffNames.js)
+  assert.ok(got.every(row => row[2] === 'st-ca-admin@example.test' && row[3] && !row[3].includes('@')), JSON.stringify(got));
 });
 
 test('a contact and an edit are lines; a refused request writes nothing', { skip }, async () => {

@@ -473,32 +473,53 @@ router.get('/api/admin/activity-logs', requireAuth, requireAdminOrStaff, require
     }
     const department = String(req.query.department || '');
     const section = String(req.query.section || '');
+    // «who»: an employee by their staff id (or, from an older screen, their name), or «المالك». Matched on who the line is BY — the account, and the
+    // name the older lines stored as their actor — never on the name a line happened to keep: «nashwa» is not «Nashwa Ahmed», and the Dokki
+    // manager's 2,529 lines answered none of her filter (17 Dec 2026).
     const actor = String(req.query.actor || '').trim();
-    if (actor) { where.push('COALESCE(a.actor_name, st.name, a.actor) = ?'); params.push(actor); }
+    if (actor) {
+      let accounts;
+      if (actor === 'owner' || actor === 'المالك') accounts = [...listEnv('ADMIN_EMAILS'), 'بأمر المالك'];
+      else {
+        const [people] = await pool.query('SELECT id, email, name FROM staff WHERE tenant_id=? AND (id=? OR name=?) LIMIT 20', [req.tenantId, actor, actor]);
+        accounts = people.flatMap(person => [person.id, person.email, person.name]);
+      }
+      accounts = [...new Set(accounts.filter(Boolean))];
+      if (!accounts.length) return res.json([]);
+      where.push('a.actor IN (?)');
+      params.push(accounts);
+    }
     // The page is cut from the log first and only then joined to the staff. The join's `email = actor OR id = actor`
     // cannot use an index, and with it in the same statement as the ORDER BY the optimizer read 127,000 of the log's
-    // 250,000 rows into a temporary table to sort them (2.5 s on the lab; the page alone is 0.07 s). A search by text no longer needs the staff (the names are looked up first); an
-    // actor filter does need the staff's name, so those keep the single statement.
-    const joinedColumns = `COALESCE(a.actor_name, st.name) AS actor_name, COALESCE(a.department, d.name) AS department, st.role AS actor_role`;
+    // 250,000 rows into a temporary table to sort them (2.5 s on the lab; the page alone is 0.07 s). A search by text and the «who» filter
+    // look the staff up first (a few rows) and filter the log by account, so every page is cut first.
+    // The employee's name is their staff record's (one source); the name a line kept only when no record matches it.
+    const joinedColumns = `COALESCE(st.name, a.actor_name) AS actor_name, COALESCE(a.department, d.name) AS department, st.role AS actor_role, st.id AS staff_id`;
     const joins = `LEFT JOIN staff st ON st.tenant_id=a.tenant_id AND (st.email=a.actor OR st.id=a.actor)
          LEFT JOIN hr_departments d ON d.id=st.department_id AND d.tenant_id=st.tenant_id`;
-    const searchesStaff = Boolean(actor);
     const filters = where.map(clause => ` AND ${clause}`).join('');
     const [rows] = await pool.query(
-      searchesStaff
-        ? `SELECT a.id, a.action, a.entity, a.entity_id, a.label, a.actor, a.at, a.details, ${joinedColumns}
-             FROM activity_logs a
-             ${joins}
-            WHERE a.tenant_id=?${filters}
-            ORDER BY a.at DESC LIMIT ? OFFSET ?`
-        : `SELECT a.id, a.action, a.entity, a.entity_id, a.label, a.actor, a.at, a.details, ${joinedColumns}
-             FROM (SELECT * FROM activity_logs a WHERE a.tenant_id=?${filters} ORDER BY a.at DESC LIMIT ? OFFSET ?) a
-             ${joins}
-            ORDER BY a.at DESC`,
+      `SELECT a.id, a.action, a.entity, a.entity_id, a.label, a.actor, a.at, a.details, ${joinedColumns}
+         FROM (SELECT * FROM activity_logs a WHERE a.tenant_id=?${filters} ORDER BY a.at DESC LIMIT ? OFFSET ?) a
+         ${joins}
+        ORDER BY a.at DESC`,
       // A department or a part of the system is resolved per row (old rows
       // carry neither), so those filters read a wider page and keep `limit`.
       [req.tenantId, ...params, department || section ? Math.min(limit * 6, 3000) : limit, offset]);
     const owners = new Set(listEnv('ADMIN_EMAILS').map(email => email.toLowerCase()));
+    // Older lines stored the employee's name as their actor (lib/clientHistory.js before 17 Dec 2026): matched to the staff record by that name.
+    const named = [...new Set(rows.filter(row => !row.staff_id && row.actor && !/@/.test(row.actor)).map(row => row.actor))];
+    const byName = new Map();
+    if (named.length) {
+      const [people] = await pool.query(
+        `SELECT st.name, st.role, d.name AS department FROM staff st LEFT JOIN hr_departments d ON d.id=st.department_id AND d.tenant_id=st.tenant_id
+          WHERE st.tenant_id=? AND st.name IN (?)`, [req.tenantId, named]);
+      for (const person of people) if (!byName.has(person.name)) byName.set(person.name, person);
+    }
+    for (const row of rows) {
+      const person = !row.staff_id && byName.get(row.actor);
+      if (person) { row.actor_name = person.name; row.department = row.department || person.department; row.actor_role = person.role; }
+    }
     const shaped = rows.map(row => {
       const described = describeLabel(row.label, row.entity);
       const isOwner = owners.has(String(row.actor || '').toLowerCase());

@@ -33,10 +33,11 @@ const record = (name, ok, detail = '') => {
   console.log(`${ok ? '  pass' : '  FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
 };
 
-async function call(path, { method = 'GET', token, body } = {}) {
+async function call(path, { method = 'GET', token, body, cookie } = {}) {
   const res = await fetch(API + path, {
     method,
     headers: {
+      ...(cookie ? { Cookie: cookie } : {}),
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
@@ -49,7 +50,11 @@ async function call(path, { method = 'GET', token, body } = {}) {
 }
 
 async function login(email) {
-  const r = await call('/api/auth/login', { method: 'POST', body: { email, password: PASSWORD } });
+  // One fixed device per account (the «mahadDevice» cookie a browser keeps): a customer may sign in from two
+  // (lib/customerDevices.js), and a fresh device per run had the student refused with DEVICE_LIMIT.
+  const h = require('crypto').createHash('sha256').update(`uat-device:${email}`).digest('hex');
+  const cookie = `mahadDevice=${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  const r = await call('/api/auth/login', { method: 'POST', body: { email, password: PASSWORD }, cookie });
   if (r.json?.emailCodeRequired) throw new Error(`${email} is asked for an emailed code — the email-code step needs a mailbox, so a test environment runs with the security policy off (الأمان ← سياسة MFA)`);
   const token = r.json?.token || (/authToken=([^;]+)/.exec(r.cookie) || [])[1];
   if (!token) throw new Error(`${email} login failed: ${r.status} ${r.text.slice(0, 120)}`);
@@ -72,11 +77,10 @@ const brief = r => `${r.status}${r.json?.code ? ' ' + r.json.code : ''}${r.json?
   // ── every changed admin read ───────────────────────────────────────────
   console.log('\nadmin reads the release changed');
   const reads = [
-    '/api/admin/dashboard/kpi', '/api/admin/kpi/summary',
+    // dashboard/kpi and analytics/{expenses,retention,revenue-sources,staff-performance} went with the analytics page (5 Nov 2026, e7cf9336).
+    '/api/admin/kpi/summary',
     '/api/admin/analytics/churn-risk',
-    '/api/admin/analytics/expenses', '/api/admin/analytics/retention',
-    '/api/admin/analytics/revenue-forecast', '/api/admin/analytics/revenue-sources',
-    '/api/admin/analytics/staff-performance', '/api/admin/automation/stats',
+    '/api/admin/analytics/revenue-forecast', '/api/admin/automation/stats',
     '/api/admin/export/payments', '/api/admin/financial-audit-dashboard',
     '/api/admin/funnel/attribution', '/api/admin/orders', '/api/admin/payment-boxes',
     '/api/admin/payments/due-upcoming', '/api/admin/payments/review', '/api/admin/payments',
@@ -112,7 +116,8 @@ const brief = r => `${r.status}${r.json?.code ? ' ' + r.json.code : ''}${r.json?
   if (hrPerm.status === 403 && !hrPerm.json?.code) {
     record('hr reaches staff-account at all', false, 'hr lacks manage_staff on this environment — the guards cannot be exercised through HTTP here');
   } else {
-    record('staff-account refuses a manager\'s login for a non-owner', hrPerm.status === 403 && hrPerm.json?.code === 'OWNER_REQUIRED_FOR_PRIVILEGED_ACCOUNT', brief(hrPerm));
+    // A job that holds money (lib/permissionGrant.js MONEY_ROLE_OWNER_ONLY) is refused to a non-owner before the privileged-account rule is reached.
+    record('staff-account refuses a manager\'s login for a non-owner', hrPerm.status === 403 && ['OWNER_REQUIRED_FOR_PRIVILEGED_ACCOUNT', 'MONEY_ROLE_OWNER_ONLY'].includes(hrPerm.json?.code), brief(hrPerm));
     const cust = await call('/api/admin/staff-account', { method: 'POST', token: hr,
       body: { email: 'uat.student@mahad.test', password: PASSWORD, name: 'UAT Student', role: 'sales' } });
     record('staff-account refuses a customer\'s login for a non-owner', cust.status === 403 && cust.json?.code === 'CUSTOMER_ACCOUNT_REQUIRES_OWNER', brief(cust));

@@ -63,8 +63,14 @@ const isDokkiCashBox = method => canonicalChannel(method) === CASH_BOX;
  */
 const isDeskBox = method => isDokkiCashBox(method) || isDokkiVisa(method);
 
-/** Does a payment this caller records into `method` become confirmed as it is entered? Only the Dokki cash box and the Dokki visa do. */
+// The owner's powers (the owner and an ADMIN account, middleware/auth.js holdsOwnerPowers) act alone (17 Dec 2026, the owner: «موضوع ان الادمن بيدخل حاجه وغيره لازم يقبلها دا سخيف افتح صلاحيات الادمن بالكامل»): what they record is
+// confirmed as they record it, and they confirm what they recorded. Required here, not at the top: middleware/auth pulls in half of lib/.
+// Only a request the auth middleware marked as the owner's or an administrator's is asked (an owner's always is).
+const actsAlone = req => Boolean(req?.isSuperAdmin) && require('../middleware/auth').holdsOwnerPowers(req);
+
+/** Does a payment this caller records into `method` become confirmed as it is entered? The Dokki cash box and the Dokki visa do; anything the owner's powers record does. */
 function confirmsOnEntry(req, method) {
+  if (actsAlone(req)) return true;
   if (!isDeskBox(method)) return false;
   return Boolean(req?.isSuperAdmin) || CASH_TAKER_ROLES.has(approverRoleOf(req));
 }
@@ -112,7 +118,7 @@ async function recordedByCaller(db, req, { tenantId, paymentId, staffId = null }
 /** The refusal ({ status, body }) for confirming this waiting payment, or null when the caller may. */
 async function confirmRefusal(db, req, { tenantId, paymentId, staffId = null, method }) {
   if (!mayConfirm(req, method)) return CONFIRM_ROLE_REQUIRED;
-  if (await recordedByCaller(db, req, { tenantId, paymentId, staffId })) return SELF_CONFIRM;
+  if (!actsAlone(req) && await recordedByCaller(db, req, { tenantId, paymentId, staffId })) return SELF_CONFIRM;
   return null;
 }
 

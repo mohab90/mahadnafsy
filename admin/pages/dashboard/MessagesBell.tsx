@@ -5,7 +5,6 @@ import { mysqlAdmin } from '../../lib/mysqlapi';
 import { useVisibleInterval } from '../../../shared/useVisibleInterval';
 import { CAIRO_TIME_ZONE } from '../../../shared/cairoDate';
 import { StaffMessageScopeSelect, sentLabel, useStaffMessageTargets } from '../../components/StaffMessageScopeSelect';
-import { AskedPaymentEdit } from '../../components/AskedPaymentEdit';
 
 type Notify = (kind: 'success' | 'error' | 'warning' | 'info', message: string) => void;
 
@@ -185,9 +184,7 @@ export default function MessagesBell({
                         <button type="button" onClick={() => { if (peer) setReplyTo(m.id); else { setReplyTo(null); setScope('management'); } }}
                           className="mt-1 text-[10px] font-bold text-sky-700 hover:underline">↩ رد</button>
                       )}
-                      {peer && m.inquiry_kind === 'edit' && m.payment_id && (
-                        <AskedPaymentEdit paymentId={m.payment_id} notify={(type, text) => notify(type, text)} />
-                      )}
+                      {/* «طلب تعديل» is answered in words: the management corrects the payment itself (17 Dec 2026, the owner: تعديل الدفعة بعد رفعها للإدارة بس). */}
                     </div>
                   </div>
                 );

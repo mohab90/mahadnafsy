@@ -87,7 +87,13 @@ test('a fixed-amount code and a minimum order are pounds', () => {
   assert.equal(codeDiscount('F500', { ...course(), promoRow: fixed }).error.code, 'PROMO_MIN_ORDER');
   assert.equal(codeDiscount('F500', { ...course({ base: 5000 }), promoRow: fixed }).discount.price, 4500);
   assert.equal(codeDiscount('F500', { ...course({ currency: 'USD', base: 90 }), promoRow: fixed }).error.code, 'PROMO_EGP_ONLY');
-  assert.equal(codeDiscount('F500', { ...course({ base: 400 }), promoRow: { ...fixed, min_order_amount: 0 } }).error.code, 'PROMO_INVALID', 'never down to zero');
+  assert.equal(codeDiscount('F500', { ...course({ base: 400 }), promoRow: { ...fixed, min_order_amount: 0 } }).discount.price, 200, 'never below half the price (the owner\'s 50% cap)');
+});
+
+test('no discount takes more than half the price (15 Dec 2026, the owner: «اقصى خصم ٥٠٪»)', () => {
+  assert.equal(codeDiscount('P90', { ...course({ base: 5000 }), promoRow: { discount_type: 'percent', discount_value: 90 } }).discount.price, 2500);
+  const discounts = [{ type: 'course', targetId: 'c-1', discountPercent: 70, active: true }];
+  assert.equal(priceItem(course({ discounts, base: 4000 })).price, 2000);
 });
 
 test('the pay mode goes on top of the list price, as checkout always applied it', () => {
@@ -100,3 +106,9 @@ test('the pay mode goes on top of the list price, as checkout always applied it'
 });
 
 
+
+test('the dashboard and the site use the same discount cap the server prices with', () => {
+  const shared = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../shared/siteOffers.ts'), 'utf8');
+  const { MAX_OFFER_DISCOUNT_PERCENT } = require('../lib/discountCap');
+  assert.match(shared, new RegExp(`export const MAX_OFFER_DISCOUNT_PERCENT = ${MAX_OFFER_DISCOUNT_PERCENT};`));
+});

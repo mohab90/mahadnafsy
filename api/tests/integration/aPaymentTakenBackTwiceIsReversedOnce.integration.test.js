@@ -68,7 +68,7 @@ test('«فك الربط» on a payment confirmed twice takes it back once: cash 
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const result = await unlinkPaymentTransfers(conn, { tenantId: TENANT, paymentId: id, actor: { name: 'المحاسب' } });
+    const result = await unlinkPaymentTransfers(conn, { tenantId: TENANT, paymentId: id, actor: { name: 'الإدارة' }, changesConfirmed: true });
     await conn.commit();
     assert.equal(result.returnedToReview, true);
   } finally { conn.release(); }
