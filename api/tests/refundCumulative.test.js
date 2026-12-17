@@ -16,6 +16,8 @@ function statefulConn(payment) {
     async query(sql, params) {
       if (sql.includes('FROM payments WHERE id')) return [[payment]];
       if (sql.includes('FROM accounting_periods')) return [[]];
+      // A refund out of a payment is issued its credit note (lib/refunds.js issueRefundCreditNote): the numbering reads its sequence back.
+      if (sql.includes('FROM finance_document_sequences')) return [[{ next_number: 2 }]];
       if (sql.includes('SELECT code,is_active FROM tenant_chart_of_accounts')) {
         return [params.slice(1).map(code => ({ code, is_active: 1 }))];
       }

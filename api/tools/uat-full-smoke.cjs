@@ -176,10 +176,25 @@ async function seedAccounts() {
   await saveMfaPolicy(TENANT_ID, { enabled: false }, 'uat-full-smoke');
 }
 
+// A customer account may sign in from two devices (lib/customerDevices.js), and a device is the
+// «mahadDevice» cookie a browser keeps. Without it every sign-in of this run was a new device, so the
+// student's third sign-in was refused with DEVICE_LIMIT and every check after it was skipped. Each
+// account here keeps one fixed device, as a person on their own phone does.
+const deviceCookies = new Map();
+function deviceCookieFor(email) {
+  // Derived from the address, so a second run is the same phone too: a fresh one per run reached four
+  // devices in a day and tripped the account-sharing lock (lib/accountSharingGuard.js).
+  if (!deviceCookies.has(email)) {
+    const h = require('crypto').createHash('sha256').update(`uat-device:${email}`).digest('hex');
+    deviceCookies.set(email, `mahadDevice=${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`);
+  }
+  return deviceCookies.get(email);
+}
+
 async function loginAccount(account, headers = {}) {
   const { data, authToken } = await api('/api/auth/login', {
     method: 'POST',
-    headers,
+    headers: { Cookie: deviceCookieFor(account.email), ...headers },
     body: { email: account.email, password: PASSWORD },
   });
   if (data?.emailCodeRequired) throw new Error(`unexpected emailed-code challenge for ${account.email}`);
@@ -257,16 +272,17 @@ async function seedLeadViaPublicRegistration(course) {
     branch: 'ONLINE_EGYPT',
     leadType: 'COURSE',
     enrolledCourseId: course?.id || null,
-    utmSource: 'uat-search',
-    utmMedium: 'cpc',
-    utmCampaign: 'rc-customer-journey',
+    // As the site sends it (client/lib/mysqlapi.ts submitRegistration → lib/visitAttribution.js).
+    attribution: { utm_source: 'uat-search', utm_medium: 'cpc', utm_campaign: 'rc-customer-journey' },
     notes: 'UAT end-to-end smoke lead',
   };
   const { data } = await api('/api/registrations', { method: 'POST', body });
   if (!data?.ok || !data.id) throw new Error(`registration failed: ${JSON.stringify(data)}`);
   const leadId = data.id;
-  const { data: account } = await api('/api/auth/register', {
+  // The token arrives in the httpOnly authToken cookie now, not in the body.
+  const { data: account, authToken: registeredToken } = await api('/api/auth/register', {
     method: 'POST',
+    headers: { Cookie: deviceCookieFor(email) },
     body: {
       email,
       password: PASSWORD,
@@ -276,9 +292,9 @@ async function seedLeadViaPublicRegistration(course) {
       interest: course.id,
     },
   });
-  if (!account?.token) throw new Error('account registration returned no token');
+  if (!account?.ok || !(account.token || registeredToken)) throw new Error('account registration returned no token');
   const [[lead]] = await pool.query(
-    `SELECT tenant_id,branch,branch_id,assigned_sales_id,status,crm_json
+    `SELECT tenant_id,branch,branch_id,assigned_sales_id,status,crm_json,utm_campaign
        FROM leads WHERE id=? LIMIT 1`,
     [leadId]
   );
@@ -295,7 +311,7 @@ async function seedLeadViaPublicRegistration(course) {
   }
   if (lead?.assigned_sales_id !== ctx.accounts.sales.staffId) throw new Error('least-load sales assignment missing');
   if (lead?.status !== 'new') throw new Error(`unexpected lead status ${lead?.status}`);
-  if (crm.enrolledCourseId !== course.id || crm.utmCampaign !== body.utmCampaign) {
+  if (crm.enrolledCourseId !== course.id || lead?.utm_campaign !== body.attribution.utm_campaign) {
     throw new Error('course/UTM attribution did not survive account registration');
   }
   const [[timeline]] = await pool.query(
@@ -338,10 +354,9 @@ async function convertLeadToSubscriber(course) {
 }
 
 async function loginClient() {
-  const { data } = await api('/api/auth/login', {
-    method: 'POST',
-    body: { email: ctx.ids.clientEmail, password: PASSWORD },
-  });
+  // Until the address is confirmed a new client signs in with their phone (EMAIL_NOT_VERIFIED, routes/auth/session.js);
+  // the device is the one they registered from.
+  const data = await loginAccount({ email: ctx.ids.clientPhone }, { Cookie: deviceCookieFor(ctx.ids.clientEmail) });
   if (!data?.token) throw new Error('client login returned no token');
   ctx.tokens.client = data.token;
 }
@@ -351,7 +366,8 @@ async function rejectPrematureCertificate(course) {
     method: 'POST',
     token: ctx.tokens.client,
     body: { courseId: course.id, type: 'OTHER', nationality: 'EGYPTIAN' },
-    expected: [409],
+    // 403 not_subscribed is what an unpaid client gets now; 409 was the older answer. Either refuses.
+    expected: [403, 409],
   });
 }
 
@@ -381,11 +397,17 @@ async function createCheckoutAndProof(course) {
   if (!first.data?.orderId || repeated.data?.orderId !== first.data.orderId) {
     throw new Error('checkout retry created a duplicate order');
   }
-  const expectedAmount = Number(course.price_egp);
-  if (Number(first.data.amount) !== expectedAmount || first.data.currency !== 'EGP') {
-    throw new Error('checkout trusted the browser price/currency instead of the catalog');
+  // The server prices the item itself (lib/effectivePrice.js): the catalogue price, less any automatic
+  // discount running and the cash rate. So the amount may be below the list price, but never the 1 USD the
+  // browser sent, never above the catalogue, and the title is the catalogue's.
+  const charged = Number(first.data.amount);
+  const [[order]] = await pool.query('SELECT amount, currency, item_title FROM orders WHERE id=? LIMIT 1', [first.data.orderId]);
+  if (first.data.currency !== 'EGP' || order?.currency !== 'EGP' || !(charged > 1) || charged > Number(course.price_egp)
+      || Number(order?.amount) !== charged || order?.item_title === checkoutBody.itemTitle) {
+    throw new Error(`checkout trusted the browser price/currency instead of the catalog (${charged} ${first.data.currency}, title ${order?.item_title})`);
   }
   ctx.ids.orderId = first.data.orderId;
+  ctx.ids.orderAmount = charged;
   const intentKey = `uat-payment:${ctx.ids.orderId}`;
   const { data: intent } = await api('/api/me/payment-intents', {
     method: 'POST',
@@ -439,7 +461,8 @@ async function approveProofAndVerify(course) {
   });
   const paymentId = `proof-${ctx.ids.proofId}`;
   ctx.ids.paymentId = paymentId;
-  ctx.ids.paymentAmount = Number(course.price_egp);
+  // What the order charged (effective price), not the list price.
+  ctx.ids.paymentAmount = ctx.ids.orderAmount;
   const [[pay]] = await pool.query(
     `SELECT id, status, tenant_id, branch, branch_id FROM payments WHERE id=? LIMIT 1`,
     [paymentId]
@@ -626,40 +649,46 @@ async function requestAndApproveRefund() {
     throw new Error('accountant cannot see refund request');
   }
 
-  const { data: approved } = await api(`/api/admin/finance/refunds/${ctx.ids.refundId}`, {
+  // «الادارة فقط اللى بتوافق علي طلب الاسترداد» (the owner, 2 Dec 2026, lib/administration.js): the accountant
+  // sees the request but the decision is refused to him; the administration takes it.
+  await api(`/api/admin/finance/refunds/${ctx.ids.refundId}`, {
     method: 'PUT',
     token: ctx.tokens.accountant,
+    body: { status: 'APPROVED', notes: 'UAT approval by the accountant must be refused' },
+    expected: [403],
+  });
+  // A refund names the box its money leaves from (24 Nov 2026, routes/finance/refunds.js REFUND_BOX_REQUIRED): here the box the payment came into.
+  const [[paidInto]] = await pool.query('SELECT payment_method FROM payments WHERE id=? LIMIT 1', [ctx.ids.paymentId]);
+  const { data: approved } = await api(`/api/admin/finance/refunds/${ctx.ids.refundId}`, {
+    method: 'PUT',
+    token: ctx.tokens.admin,
     body: {
       status: 'APPROVED',
+      box: paidInto?.payment_method || '',
       notes: 'UAT approval',
     },
   });
   if (!approved?.ok) throw new Error(`refund approval failed: ${JSON.stringify(approved)}`);
 
-  const [[pay]] = await pool.query(`SELECT status FROM payments WHERE id=? LIMIT 1`, [ctx.ids.paymentId]);
-  if (pay?.status !== 'refunded') throw new Error(`payment status after refund is ${pay?.status}`);
-  const [[audit]] = await pool.query(
-    `SELECT id FROM payment_audit_log WHERE payment_id=? AND new_status='refunded' LIMIT 1`,
-    [ctx.ids.paymentId]
+  // One refund model since 24 Nov 2026 (lib/refunds.js): the payment stays what it was — money that came in on its day —
+  // and the refund is its own negative row out of the named box, with its own balanced journal entry.
+  const [[pay]] = await pool.query('SELECT status, amount FROM payments WHERE id=? LIMIT 1', [ctx.ids.paymentId]);
+  if (pay?.status !== 'paid' || Number(pay.amount) !== ctx.ids.paymentAmount) throw new Error(`original payment was rewritten by the refund (${pay?.status} ${pay?.amount})`);
+  const [[refundRow]] = await pool.query(
+    `SELECT id, amount, currency, payment_method FROM payments
+      WHERE tenant_id=? AND refund_of_payment_id=? AND source='refund' AND deleted_at IS NULL LIMIT 1`,
+    [TENANT_ID, ctx.ids.paymentId]
   );
-  if (!audit) throw new Error('refund payment audit row missing');
+  if (!refundRow || Number(refundRow.amount) !== -ctx.ids.paymentAmount || refundRow.currency !== 'EGP'
+    || refundRow.payment_method !== paidInto?.payment_method) {
+    throw new Error('refund is not its own negative row out of the named box');
+  }
   const [[journal]] = await pool.query(
-    `SELECT id, total_debit, total_credit FROM journal_entries WHERE ref_type='refund' AND ref_id=? LIMIT 1`,
-    [ctx.ids.paymentId]
+    `SELECT id, total_debit, total_credit FROM journal_entries WHERE ref_id=? LIMIT 1`,
+    [refundRow.id]
   );
   if (!journal) throw new Error('refund journal entry missing');
   if (Number(journal.total_debit) !== Number(journal.total_credit)) throw new Error('refund journal is not balanced');
-  const [[creditNote]] = await pool.query(
-    `SELECT document_number,related_document_id,amount,currency FROM financial_documents
-      WHERE tenant_id=? AND document_type='credit_note'
-        AND source_type='payment_refund' AND source_id=? LIMIT 1`,
-    [TENANT_ID, ctx.ids.paymentId]
-  );
-  if (!creditNote?.document_number?.startsWith('CN-')
-    || creditNote.related_document_id !== ctx.ids.invoiceDocumentId
-    || Number(creditNote.amount) !== ctx.ids.paymentAmount || creditNote.currency !== 'EGP') {
-    throw new Error('refund credit note is missing or not linked to the original invoice');
-  }
   const [[enrollment]] = await pool.query(
     'SELECT status FROM enrollments WHERE tenant_id=? AND subscriber_id=? AND course_id=? LIMIT 1',
     [TENANT_ID, ctx.ids.subscriberId, ctx.ids.courseId]
@@ -676,6 +705,20 @@ async function requestAndApproveRefund() {
   );
   if (revoked?.valid !== false || revoked?.status !== 'revoked') {
     throw new Error('public verification did not expose certificate revocation');
+  }
+  // An invoiced payment that is refunded owes a credit note linked to its invoice (lib/reconcileChecks.js
+  // refund_without_credit_note). Checked last so the access checks above still report.
+  const [[creditNote]] = await pool.query(
+    `SELECT document_number,related_document_id,amount,currency FROM financial_documents
+      WHERE tenant_id=? AND document_type='credit_note'
+        AND source_type='payment_refund' AND source_id=? LIMIT 1`,
+    // One note per refund row (lib/refunds.js issueRefundCreditNote), not per payment: a payment refunded in parts has one per part.
+    [TENANT_ID, refundRow.id]
+  );
+  if (!creditNote?.document_number?.startsWith('CN-')
+    || creditNote.related_document_id !== ctx.ids.invoiceDocumentId
+    || Number(creditNote.amount) !== ctx.ids.paymentAmount || creditNote.currency !== 'EGP') {
+    throw new Error('refund credit note is missing or not linked to the original invoice');
   }
 }
 
@@ -799,19 +842,26 @@ async function checkRoleScopes() {
     ['reception Dokki can see Dokki clients', 'reception_daqqi', '/api/staff/my-daqqi-clients', 200],
     ['reception sees Dokki orders', 'reception_daqqi', '/api/admin/orders', 200],
     ['daqqi manager can see Dokki clients', 'daqqi_manager', '/api/staff/my-daqqi-clients', 200],
-    ['daqqi manager reaches branch finance', 'daqqi_manager', '/api/admin/payments', 200],
+    // 22 Nov 2026, the owner «عندهم صلاحيات كتير وده غلط»: the branch manager holds branch_books, not view_financial
+    // (api/constants/permissions.js), so the accounts' payment list is refused to him.
+    ['daqqi manager is kept out of the accounts', 'daqqi_manager', '/api/admin/payments', 403],
     ['HR can list employees', 'hr_manager', '/api/admin/hr/employees', 200],
     ['accountant can see finance refunds', 'accountant', '/api/admin/finance/refunds', 200],
     ['accountant can see chart of accounts', 'accountant', '/api/admin/accounting/chart-of-accounts', 200],
     ['accountant can see tenant orders', 'accountant', '/api/admin/orders', 200],
     ['consultant reaches consultation calendar', 'consultant', '/api/admin/consultations/calendar', 200],
     ['consultant sees assigned subscribers', 'consultant', '/api/staff/subscribers', 200],
-    ['expert reaches course catalogue', 'expert', '/api/admin/courses', 200],
+    // Since 26 Oct 2026 the lecturer jobs work from their own portal only (use_lecturer_portal), not the course admin.
+    ['expert is kept out of course administration', 'expert', '/api/admin/courses', 403],
+    ['expert reaches the lecturer portal', 'expert', '/api/staff/lecturer/overview', 200],
     ['expert cannot access finance refunds', 'expert', '/api/admin/finance/refunds', 403],
-    ['trainer reaches course workspace', 'trainer', '/api/admin/courses', 200],
-    ['instructor reaches course workspace', 'instructor', '/api/admin/courses', 200],
+    ['trainer is kept out of course administration', 'trainer', '/api/admin/courses', 403],
+    ['trainer reaches the lecturer portal', 'trainer', '/api/staff/lecturer/overview', 200],
+    ['instructor is kept out of course administration', 'instructor', '/api/admin/courses', 403],
+    ['instructor reaches the lecturer portal', 'instructor', '/api/staff/lecturer/overview', 200],
     ['other staff cannot access course administration', 'other', '/api/admin/courses', 403],
-    ['support cannot access finance refunds', 'support_online', '/api/admin/finance/refunds', 403],
+    // Customer service reads the refund list and escalates (manage_inbox, routes/finance/refunds.js); deciding stays with the administration.
+    ['support reads the refund list to escalate', 'support_online', '/api/admin/finance/refunds', 200],
     ['sales cannot access HR employees', 'sales', '/api/admin/hr/employees', 403],
     ['accountant cannot access HR employees', 'accountant', '/api/admin/hr/employees', 403],
     ['HR cannot access finance refunds', 'hr_manager', '/api/admin/finance/refunds', 403],
@@ -836,8 +886,12 @@ async function checkClientDashboardApis() {
   if (!Array.isArray(subscriber.paymentHistory)) {
     throw new Error('Client portal paymentHistory contract is missing');
   }
+  // The refund is its own negative row (lib/refunds.js, 24 Nov 2026): the client sees the payment and the money that went back, and what
+  // they paid comes to nothing (client/lib/paidTotals.ts adds them).
   const journeyPayment = subscriber.paymentHistory.find(payment => payment.id === ctx.ids.paymentId);
-  if (!journeyPayment || journeyPayment.status !== 'refunded') {
+  const refundLine = subscriber.paymentHistory.find(payment => Number(payment.amount) === -ctx.ids.paymentAmount);
+  const net = subscriber.paymentHistory.filter(p => !p.status || p.status === 'paid').reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  if (!journeyPayment || !refundLine || Math.abs(net) > 0.01) {
     throw new Error('Client portal does not reflect the canonical refunded payment');
   }
   if (journeyPayment.courseId !== ctx.ids.courseId || Number(journeyPayment.courseExpected) <= 0) {
