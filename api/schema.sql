@@ -744,6 +744,7 @@ CREATE TABLE `certificate_lifecycle_events` (
   PRIMARY KEY (`id`),
   KEY `idx_certificate_events_completion` (`tenant_id`,`completion_id`,`created_at`),
   KEY `idx_certificate_events_code` (`tenant_id`,`new_code`),
+  KEY `idx_certificate_events_old_code` (`old_code`),
   KEY `fk_certificate_event_completion` (`completion_id`),
   CONSTRAINT `fk_certificate_event_completion` FOREIGN KEY (`completion_id`) REFERENCES `course_completions` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
