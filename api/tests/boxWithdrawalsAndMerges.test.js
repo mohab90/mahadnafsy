@@ -181,7 +181,7 @@ test('only what is withdrawn after a reset counts against the box, and a voided 
   const first = await take(db, { method: 'خزنة الدقي - كاش', currency: 'EGP', amount: 300, kind: 'partner', partner: 'walid' });
   assert.equal(await balance(db, 'خزنة الدقي - كاش'), 700);
   db.state.clock = 10;
-  await boxes.resetBox(db, { tenantId: 't1', method: 'خزنة الدقي - كاش', currency: 'EGP', actor: 'منى' });
+  await boxes.resetBox(db, { tenantId: 't1', method: 'خزنة الدقي - كاش', currency: 'EGP', actor: 'منى', note: 'تسليم الخزنة للوردية الجديدة' });
   assert.equal(await balance(db, 'خزنة الدقي - كاش'), 0, 'the earlier withdrawal does not count after the reset');
   db.state.clock = 20;
   db.state.balances.set('خزنة الدقي - كاش|EGP', { opening: 500, baseline: 10 });

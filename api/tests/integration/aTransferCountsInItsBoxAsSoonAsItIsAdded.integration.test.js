@@ -106,7 +106,7 @@ test('a transfer on another box does not touch this one, and the baseline of a b
   const start = await balance();
   await transfer(90, { method: 'خزنة الدقي - كاش', reference: undefined });
   assert.equal(await balance(), start);
-  await boxes.resetBox(pool, { tenantId: T, method: BOX, currency: 'EGP', note: 'اختبار', actor: 'المدير' });
+  await boxes.resetBox(pool, { tenantId: T, method: BOX, currency: 'EGP', note: 'تصفير الخزنة قبل الاختبار', actor: 'المدير' });
   assert.equal(await balance(), 0, 'a reset takes the box to zero from now; what arrived before is in the opening');
   await new Promise(resolve => setTimeout(resolve, 1200)); // the baseline is a whole second
   await transfer(30);

@@ -47,7 +47,7 @@ before(async () => {
     "INSERT INTO tenant_settings (id, tenant_id, section, config_json) VALUES (UUID(), ?, 'content', ?) ON DUPLICATE KEY UPDATE config_json = VALUES(config_json)",
     [T, JSON.stringify({ 'finance.payment_methods': [CASH, BANK].join('||') })]);
   // The box was counted 1,000 twenty days ago.
-  await boxes.setBoxBalance(pool, { tenantId: T, method: CASH, currency: 'EGP', amount: 1000, actor: 'tester' });
+  await boxes.setBoxBalance(pool, { tenantId: T, method: CASH, currency: 'EGP', amount: 1000, actor: 'tester', note: 'جرد الخزنة قبل الاختبار' });
   await pool.query('UPDATE box_balances SET baseline_at = DATE_SUB(NOW(), INTERVAL 20 DAY) WHERE tenant_id = ? AND method = ?', [T, CASH]);
   await addExpense('nb-1', { date: day(10), amount: 100 });
   await addExpense('nb-2', { date: day(5), amount: 50 });

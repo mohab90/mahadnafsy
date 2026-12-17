@@ -305,7 +305,7 @@ async function mergeBoxes(db, { tenantId, from, into, note = '', actor = null })
   return { into: survivor, balances: moved };
 }
 
-const LINE_LABEL = { payments: 'دفعات داخلة', transfers: 'تحويلات وصلت (مش مربوطة بدفعة)', refunds: 'مرتجعات', transfer_in: 'تحويلات داخلة من خزن تانية', transfer_out: 'تحويلات خارجة لخزن تانية', expenses: 'مصروفات' };
+const LINE_LABEL = { payments: 'دفعات داخلة', transfers: 'تحويلات وصلت (مش مربوطة بدفعة)', refunds: 'مرتجعات', transfer_in: 'تحويلات داخلة من خزن تانية', transfer_out: 'تحويلات خارجة لخزن تانية', expenses: 'مصروفات', adjust: 'تعديل رصيد يدوي (عدّ الخزنة)' };
 const KIND_LABEL = { partner: 'سحب شريك', expense: 'سحب على مصروف', other: 'سحب على حساب' };
 const lineOf = line => {
   if (LINE_LABEL[line]) return { key: line, label: LINE_LABEL[line] };
@@ -324,6 +324,12 @@ async function boxStatement(db, { tenantId, method, currency, limit = 200 }) {
   const balances = await currentBalances(db, { tenantId, catalog });
   const held = balances.get(key) || { balance: 0, opening: 0, since: null };
   const lines = (await movementsByBox(db, { tenantId, since: held.since, catalog })).get(key) || new Map();
+  // A balance set by hand since the box's baseline is a line of its own, by who and why (17 Dec 2026): it was folded into the opening, and the Dokki
+  // cash box's 45,789 «opening» was three counts nobody could see.
+  const counts = await handCounts(db, { tenantId, key, catalog, since: held.since });
+  const counted = round2(counts.reduce((sum, row) => sum + row.amount, 0));
+  if (counted) lines.set('adjust', counted);
+  held.opening = round2(held.opening - counted);
   const entries = [...lines].map(([line, amount]) => ({ ...lineOf(line), amount }));
   const incoming = entries.filter(entry => entry.amount > 0);
   const outgoing = entries.filter(entry => entry.amount < 0).map(entry => ({ ...entry, amount: -entry.amount }));
@@ -333,8 +339,20 @@ async function boxStatement(db, { tenantId, method, currency, limit = 200 }) {
   return {
     method: key.slice(0, key.lastIndexOf('|')), currency: cur, since: held.since, opening: held.opening, in: incoming, out: outgoing, totalIn, totalOut,
     balance: held.balance, addsUp: Math.abs(computed - held.balance) < 0.005,
-    rows: await recentMovements(db, { tenantId, key, catalog, since: held.since, limit }),
+    rows: [...await recentMovements(db, { tenantId, key, catalog, since: held.since, limit }), ...counts]
+      .sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, limit),
   };
+}
+
+/** The balances set by hand on box `key` since `since`: each its difference, when, by whom and why. */
+async function handCounts(db, { tenantId, key, catalog, since }) {
+  const [events] = await db.query(
+    `SELECT method, currency, balance_before, balance_after, note, actor, created_at AS at FROM box_balance_events
+      WHERE tenant_id = ? AND kind = 'set_balance'${since ? ' AND created_at >= ?' : ''} ORDER BY created_at`, since ? [tenantId, since] : [tenantId]);
+  return events.filter(row => keyOf(row.method, row.currency, catalog, { stored: true }) === key).map(row => ({
+    at: row.at, kind: 'adjust', amount: round2(Number(row.balance_after) - Number(row.balance_before)),
+    note: [row.note || 'من غير سبب', row.actor ? `بواسطة ${row.actor}` : ''].filter(Boolean).join(' — '),
+  })).filter(row => row.amount);
 }
 
 /** The movements behind a statement, newest first: payments in, refunds, withdrawals, transfers and expenses of the box since its baseline. */
@@ -441,6 +459,20 @@ const cleanCurrency = value => {
   return currency;
 };
 
+/**
+ * Why a balance is set by hand, in words (17 Dec 2026, the owner: «خزنه كاش الدقي فيها خلل اتاكد منها واسبابها وهل حصل فيها تلاعب»). Three counts of the
+ * Dokki cash box (+39,184, +30,475, −23,870) noted «تعديل الرصيد», «.» and «تعديل على الرصيد» were the whole of its 45,789 opening, and nothing said why the
+ * money counted differed from what the system held. A count that moves a balance says what was found (a shortage, money not recorded, …).
+ */
+function countReason(note) {
+  const text = String(note || '').trim();
+  const words = text.replace(/[^\p{L}\p{N}]+/gu, '');
+  if (words.length < 8 || /^(تعديل( على)? ?(ال)?رصيد|تعديل|ضبط|تصفير)$/u.test(text)) {
+    throw fail('اكتب سبب التعديل بالتفصيل: إيه اللي اتعدّ ولقيت فرق ليه (عجز، فلوس متسجلتش، …)', 'BOX_REASON_REQUIRED');
+  }
+  return text;
+}
+
 /** Writes one box's opening and baseline (creating its row). */
 async function writeBox(db, { tenantId, method, currency, opening, baselineNow, actor }) {
   await db.query(
@@ -455,6 +487,7 @@ async function resetBox(db, { tenantId, method, currency, note = '', actor = nul
   const cur = cleanCurrency(currency);
   const box = String(method || '').trim();
   if (!box) throw fail('اختار الخزنة', 'BOX_REQUIRED');
+  note = countReason(note);
   await assertResetWritable(db, tenantId);
   const balances = await currentBalances(db, { tenantId, lock: true });
   const before = balances.get(`${box}|${cur}`)?.balance ?? 0;
@@ -471,6 +504,7 @@ async function setBoxBalance(db, { tenantId, method, currency, amount, note = ''
   const target = round2(amount);
   if (!box) throw fail('اختار الخزنة', 'BOX_REQUIRED');
   if (!Number.isFinite(Number(amount)) || Math.abs(target) > 1e11) throw fail('اكتب رصيد صحيح', 'BOX_AMOUNT');
+  note = countReason(note);
   const balances = await currentBalances(db, { tenantId, lock: true });
   const current = balances.get(`${box}|${cur}`) || { balance: 0, opening: 0 };
   await assertResetWritable(db, tenantId);
@@ -485,6 +519,7 @@ async function setTotalBalance(db, { tenantId, currency, amount, note = '', acto
   const cur = cleanCurrency(currency);
   const target = round2(amount);
   if (!Number.isFinite(Number(amount)) || Math.abs(target) > 1e11) throw fail('اكتب رصيد صحيح', 'BOX_AMOUNT');
+  note = countReason(note);
   const balances = await currentBalances(db, { tenantId, lock: true });
   const total = totalOf(balances, cur);
   const general = balances.get(`${GENERAL}|${cur}`) || { opening: 0 };
@@ -498,6 +533,7 @@ async function setTotalBalance(db, { tenantId, currency, amount, note = '', acto
 /** «تصفير الكل»: every box in the currency, and the general adjustment, start again from 0. */
 async function resetAll(db, { tenantId, currency, note = '', actor = null }) {
   const cur = cleanCurrency(currency);
+  note = countReason(note);
   await assertResetWritable(db, tenantId);
   const balances = await currentBalances(db, { tenantId, lock: true });
   const before = totalOf(balances, cur);

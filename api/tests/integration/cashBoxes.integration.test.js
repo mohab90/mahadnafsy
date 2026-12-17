@@ -21,6 +21,8 @@ const CASH = 'خزنة الدقي - كاش';
 
 const staff = (id, role, permissions, extra = {}) => ({ id, name: id, role, permissions_json: JSON.stringify(permissions), ...extra });
 const ACCOUNTS = staff('st-bx-acc', 'accountant', ['view_financial', 'manage_financial']);
+// Setting, zeroing or merging a balance by hand is the owner's and an ADMIN account's (17 Dec 2026): the accounts read and spend, the admin counts.
+const ADMIN = staff('st-bx-adm', 'admin', ['view_financial', 'manage_financial']);
 const VIEWER = staff('st-bx-view', 'accountant', ['view_financial']);
 const BRANCH = staff('st-bx-br', 'accountant', ['view_financial', 'manage_financial'], { data_scope: 'branch:DAQQI', branch_id: 'branch-daqqi' });
 
@@ -97,18 +99,25 @@ test('only the institute\'s main books with manage_financial change a box', { sk
   assert.equal((await reset(VIEWER)).statusCode, 403, 'view_financial alone');
   const branch = await reset(BRANCH);
   assert.equal(branch.statusCode, 403);
-  assert.equal(branch.body.code, 'BOXES_MAIN_BOOKS_ONLY');
+  // Refused before it reaches the books: a hand count is the admin's (17 Dec 2026); a branch's admin would still be refused as a branch.
+  assert.ok(['BOXES_MAIN_BOOKS_ONLY', 'MONEY_DELETE_ADMIN_ONLY'].includes(branch.body.code), branch.body.code);
   assert.equal(await balanceOf('فودافون كاش'), 300, 'nothing changed');
 });
 
 test('setting a box to what was counted and resetting it start it again; later payments add to it, and every change is audited', { skip }, async () => {
-  const set = await call('post', '/api/admin/finance/boxes/balance', { body: { method: 'فودافون كاش', currency: 'EGP', amount: 1000, note: 'جرد' } });
+  const byAccounts = await call('post', '/api/admin/finance/boxes/balance', { body: { method: 'فودافون كاش', currency: 'EGP', amount: 1000, note: 'جرد آخر اليوم — لقينا 1000' } });
+  assert.equal(byAccounts.statusCode, 403, 'the accounts do not set a balance by hand');
+  assert.equal(byAccounts.body.code, 'MONEY_DELETE_ADMIN_ONLY');
+  const noReason = await call('post', '/api/admin/finance/boxes/balance', { who: ADMIN, body: { method: 'فودافون كاش', currency: 'EGP', amount: 1000, note: '.' } });
+  assert.equal(noReason.statusCode, 400);
+  assert.equal(noReason.body.code, 'BOX_REASON_REQUIRED');
+  const set = await call('post', '/api/admin/finance/boxes/balance', { who: ADMIN, body: { method: 'فودافون كاش', currency: 'EGP', amount: 1000, note: 'جرد آخر اليوم — لقينا 1000' } });
   assert.equal(set.statusCode, 200, JSON.stringify(set.body));
   assert.deepEqual([set.body.before, set.body.after], [300, 1000]);
   assert.equal(await balanceOf('فودافون كاش'), 1000);
   await payment('فودافون كاش', 40);
   assert.equal(await balanceOf('فودافون كاش'), 1040, 'a later payment adds to the counted figure');
-  const reset = await call('post', '/api/admin/finance/boxes/reset', { body: { method: 'فودافون كاش', currency: 'EGP', note: 'بداية جديدة' } });
+  const reset = await call('post', '/api/admin/finance/boxes/reset', { who: ADMIN, body: { method: 'فودافون كاش', currency: 'EGP', note: 'بداية دورة جديدة للخزن' } });
   assert.equal(reset.statusCode, 200, JSON.stringify(reset.body));
   assert.equal(await balanceOf('فودافون كاش'), 0);
   // 9 Dec 2026, the owner: the reset is an entry in the books — the 1040 leaves «نقدية وبنوك» against «فروق تصفير الخزن».
@@ -126,10 +135,10 @@ test('setting a box to what was counted and resetting it start it again; later p
 
 test('«تصفير الكل» is refused until the confirmation word is typed (16 Nov 2026 full test: a red button next to «تعديل الرصيد العام»)', { skip }, async () => {
   const before = await balanceOf('فودافون كاش');
-  const asked = await call('post', '/api/admin/finance/boxes/reset-all', { body: { currency: 'EGP', note: 'بداية جديدة' } });
+  const asked = await call('post', '/api/admin/finance/boxes/reset-all', { who: ADMIN, body: { currency: 'EGP', note: 'بداية دورة جديدة للخزن' } });
   assert.equal(asked.statusCode, 400, JSON.stringify(asked.body));
   assert.equal(asked.body.code, 'RESET_CONFIRM_REQUIRED');
-  const wrong = await call('post', '/api/admin/finance/boxes/reset-all', { body: { currency: 'EGP', note: 'بداية جديدة', confirmWord: 'تمام' } });
+  const wrong = await call('post', '/api/admin/finance/boxes/reset-all', { who: ADMIN, body: { currency: 'EGP', note: 'بداية دورة جديدة للخزن', confirmWord: 'تمام' } });
   assert.equal(wrong.statusCode, 400, JSON.stringify(wrong.body));
   assert.equal(await balanceOf('فودافون كاش'), before, 'nothing was reset');
 });
@@ -189,7 +198,7 @@ test('merging a box into another adds the balances and reads its payments under 
   await payment('محفظة قديمة', 70);
   assert.equal(await balanceOf('محفظة قديمة'), 70);
   const before = await balanceOf('انستا باي');
-  const merged = await call('post', '/api/admin/finance/boxes/merge', { body: { from: 'محفظة قديمة', into: 'انستا باي', note: 'نفس الحساب' } });
+  const merged = await call('post', '/api/admin/finance/boxes/merge', { who: ADMIN, body: { from: 'محفظة قديمة', into: 'انستا باي', note: 'نفس الحساب' } });
   assert.equal(merged.statusCode, 200, JSON.stringify(merged.body));
   assert.equal(await balanceOf('انستا باي'), before + 70, 'the balances are added');
   assert.equal(await balanceOf('محفظة قديمة'), undefined, 'the old name is no longer a box');
