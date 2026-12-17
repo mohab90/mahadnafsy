@@ -250,7 +250,8 @@ async function logEvent(db, { tenantId, method, currency, kind, before, after, n
   await db.query(
     `INSERT INTO box_balance_events (id, tenant_id, method, currency, kind, balance_before, balance_after, note, actor)
      VALUES (?,?,?,?,?,?,?,?,?)`,
-    [id, tenantId, method, currency, kind, before, after, String(note || '').trim().slice(0, 500) || null, actor ? String(actor).slice(0, 255) : null]);
+    [id, tenantId, method, currency, kind, before, after, String(note || '').trim().slice(0, 500) || null,
+      (() => { const who = require('./activityIdentity').activityIdentity(actor).actor || actor; return who ? String(who).slice(0, 255) : null; })()]);
   return id;
 }
 
@@ -349,7 +350,8 @@ async function handCounts(db, { tenantId, key, catalog, since }) {
   const [events] = await db.query(
     `SELECT method, currency, balance_before, balance_after, note, actor, created_at AS at FROM box_balance_events
       WHERE tenant_id = ? AND kind = 'set_balance'${since ? ' AND created_at >= ?' : ''} ORDER BY created_at`, since ? [tenantId, since] : [tenantId]);
-  return events.filter(row => keyOf(row.method, row.currency, catalog, { stored: true }) === key).map(row => ({
+  const mine = await require('./staffNames').withStaffNames(tenantId, events.filter(row => keyOf(row.method, row.currency, catalog, { stored: true }) === key), 'actor', db);
+  return mine.map(row => ({
     at: row.at, kind: 'adjust', amount: round2(Number(row.balance_after) - Number(row.balance_before)),
     note: [row.note || 'من غير سبب', row.actor ? `بواسطة ${row.actor}` : ''].filter(Boolean).join(' — '),
   })).filter(row => row.amount);
@@ -548,7 +550,8 @@ async function recentEvents(db, { tenantId, limit = 30 }) {
   const [rows] = await db.query(
     `SELECT id, method, currency, kind, balance_before, balance_after, note, actor, created_at
        FROM box_balance_events WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ?`, [tenantId, limit]);
-  return rows.map(row => ({
+  const named = await require('./staffNames').withStaffNames(tenantId, rows, 'actor', db);
+  return named.map(row => ({
     id: row.id, method: row.method === GENERAL ? 'تسوية عامة' : row.method === '*' ? 'كل الخزائن' : row.method, currency: row.currency, kind: row.kind,
     before: Number(row.balance_before), after: Number(row.balance_after), note: row.note || '', actor: row.actor || '', at: row.created_at,
   }));
