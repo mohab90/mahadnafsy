@@ -24,6 +24,7 @@ const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermissio
 const { deleteTransfer, importTransfers, isCashMethod, linkTransfer, recordTransfer, updateTransfer } = require('../../lib/incomingTransfers');
 const { unlinkPaymentTransfers } = require('../../lib/unlinkPaymentTransfers');
 const { canCorrectPayments } = require('../../lib/paymentCorrections');
+const { closeWhatHangsOnOrders } = require('../../lib/orderClosure');
 const { hasReason, notifyPaymentRejected, reasonOf, REASON_REQUIRED } = require('../../lib/paymentRejection');
 const { notifyPaymentOutcome } = require('../../lib/paymentNotices');
 const { writeAuditEvent } = require('../../lib/auditTrail');
@@ -296,6 +297,10 @@ router.patch('/api/admin/payments/:id/status', requireAuth, requireAdminOrStaff,
        WHERE (id=? OR transaction_id=?) AND tenant_id=? AND deleted_at IS NULL`,
       [status, id, payment.transaction_id || id, tenantId]
     );
+    if (status === 'failed') {
+      const [refused] = await conn.query('SELECT id FROM orders WHERE (id=? OR transaction_id=?) AND tenant_id=? AND deleted_at IS NULL', [id, payment.transaction_id || id, tenantId]);
+      await closeWhatHangsOnOrders(conn, { tenantId, orderIds: refused.map(row => row.id), reason: rejectionReason });
+    }
     await logPaymentAudit(id, 'update', oldStatus, status, payment.amount, payment.subscriber_id, actor, tenantId, conn, true);
     await conn.commit();
     transactionStarted = false;

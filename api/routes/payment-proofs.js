@@ -318,7 +318,9 @@ router.get('/api/admin/payment-proofs', requireAuth, requireAdminOrStaff, requir
                FROM payment_proofs pp
                LEFT JOIN subscribers s ON s.id = pp.subscriber_id AND s.tenant_id=pp.tenant_id
                LEFT JOIN courses c ON c.id = pp.course_id AND c.tenant_id=pp.tenant_id
-               WHERE pp.tenant_id=?`;
+               WHERE pp.tenant_id=?
+                 -- A receipt of an order that was deleted is gone with it (lib/orderClosure.js, 17 Dec 2026): not on the client's file, not counted.
+                 AND NOT EXISTS (SELECT 1 FROM orders od WHERE od.id = pp.order_id AND od.tenant_id = pp.tenant_id AND od.deleted_at IS NOT NULL)`;
     const params = [tenantId];
     const within = financialScopeClause(scope, { branchColumn: 'pp.branch_id', subscriberAlias: 's' });
     sql += within.sql; params.push(...within.params);

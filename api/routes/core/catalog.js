@@ -848,6 +848,7 @@ router.delete('/api/admin/consultations/:id', requireAuth, requireAdminOrStaff, 
         "UPDATE orders SET deleted_at=NOW() WHERE id=? AND tenant_id=? AND type='CONSULTATION' AND status='pending' AND deleted_at IS NULL",
         [orderId, req.tenantId]
       );
+      await require('../../lib/orderClosure').closeWhatHangsOnOrders(pool, { tenantId: req.tenantId, orderIds: [orderId], reason: 'الاستشارة اتمسحت' });
       return res.json({ ok: true });
     }
     // A booking that is already gone (deleted in another tab, by a colleague) is the state the person asked for.

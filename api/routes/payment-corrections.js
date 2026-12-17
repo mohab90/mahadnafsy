@@ -26,6 +26,7 @@ const { assertTransfersCover, linkTransfer } = require('../lib/incomingTransfers
 const { requireMoneyDeleteRight } = require('../lib/deleteRights');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../middleware/auth');
 const { hasPermission } = require('../constants/permissions');
+const { closeWhatHangsOnOrders } = require('../lib/orderClosure');
 
 const actorOf = req => signerName(req);
 
@@ -91,6 +92,8 @@ router.delete('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, requi
       if (paymentId !== req.params.id) {
         await conn.query('UPDATE orders SET deleted_at=NOW() WHERE id=? AND tenant_id=? AND deleted_at IS NULL', [req.params.id, req.tenantId]);
       }
+      // What hung on the deleted money's order goes with it (lib/orderClosure.js): a receipt waiting, a consultation waiting, an unpaid certificate.
+      await closeWhatHangsOnOrders(conn, { tenantId: req.tenantId, orderIds: [req.params.id, paymentId], reason: 'الدفعة اتمسحت' });
       return voided;
     });
     res.json({ ok: true, ...result });
