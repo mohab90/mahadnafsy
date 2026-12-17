@@ -1101,6 +1101,8 @@ router.get('/api/me/subscriber', requireAuth, async (req, res) => {
       'id', 'firebase_uid', 'client_code', 'lead_id', 'name', 'email', 'phone', 'branch',
       'is_active', 'notes', 'assigned_sales_id', 'assigned_sales_name',
       'assigned_cs_id', 'assigned_cs_name', 'crm_json', 'created_at', 'updated_at', 'name_en',
+      // The certificate form reads them (17 Dec 2026): the nationality was mapped and never selected, and the id is sent as its last four digits only.
+      'nationality', 'national_id',
     ]);
     if (!sub) return res.json(null);
 

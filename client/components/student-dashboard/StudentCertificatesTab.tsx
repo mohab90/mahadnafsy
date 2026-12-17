@@ -56,6 +56,13 @@ export const CertificatesTab: React.FC<CertificatesTabProps> = ({
     if (subscriber?.name && !extraCertNameAr) setExtraCertNameAr(subscriber.name);
     if (subscriber?.nameEn && !extraCertNameEn) setExtraCertNameEn(subscriber.nameEn);
   }, [subscriber, extraCertNameAr, extraCertNameEn]);
+  // The nationality on the client's file starts the form (17 Dec 2026): it always started at «مصري».
+  useEffect(() => {
+    const recorded = String(subscriber?.nationality || '').toLowerCase();
+    if (['egyptian', 'non_egyptian_egypt', 'saudi_resident', 'international'].includes(recorded)) setExtraCertNationality(recorded as typeof extraCertNationality);
+  }, [subscriber?.nationality]);
+  // The id is asked once (17 Dec 2026, the owner: «بتتسجل مرة وخلاص»): one on the client's file is theirs, and the server uses it.
+  const idOnFile = subscriber?.nationalIdOnFile || null;
 
   const KNOWN_TYPES: { key: ExtraCertificateType; label: string; icon: string; desc: string }[] = [
     { key: 'social_solidarity', label: 'شهادة التضامن الاجتماعي', icon: '🦅', desc: 'بختم النسر الرسمي — وزارة التضامن الاجتماعي' },
@@ -116,7 +123,7 @@ export const CertificatesTab: React.FC<CertificatesTabProps> = ({
       nameAr: extraCertNameAr || undefined,
       nameEn: extraCertNameEn || undefined,
       nationality: extraCertNationality,
-      idNumber: extraCertIdNumber.trim() || undefined,
+      idNumber: idOnFile ? undefined : extraCertIdNumber.trim() || undefined,
       status: 'pending',
       requestedAt: cairoDateOnly(),
       note: extraCertNote || undefined,
@@ -314,9 +321,15 @@ export const CertificatesTab: React.FC<CertificatesTabProps> = ({
               </div>
               <div>
                 <label className="text-xs font-bold text-gray-600 mb-1 block">رقم الهوية / الإقامة *</label>
-                <input value={extraCertIdNumber} onChange={e => setExtraCertIdNumber(e.target.value)}
-                  placeholder={extraCertNationality === 'egyptian' ? 'رقم البطاقة الوطنية (14 رقم)' : 'رقم الإقامة أو الهوية'}
-                  className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-amber-400" dir="ltr" />
+                {idOnFile ? (
+                  <p className="w-full border border-emerald-200 bg-emerald-50 rounded-xl px-3 py-2.5 text-sm font-bold text-emerald-800">
+                    متسجل في حسابك (آخره <span dir="ltr">{idOnFile}</span>) — مش محتاج تكتبه تاني
+                  </p>
+                ) : (
+                  <input value={extraCertIdNumber} onChange={e => setExtraCertIdNumber(e.target.value)}
+                    placeholder={extraCertNationality === 'egyptian' ? 'رقم البطاقة الوطنية (14 رقم)' : 'رقم الإقامة أو الهوية'}
+                    className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-amber-400" dir="ltr" />
+                )}
               </div>
               <div className="sm:col-span-2">
                 <label className="text-xs font-bold text-gray-600 mb-1 block">الكورس المرتبط *</label>
@@ -366,7 +379,7 @@ export const CertificatesTab: React.FC<CertificatesTabProps> = ({
               </div>
             )}
             <button
-              disabled={!extraCertType || !extraCertCourseId || !extraCertNameAr.trim() || !extraCertNameEn.trim() || !extraCertIdNumber.trim() || (extraCertType === 'other' && !extraCertCustomName)}
+              disabled={!extraCertType || !extraCertCourseId || !extraCertNameAr.trim() || !extraCertNameEn.trim() || (!idOnFile && !extraCertIdNumber.trim()) || (extraCertType === 'other' && !extraCertCustomName)}
               onClick={() => setExtraConfirm(true)}
               className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white font-bold rounded-xl transition text-sm"
             >
