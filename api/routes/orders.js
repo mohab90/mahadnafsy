@@ -17,7 +17,7 @@ const { classifyPaymentProof, paymentProofReviewStep } = require('../lib/payment
 const { getTenantSetting } = require('../lib/tenantSettings');
 const { hasReason, notifyPaymentRejected, reasonOf, REASON_REQUIRED } = require('../lib/paymentRejection');
 const { notifyPaymentOutcome } = require('../lib/paymentNotices');
-const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission, holdsOwnerPowers } = require('../middleware/auth');
 const { safeIsoString, cairoToday, dateOnlyInTimeZone } = require('../lib/dates');
 const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
 const { assertWritable } = require('../lib/periodLock');
@@ -334,7 +334,7 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
     const actorId = req.staffRecord?.id || req.user?.uid || req.user?.email || 'system';
     if (proof) {
       const step = paymentProofReviewStep({
-        action: 'approve', secondReviewRequired: Boolean(proof.second_review_required), firstReviewerId: proof.first_reviewer_id, actorId,
+        action: 'approve', secondReviewRequired: Boolean(proof.second_review_required), firstReviewerId: proof.first_reviewer_id, actorId, alone: holdsOwnerPowers(req),
       });
       if (step === 'first_approve') {
         await conn.query(
@@ -353,7 +353,7 @@ router.post('/api/admin/orders/:id/confirm-payment', requireAuth, requireAdminOr
       const policy = await getTenantSetting('payment_review_policy', { tenantId: req.tenantId, fallback: {}, db: conn });
       const review = classifyPaymentProof({ amount: order.amount, currency: order.currency || 'EGP', policy });
       const step = paymentProofReviewStep({
-        action: 'approve', secondReviewRequired: review.secondReviewRequired, firstReviewerId: order.first_approver_id, actorId,
+        action: 'approve', secondReviewRequired: review.secondReviewRequired, firstReviewerId: order.first_approver_id, actorId, alone: holdsOwnerPowers(req),
       });
       if (step === 'first_approve') {
         await conn.query(

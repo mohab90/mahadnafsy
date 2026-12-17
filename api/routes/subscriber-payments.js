@@ -27,7 +27,7 @@ const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
 const { cleanDriveLink, cleanPhotoLinks } = require('../lib/googleDrive');
 const { nextReceiptNo, receiptSeriesOf, stampPaymentNumber } = require('../lib/receiptNumbers');
-const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope } = require('../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope, holdsOwnerPowers } = require('../middleware/auth');
 const { cairoDayOf, cairoToday } = require('../lib/dates');
 const { branchIdForBranch, branchForId, normalizeBranch } = require('../lib/branches');
 const { STOPPED_BRANCH_MESSAGE, disabledBranchKeys } = require('../lib/enabledBranches');
@@ -1632,7 +1632,7 @@ router.get('/api/admin/subscriber-requests', requireAuth, requireAdminOrStaff, r
 const refuseReviewer = (req, request, method) => {
   if (reviewedByManager(req)) return 'اعتماد حجوزات التحصيل شغل المسئول';
   if (method !== undefined && !mayConfirm(req, method)) return CONFIRM_ROLE_REQUIRED.body.error;
-  if (request && String(request.requested_by) === String(req.staffRecord?.id || '')) return 'مينفعش تعتمد طلب انت اللي سجلته';
+  if (request && !holdsOwnerPowers(req) && String(request.requested_by) === String(req.staffRecord?.id || '')) return 'مينفعش تعتمد طلب انت اللي سجلته';
   return null;
 };
 

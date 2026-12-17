@@ -543,7 +543,7 @@ router.patch('/api/admin/hr/instructor-fees/:id', requireAuth, requireAdminOrSta
       }
       const actor = req.staffRecord?.id || req.user?.uid || null;
       if (!actor
-        || (['approved', 'rejected'].includes(status) && [current.staff_id, current.created_by].map(String).includes(String(actor)))) {
+        || (['approved', 'rejected'].includes(status) && !holdsOwnerPowers(req) && [current.staff_id, current.created_by].map(String).includes(String(actor)))) {
         await conn.rollback();
         return res.status(409).json({ error: 'فصل المهام يمنع تنفيذ هذه الخطوة بواسطة نفس الشخص', code: 'INSTRUCTOR_FEE_SOD' });
       }

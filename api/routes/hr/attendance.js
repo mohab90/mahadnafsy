@@ -2,6 +2,7 @@
 const { actorIdOf, salaryCeilingRefusal } = require('../../lib/hrLimits');
 const { CONVERTED_SQL } = require('../../lib/leadStatuses');
 const { Router } = require('express');
+const { holdsOwnerPowers } = require('../../middleware/auth');
 const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit } = require('./_shared');
 const { createLeaveRequest, getEffectiveHrPolicy, leaveAllowance, HOUR_PERMITS, LEAVE_LABELS_AR, ATTENDANCE_POLICY_COLUMNS, DEFAULT_POLICY } = require('../../lib/hrPolicy');
@@ -334,7 +335,7 @@ router.put('/api/admin/hr/leaves/:id/status', requireAuth, requireAdminOrStaff, 
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: `Invalid leave transition: ${leave.status} → ${status}` });
     }
-    if (status === 'APPROVED' && String(leave.staff_id) === String(approver)) {
+    if (status === 'APPROVED' && !holdsOwnerPowers(req) && String(leave.staff_id) === String(approver)) {
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'لا يجوز للموظف اعتماد إجازته بنفسه', code: 'LEAVE_SELF_APPROVAL' });
     }

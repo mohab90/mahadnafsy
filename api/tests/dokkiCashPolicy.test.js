@@ -2,12 +2,15 @@
 
 // 14 Nov 2026: only a payment into the Dokki cash box is confirmed as it is entered; every other one waits for the accountant or customer service,
 // and nobody who is not one of them (or counting cash) confirms. The one helper every recording path asks: lib/paymentApprovalPolicy.js.
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'unit-test-jwt-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { confirmsOnEntry, entryStatus, mayConfirm, isDokkiCashBox } = require('../lib/paymentApprovalPolicy');
 
 const as = role => ({ isSuperAdmin: false, staffRecord: { role, permissions_json: role === 'daqqi_manager' ? null : undefined } });
 const OWNER = { isSuperAdmin: true, staffRecord: null };
+// The owner's powers as the auth middleware marks them: an ADMIN account (middleware/auth.js holdsOwnerPowers).
+const ADMIN_POWERS = { isSuperAdmin: true, staffRecord: { role: 'ADMIN' } };
 
 test('the cash box is every way the desk writes it, and nothing else', () => {
   for (const method of ['كاش', 'نقدي', 'cash', 'خزنة الدقي', 'خزنة الدقي - كاش']) assert.equal(isDokkiCashBox(method), true, method);
@@ -20,7 +23,8 @@ test('cash confirms on entry for the desk, the managers and the accounts; no oth
     for (const method of ['انستا باي', 'تحويل بنكي', 'فودافون كاش 2020', 'card']) assert.equal(entryStatus(as(role), method), 'pending', `${role} ${method}`);
   }
   assert.equal(entryStatus(OWNER, 'كاش'), 'paid');
-  assert.equal(entryStatus(OWNER, 'انستا باي'), 'pending', 'the owner\'s own account waits too');
+  // 17 Dec 2026, the owner: «الادمن بيدخل حاجه وغيره لازم يقبلها دا سخيف»: the owner's powers act alone — what they record is confirmed as recorded.
+  assert.equal(entryStatus(ADMIN_POWERS, 'انستا باي'), 'paid', 'the owner\'s powers do not wait for anyone');
   assert.equal(entryStatus(as('sales'), 'كاش'), 'pending', 'a rep\'s cash waits for the accounts');
   assert.equal(entryStatus(as('collection'), 'كاش'), 'pending');
   assert.equal(confirmsOnEntry(as('accountant'), ''), false);

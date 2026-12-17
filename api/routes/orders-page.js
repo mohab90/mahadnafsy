@@ -21,7 +21,7 @@ const express = require('express');
 const { pool, cached } = require('../lib/db');
 const { amountEgpSql, paymentEgpSql } = require('../lib/paymentEgp');
 const logger = require('../lib/logger');
-const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requirePermission, holdsOwnerPowers } = require('../middleware/auth');
 const { financialScopeClause, resolveFinancialScope } = require('../lib/financialScope');
 const { resolvePaymentExecutors } = require('../lib/paymentExecutor');
 const { paymentsRecordedByCaller } = require('../lib/paymentApprovalPolicy');
@@ -312,7 +312,8 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
         linked_transfer_id: row.linked_transfer_id || null, source: crm ? 'crm' : undefined,
         payment_id: crm ? row.id : moneyId,
         possible_duplicate_of: twins.get(row.id) || null,
-        recorded_by_me: crm && mine.has(String(row.id)),
+        // The owner's powers confirm what they recorded (17 Dec 2026): the page offers it to them.
+        recorded_by_me: crm && !holdsOwnerPowers(req) && mine.has(String(row.id)),
         discount: crm ? (discountOf.get(String(row.id)) ?? null) : null,
         discount_reason: crm ? reasonOf(row.note) : null,
       };

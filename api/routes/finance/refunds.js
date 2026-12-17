@@ -244,7 +244,8 @@ router.put('/api/admin/finance/refunds/:id', requireAuth, requireAdminOrStaff, r
     }
     // Four eyes, as on payments (PAYMENT_SELF_APPROVAL): whoever opened the request does not grant it — the owner's account and an administrator too.
     // 2 Dec 2026 live test: one person opened and approved. Refusing or handling it is not paying money out, and stays theirs.
-    if (normalizedStatus === 'APPROVED' && rr.created_by && String(rr.created_by) === String(require('../../lib/hrLimits').actorIdOf(req))) {
+    // 17 Dec 2026, the owner: «موضوع ان الادمن بيدخل حاجه وغيره لازم يقبلها دا سخيف افتح صلاحيات الادمن بالكامل»: the owner's powers grant what they opened.
+    if (normalizedStatus === 'APPROVED' && !require('../../middleware/auth').holdsOwnerPowers(req) && rr.created_by && String(rr.created_by) === String(require('../../lib/hrLimits').actorIdOf(req))) {
       await conn.rollback();
       return res.status(403).json({ error: 'مينفعش تعتمد استرداد انت اللي فتحته — لازم حد تاني يعتمده', code: 'REFUND_SELF_APPROVAL' });
     }
