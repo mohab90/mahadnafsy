@@ -17787,7 +17787,7 @@
     }
    },
    {
-    "file": "api/routes/admin/subscribers.js",
+    "file": "api/lib/clientFileScope.js",
     "must": {
      "source": "=== 'all' \\|\\| canBookAnyClient\\(req\\)",
      "flags": ""

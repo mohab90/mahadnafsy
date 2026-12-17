@@ -26,6 +26,7 @@ const { requireDeleteRight, canDeleteMoneyRecords } = require('../../lib/deleteR
 const { MAX_CUSTOMER_DEVICES, clearCustomerDevices, listCustomerDevices } = require('../../lib/customerDevices');
 const { enqueueEmailSequence } = require('../../lib/emailSequence');
 const { ADMIN_EMAILS, ADMIN_UIDS, requireAuth, requireAdmin, requireSuperAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
+const { requireClientInScope } = require('../../lib/clientFileScope');
 const { paymobLimiter, whatsappSendLimiter, publicLimiter, contactLimiter } = require('../../middleware/rateLimits');
 const { safeDateOnly } = require('../../lib/dates');
 const { isString, validateBody } = require('../../middleware/validate');
@@ -318,7 +319,7 @@ async function customerUserIds(tenantId, subscriberId) {
   return users.map(user => user.id);
 }
 
-router.get('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), async (req, res) => {
+router.get('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), requireClientInScope, async (req, res) => {
   try {
     const userIds = await customerUserIds(req.tenantId, req.params.id);
     if (!userIds) return res.status(404).json({ error: 'العميل غير موجود' });
@@ -327,7 +328,7 @@ router.get('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaf
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.delete('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), async (req, res) => {
+router.delete('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), requireClientInScope, async (req, res) => {
   try {
     const userIds = await customerUserIds(req.tenantId, req.params.id);
     if (!userIds) return res.status(404).json({ error: 'العميل غير موجود' });

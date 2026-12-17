@@ -2,12 +2,13 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
+const { requireClientInScope } = require('../lib/clientFileScope');
 const { pool } = require('../lib/db');
 const { createAttendanceQr } = require('../lib/attendanceQr');
 const { escapeHtml } = require('../lib/html');
 
 // GET /api/admin/subscribers/:id/qr
-router.get('/api/admin/subscribers/:id/qr', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), async (req, res) => {
+router.get('/api/admin/subscribers/:id/qr', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), requireClientInScope, async (req, res) => {
   try {
     const { id } = req.params;
     const [[subscriber]] = await pool.query(

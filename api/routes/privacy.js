@@ -18,6 +18,7 @@ const {
   requirePermission,
   invalidateIdentity,
 } = require('../middleware/auth');
+const { requireClientInScope } = require('../lib/clientFileScope');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
 const { requireDeleteRightWhen } = require('../lib/deleteRights');
 const logger = require('../lib/logger').child({ route: 'privacy' });
@@ -369,6 +370,7 @@ router.get(
   requireAdminOrStaff,
   requirePermission('export_subscribers'),
   bulkOperationLimiter,
+  requireClientInScope,
   async (req, res) => {
     try {
       const data = await consistentExport(req, req.params.id);

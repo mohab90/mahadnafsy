@@ -26,6 +26,7 @@ const { financialRecordMatches, financialScopeClause, resolveFinancialScope } = 
 const { hasReason, notifyPaymentRejected, reasonOf, REASON_REQUIRED } = require('../lib/paymentRejection');
 const { notifyPaymentOutcome } = require('../lib/paymentNotices');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
+const { requireClientInScope } = require('../lib/clientFileScope');
 const { inspectProofImageDataUrl } = require('../lib/uploadSafety');
 const { discardObject, readProofImage, storeProofImage } = require('../lib/storedFiles');
 const { isJourneyState } = require('../lib/journeyStates');
@@ -229,7 +230,7 @@ router.patch('/api/me/progress', requireAuth, async (req, res) => {
   }
 });
 
-router.get('/api/admin/subscribers/:id/progress', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), async (req, res) => {
+router.get('/api/admin/subscribers/:id/progress', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), requireClientInScope, async (req, res) => {
   try {
     const tenantId = tenantIdFor(req);
     const [[subscriber]] = await pool.query(

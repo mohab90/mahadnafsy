@@ -18,7 +18,8 @@ const { isDayBlocked } = require('./therapistAvailability');
 const { publicSiteUrl } = require('./siteUrl');
 
 const SITE = () => publicSiteUrl('CLIENT_URL');
-const secret = () => process.env.JWT_SECRET || process.env.AUTH_SECRET || 'mahad-consultation-reschedule';
+// The one link secret (lib/linkSigningSecret.js): never a word written in the code, which anyone reading the source could sign links with.
+const secret = () => require('./linkSigningSecret').linkSigningSecret();
 const mac = text => createHmac('sha256', secret()).update(text).digest('hex').slice(0, 32);
 const same = (a, b) => createHash('sha256').update(String(a || '')).digest().equals(createHash('sha256').update(String(b || '')).digest());
 

@@ -12,6 +12,7 @@ const { canBookAnyClient } = require('../../lib/bookingAccess');
 const { sanitize } = require('../../lib/helpers');
 const { DEFAULT_TENANT_ID } = require('../../lib/tenantScope');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../../middleware/auth');
+const { requireClientInScope } = require('../../lib/clientFileScope');
 
 // «تفاصيل الكورس» from the client's row (26 Nov 2026, the owner: «زر تفاصيل الكورس وتعديل سعر الكورس منه خليه مفتوح عن حازم … واي حاجه
 // مفتوحه عنده خلي صلاحيتها كامله»): the manager job (Hazem) changes a client's price, currency and course access from the client screens
@@ -65,7 +66,7 @@ async function scopedSubscriber(req, subscriberId, tenantId) {
 // still have it, or clear the date to make their copy permanent. Without it
 // the duration would be a policy with no exceptions, which is not how the
 // institute actually works.
-router.get('/api/admin/subscribers/:id/course-access', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), async (req, res) => {
+router.get('/api/admin/subscribers/:id/course-access', requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'), requireClientInScope, async (req, res) => {
   try {
     const tenantId = req.tenantId || DEFAULT_TENANT_ID;
     const [rows] = await pool.query(

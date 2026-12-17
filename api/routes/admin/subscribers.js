@@ -38,9 +38,8 @@ const {
   ADMIN_EMAILS, isInstituteOwner, requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, invalidateIdentity,
 } = require('../../middleware/auth');
 const { requireDeleteRight } = require('../../lib/deleteRights');
-const { DATA_SCOPE, VALID_BRANCHES, FULL_ACCESS_ROLES, hasPermission, resolveDataScope } = require('../../constants/permissions');
+const { DATA_SCOPE, VALID_BRANCHES, FULL_ACCESS_ROLES, hasPermission } = require('../../constants/permissions');
 const { safeIsoString } = require('../../lib/dates');
-const { canBookAnyClient } = require('../../lib/bookingAccess');
 const { keyset } = require('../../lib/pagination');
 const { branchIdForBranch } = require('../../lib/branches');
 const { movesOntoDisabledBranch, DISABLED_BRANCH_MESSAGE } = require('../../lib/enabledBranches');
@@ -52,26 +51,8 @@ const { DEFAULT_SITE_URL } = require('../../lib/siteUrl');
 // The shared one (lib/helpers.js), which also passes on a 4xx a lib raised on purpose instead of «Internal server error».
 const { sendRouteError } = require('../../lib/helpers');
 
-// A role whose data scope is every client, and customer service and the Dokki desk (lib/bookingAccess.js).
-const seesEveryClient = req => Boolean(req.isSuperAdmin) || resolveDataScope(req.staffRecord, { isSuperAdmin: req.isSuperAdmin }) === 'all' || canBookAnyClient(req);
-
-function subscriberTimelineScope(req, alias = 's') {
-  const role = String(req.staffRecord?.role || '').toLowerCase();
-  // The same rule that opens the client's file (GET /api/staff/client/:code): customer service opened it and could neither read nor log a contact (30 Nov 2026).
-  if (seesEveryClient(req) || ['admin', 'manager', 'online_manager', 'daqqi_manager', 'tagamoa_manager'].includes(role)) {
-    return { sql: '', params: [] };
-  }
-  // A branch's reception sees its branch's clients (Dokki, or Tagamoa beside it).
-  if (role === 'reception_daqqi') return { sql: ` AND ${alias}.branch='DAQQI'`, params: [] };
-  if (role === 'reception_tagamoa') return { sql: ` AND ${alias}.branch='TAGAMOA'`, params: [] };
-  return {
-    sql: ` AND (${alias}.assigned_sales_id=? OR ${alias}.assigned_cs_id=? OR EXISTS (
-      SELECT 1 FROM leads l WHERE l.id=${alias}.lead_id AND l.tenant_id=${alias}.tenant_id
-        AND (l.assigned_sales_id=? OR l.assigned_cs_id=?)
-    ))`,
-    params: Array(4).fill(req.staffRecord?.id || ''),
-  };
-}
+// Who may open a client's file: lib/clientFileScope.js, the one rule.
+const { clientFileScope: subscriberTimelineScope, seesEveryClient } = require('../../lib/clientFileScope');
 
 // ── Contact with a client: who, when, how, and what was said ─────────────────
 //
