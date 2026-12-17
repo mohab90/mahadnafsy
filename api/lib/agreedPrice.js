@@ -133,7 +133,11 @@ async function itemBalances(db, { tenantId, subscriberId, foldTracks = true }) {
     if (payment.currency !== entry.currency) continue;
     if (['paid', 'pending'].includes(payment.status)) entry.booked = Math.max(entry.booked, Number(payment.course_expected) || 0);
     if (payment.status === 'paid') entry.paid += Number(payment.amount) || 0;
+    if (payment.status === 'paid' && Number(payment.amount) < 0) entry.refundRow = true;
+    if (payment.status === 'pending') entry.waiting = true;
   }
+  const heldItems = new Set(enrolments.map(enrolment => itemKey({ courseId: enrolment.bundle_id ? null : enrolment.course_id, bundleId: enrolment.bundle_id })));
+  for (const enrolment of enrolments) if (enrolment.course_id) heldItems.add(String(enrolment.course_id));
   for (const enrolment of enrolments) touch(enrolment.bundle_id ? null : enrolment.course_id, enrolment.bundle_id, null);
   // An item whose only trace is a price agreed for it or money paid before the system is still an item: the money is the evidence (as the lists read it).
   for (const key of new Set([...Object.keys(held.customPrices), ...Object.keys(held.priorPaid)])) {
@@ -193,10 +197,13 @@ async function itemBalances(db, { tenantId, subscriberId, foldTracks = true }) {
       type: entry.bundleId ? 'bundle' : 'course', itemId: entry.bundleId || entry.courseId, currency: entry.currency, tenantId,
     }).catch(() => null);
     entry.catalogue = catalogue || 0;
-    const agreed = resolveAgreedDetail({ custom: held.customPrices[entry.item], booked: entry.booked, paid: entry.paid, catalogue });
+    entry.priorPaid = Number(held.priorPaid[entry.item]) || 0;
+    // An item whose money all went back and that he no longer holds is closed: nothing owed (lib/clientItems.js isRefundedItem, the same rule).
+    const refunded = entry.refundRow && !entry.waiting && Math.round((entry.paid + entry.priorPaid) * 100) <= 0 && !heldItems.has(entry.item);
+    const agreed = refunded ? { price: 0, source: 'refunded' }
+      : resolveAgreedDetail({ custom: held.customPrices[entry.item], booked: entry.booked, paid: entry.paid, catalogue });
     entry.expected = agreed.price || 0;
     entry.source = agreed.source;
-    entry.priorPaid = Number(held.priorPaid[entry.item]) || 0;
     // what was paid for the courses of a track counts after the price is found: it never raises it (as the list's expected, which is read before they are added)
     const carry = carried.get(entry.item);
     if (carry) { entry.paid += carry.paid; entry.priorPaid += carry.priorPaid; }

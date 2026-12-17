@@ -49,6 +49,22 @@ function pendingFor(client, item, currency) {
     .reduce((sum, payment) => sum + cents(payment.amount), 0));
 }
 
+/**
+ * An item whose money all went back: a refund row (a collected payment below zero) brought what was paid for it to nothing, nothing is waiting, and the
+ * client no longer holds it. It is closed — he owes nothing for it (17 Dec 2026 review: a refunded student read as owing the full price in أرصدة مستحقة,
+ * the reminders and the collections lists, because the refund leaves the booking's price on the item). lib/agreedPrice.js itemBalances reads the same rule.
+ */
+function isRefundedItem(client, item, currency, priorPaid = 0) {
+  const own = (client.paymentHistory || []).filter(payment => isCoursePayment(payment) && itemKeyOf(payment) === item && (!currency || payment.currency === currency));
+  if (!own.some(payment => isCollected(payment) && Number(payment.amount) < 0)) return false;
+  if (own.some(payment => payment.status === 'pending')) return false;
+  if (own.filter(isCollected).reduce((sum, payment) => sum + cents(payment.amount), 0) + cents(priorPaid) > 0) return false;
+  const held = item.startsWith('bundle:')
+    ? (client.enrolledBundleIds || []).map(String).includes(item.slice(7))
+    : (client.enrolledCourseIds || []).map(String).includes(item);
+  return !held;
+}
+
 /** The price agreed for one item and where it came from — lib/agreedPrice.js resolveAgreedDetail on this client's own figures. */
 function agreedPriceDetail(client, item, catalogue, currency) {
   const booked = (client.paymentHistory || [])
@@ -99,8 +115,8 @@ function clientItems(client, catalogue, fallbackCurrency = 'EGP') {
     const named = (client.paymentHistory || []).find(payment => isCoursePayment(payment) && itemKeyOf(payment) === item);
     const currency = named?.currency || fallbackCurrency;
     const listed = catalogueIn(entry?.price, currency);
-    const agreed = agreedPriceDetail(client, item, listed, currency);
     const priorPaid = Number(client.priorPaid?.[item]) || 0;
+    const agreed = isRefundedItem(client, item, currency, priorPaid) ? { price: 0, source: 'refunded' } : agreedPriceDetail(client, item, listed, currency);
     return {
       item, title: entry?.title || item, isTrack, partOf: isTrack ? partOf(item) : null, courseIds: isTrack ? (entry?.courseIds || []) : [], currency, fromPayment: Boolean(named), catalogue: listed, expected: agreed.price || 0, source: agreed.source,
       paidHere: paidFor(client, item, currency), priorPaid, pending: pendingFor(client, item, currency),
@@ -154,4 +170,4 @@ function clientItems(client, catalogue, fallbackCurrency = 'EGP') {
   });
 }
 
-module.exports = { agreedPriceDetail, catalogueIn, clientItems, isCollected, isCoursePayment, itemKeyOf, paidFor, pendingFor };
+module.exports = { agreedPriceDetail, catalogueIn, clientItems, isCollected, isCoursePayment, isRefundedItem, itemKeyOf, paidFor, pendingFor };
