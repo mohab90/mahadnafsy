@@ -367,9 +367,10 @@ async function recordPayment(req, input = {}) {
     // A client being registered by this very booking belongs to nobody yet (assigned_* are null), so the
     // ownership rule can only refuse it — «مسئول تحصيل بيضيف مشترك جديد في الأونلاين بيقوله العميل مع موظف تاني
     // وهو أصلاً مش موجود». The branch the desk may book into is still enforced by resolveFinancialScope above.
-    // An employee asked to correct their own payment while it waits (routes/payment-corrections.js askedToEdit, 4 Dec 2026) corrects it whoever the client is assigned to.
-    const correctsOwnAsked = Boolean(correction?.asRecorder);
-    if (!createFromDraft && !bookAny && !correctsOwnAsked && !financialRecordMatches(scope, subRow)) {
+    // A correction is the management's (routes/payment-corrections.js, lib/paymentCorrections.js canCorrectPayments, 17 Dec 2026): it re-records a payment
+    // already taken, whoever the client is assigned to — the ownership rule is for booking new money.
+    const correcting = Boolean(correction);
+    if (!createFromDraft && !bookAny && !correcting && !financialRecordMatches(scope, subRow)) {
       return answer(403, { error: 'العميل ده خارج نطاق صلاحياتك في الدفع — ده عميل مسئول عنه موظف أو فرع تاني.', code: 'SUBSCRIBER_OUT_OF_SCOPE' });
     }
     // «متخليش السيستم يقبل عميل دفع بدون رقم تليفون حقيقي»: money is recorded

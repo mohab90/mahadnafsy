@@ -250,29 +250,26 @@ test('an approved payment pays the commission to the client\'s rep, not to the d
 });
 
 // 3 Dec 2026: «افتح لحساب المحاسب انه يعمل تعديل علي الدفعه» and «الايصالات بتاعت الخزنة الدقى … لو فى كورس مرفوع مكان كورس او قيمة الفلوس هاتتعدل».
-test('the accountant corrects any payment; the Dokki manager only its own box receipts, and leaves them in its branch', { skip }, async () => {
-  const ACCOUNTANT = { id: 'st-pc-acc', name: 'المحاسبة', role: 'accountant', permissions: '["manage_financial","confirm_transfers"]' };
+// 17 Dec 2026, the owner: «ازاي موظف يقدر يعدل الفواتير بعد رفعها؟ دي صلاحيه الادارة فقط». The accounts and the Dokki manager ask; the management corrects.
+test('a recorded payment is corrected by the management only: the accountant and the Dokki manager are refused, an admin corrects', { skip }, async () => {
+  const ACCOUNTANT = { id: 'st-pc-acc', name: 'المحاسبة', role: 'accountant', permissions: '["manage_financial","confirm_transfers","correct_payments"]' };
   const DOKKI = { id: 'st-pc-dq', name: 'مديرة الدقي', role: 'daqqi_manager', permissions: '["manage_financial"]' };
   await pool.query(
     `INSERT IGNORE INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES
        ('st-pc-acc', ?, 'المحاسبة', 'acc-pc@example.test', '1019000005', 'ACCOUNTANT', 1, '2025-01-01'),
-       ('st-pc-dq', ?, 'مديرة الدقي', 'dq-pc@example.test', '1019000006', 'DAQQI_MANAGER', 1, '2025-01-01')`, [TENANT, TENANT]);
+       ('st-pc-dq', ?, 'مديرة الدقي', 'dq-pc@example.test', '1019000006', 'DAQQI_MANAGER', 1, '2025-01-01'),
+       ('st-pc-adm', ?, 'الأدمن', 'adm-pc@example.test', '1019000007', 'ADMIN', 1, '2025-01-01')`, [TENANT, TENANT, TENANT]);
   const online = await record({ transactionId: 'TX-PC-ACC-1', amount: 900 });
   const byAccountant = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: online }, body: { reason: 'الكورس غلط', courseId: 'co-pc-2' }, staff: ACCOUNTANT });
-  assert.equal(byAccountant.statusCode, 200, JSON.stringify(byAccountant.body));
-  const byDokkiElsewhere = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: await record({ transactionId: 'TX-PC-ACC-2', amount: 800 }) }, body: { reason: 'x', amount: 700 }, staff: DOKKI });
-  assert.equal(byDokkiElsewhere.statusCode, 403);
-  assert.equal(byDokkiElsewhere.body.code, 'OWN_BRANCH_ONLY');
-
+  assert.equal(byAccountant.statusCode, 403, JSON.stringify(byAccountant.body));
+  assert.equal(byAccountant.body.code, 'MANAGER_ONLY');
   const dokki = await record({ transactionId: 'TX-PC-DQ-1', amount: 600, branch: 'DAQQI' });
-  const [[stored]] = await pool.query('SELECT branch FROM payments WHERE id=?', [dokki]);
-  assert.equal(stored.branch, 'DAQQI');
-  const moved = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: dokki }, body: { reason: 'x', branch: 'ONLINE_EGYPT' }, staff: DOKKI });
-  assert.equal(moved.statusCode, 403, 'the receipt stays in the branch');
-  const fixed = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: dokki }, body: { reason: 'المبلغ اتكتب غلط', amount: 650 }, staff: DOKKI });
+  const byDokki = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: dokki }, body: { reason: 'المبلغ اتكتب غلط', amount: 650 }, staff: DOKKI });
+  assert.equal(byDokki.statusCode, 403, 'not even its own box receipt');
+  const fixed = await call(corrections, 'patch', '/api/admin/payments/:id', { params: { id: dokki }, body: { reason: 'المبلغ اتكتب غلط', amount: 650 }, staff: ADMIN });
   assert.equal(fixed.statusCode, 200, JSON.stringify(fixed.body));
-  const [[now]] = await pool.query("SELECT COUNT(*) n, SUM(amount) amount FROM payments WHERE tenant_id=? AND deleted_at IS NULL AND transaction_id='TX-PC-DQ-1'", [TENANT]);
-  assert.deepEqual([Number(now.n), Number(now.amount)], [1, 650]);
+  const [[now]] = await pool.query("SELECT COUNT(*) n, SUM(amount) amount, MAX(branch) branch FROM payments WHERE tenant_id=? AND deleted_at IS NULL AND transaction_id='TX-PC-DQ-1'", [TENANT]);
+  assert.deepEqual([Number(now.n), Number(now.amount), now.branch], [1, 650, 'DAQQI']);
 });
 
 // 3 Dec 2026: «زر جمب الربط والرفض زر يبعت استفسار او طلب تعديل ويظهر في الرسايل للموظف وبردو للمحاسب لما يرد عليه».

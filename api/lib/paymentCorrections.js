@@ -42,20 +42,21 @@ const { clawBackPaidCommission, rejectRetentionBonus, revokeAccessWithoutOtherGr
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('./paymentEntitlementAccess');
 const { grantCourseEntitlement } = require('./entitlements');
 const { agreedPrice, isItemPaymentType } = require('./agreedPrice');
-const { hasPermission } = require('../constants/permissions');
 
-const CORRECTING_ROLES = new Set(['admin', 'manager', 'accountant']);
-const BRANCH_CORRECTORS = { daqqi_manager: 'DAQQI' };
+// A payment once recorded is changed (its amount, method, date, course, branch) by the management only: the owner, an ADMIN and a MANAGER account (17 Dec 2026,
+// the owner: «ازاي موظف يقدر يعدل الفواتير بعد رفعها؟ دي صلاحيه الادارة فقط»). The accounts, the Dokki manager, customer service and an employee asked to
+// correct their own payment used to change it themselves; they now ask (POST /api/admin/payments/:id/inquiry) and the management corrects. Confirming or
+// refusing a payment waiting for review is the review itself, not a correction, and stays with the accounts.
+const CORRECTING_ROLES = new Set(['admin', 'manager']);
 
-/** Any payment: the owner, the jobs above, and whoever the owner ticks «تصحيح الدفعات» (correct_payments) for (9 Dec 2026). */
+/** Any payment: the owner and the management. */
 function canCorrectPayments(req) {
-  return Boolean(req.isSuperAdmin || CORRECTING_ROLES.has(String(req.staffRecord?.role || '').toLowerCase())
-    || hasPermission(req.staffRecord, 'correct_payments'));
+  return Boolean(req.isSuperAdmin || CORRECTING_ROLES.has(String(req.staffRecord?.role || '').toLowerCase()));
 }
 
-/** The branch whose receipts this account corrects (the Dokki manager: DAQQI), or null. */
-function correctedBranchOf(req) {
-  return canCorrectPayments(req) ? null : (BRANCH_CORRECTORS[String(req.staffRecord?.role || '').toLowerCase()] || null);
+/** No branch corrects its own receipts any more (17 Dec 2026): null for everyone, kept for the callers that ask. */
+function correctedBranchOf() {
+  return null;
 }
 
 const refuse = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });

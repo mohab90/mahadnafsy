@@ -23,6 +23,7 @@ const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../../lib/p
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, holdsOwnerPowers } = require('../../middleware/auth');
 const { deleteTransfer, importTransfers, isCashMethod, linkTransfer, recordTransfer, updateTransfer } = require('../../lib/incomingTransfers');
 const { unlinkPaymentTransfers } = require('../../lib/unlinkPaymentTransfers');
+const { canCorrectPayments } = require('../../lib/paymentCorrections');
 const { hasReason, notifyPaymentRejected, reasonOf, REASON_REQUIRED } = require('../../lib/paymentRejection');
 const { notifyPaymentOutcome } = require('../../lib/paymentNotices');
 const { writeAuditEvent } = require('../../lib/auditTrail');
@@ -391,6 +392,7 @@ router.post('/api/admin/payments/:id/unlink-transfer', requireAuth, requireAdmin
     const result = await unlinkPaymentTransfers(conn, {
       tenantId: req.tenantId, paymentId: String(req.params.id), reason: String(req.body?.reason || '').trim(),
       actor: { id: req.staffRecord?.id, name: signerName(req), email: req.user?.email }, ownerPowers: holdsOwnerPowers(req),
+      changesConfirmed: holdsOwnerPowers(req) || canCorrectPayments(req),
     });
     await conn.commit();
     res.json({ ok: true, ...result });

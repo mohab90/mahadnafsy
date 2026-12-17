@@ -358,7 +358,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                   {/* ── Transfers Table (separate view) ── */}
                   {orderReviewTab === 'transfers' ? (
                     <IncomingTransfersTable ledger={ledger} canLink={canManageFinancial}
-                      onLink={row => { setLinkQuery(''); setLinkTransferModal({ row }); }} onUnlink={transfer => { void unlinkTransfer(transfer); }} onAdd={() => setShowAddTransfer(true)}
+                      onLink={row => { setLinkQuery(''); setLinkTransferModal({ row }); }} onUnlink={correctsPayment(isAdmin, actions.corrector, null) ? (transfer => { void unlinkTransfer(transfer); }) : undefined} onAdd={() => setShowAddTransfer(true)}
                       canManage={canManageFinancial && canAccept} canEdit={canManageFinancial && canAcceptDirectly} onEdit={setEditingTransfer} onDelete={transfer => { void deleteTransfer(transfer); }} />
                   ) : (
                   /* ── Normal Orders Table ── */

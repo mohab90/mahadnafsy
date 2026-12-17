@@ -30,10 +30,11 @@ const { hasPermission } = require('../constants/permissions');
 const actorOf = req => signerName(req);
 
 // The managers correct any payment. 19 Nov 2026, «خدمة العملاء تشوف ربط ورفض وتعديل»: customer service corrects a payment still waiting for review (never a confirmed one, never deletes).
-const supportsWaiting = req => !canCorrectPayments(req) && String(req.staffRecord?.role || '').toLowerCase() === 'support';
+// 17 Dec 2026: no longer — a payment is corrected by the management only (lib/paymentCorrections.js canCorrectPayments).
+const supportsWaiting = () => false;
 function correctors(req, res, next) {
   if (canCorrectPayments(req) || supportsWaiting(req) || correctedBranchOf(req)) return next();
-  return res.status(403).json({ error: 'تعديل الدفعات محتاج صلاحية «تصحيح الدفعات»', code: 'MANAGER_ONLY' });
+  return res.status(403).json({ error: 'تعديل الدفعة بعد تسجيلها للإدارة بس (المالك والأدمن والمدير)', code: 'MANAGER_ONLY' });
 }
 
 function fail(res, error, where) {
@@ -103,7 +104,10 @@ const isCorrector = req => req.isSuperAdmin === true
   || (['manage_financial', 'confirm_transfers'].some(permission => hasPermission(req.staffRecord, permission)) && (canCorrectPayments(req) || supportsWaiting(req) || Boolean(correctedBranchOf(req))));
 const askedOr = permissionGate => async (req, res, next) => {
   try {
-    if (!isCorrector(req) && await askedToEdit(req, req.params.id)) { req.correctsAsRecorder = true; return next(); }
+    // An employee asked about their payment answers the inquiry; the management corrects it (17 Dec 2026).
+    if (!isCorrector(req) && await askedToEdit(req, req.params.id)) {
+      return res.status(403).json({ error: 'تعديل الدفعة بعد تسجيلها للإدارة بس — رد على الاستفسار بالتعديل المطلوب والإدارة هتعدّله', code: 'MANAGEMENT_ONLY' });
+    }
   } catch (error) { return fail(res, error, '[payments correct gate]'); }
   return permissionGate(req, res, () => correctors(req, res, next));
 };
@@ -117,13 +121,6 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
               transaction_id, status, staff_id, is_installment, course_expected, branch, source, cert_type, certificate_request_id, item_title
          FROM payments WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1`, [req.params.id, req.tenantId]);
     if (!pay) return res.status(404).json({ error: 'الدفعة مش موجودة', code: 'NOT_FOUND' });
-    if (req.correctsAsRecorder && String(pay.status || '').toLowerCase() !== 'pending') {
-      return res.status(403).json({ error: 'الدفعة اتأكدت — التعديل عليها اتقفل', code: 'CONFIRMED_LOCKED' });
-    }
-    // The asked employee corrects the payment where it is: moving it to another branch is the accounts'.
-    if (req.correctsAsRecorder && body.branch && normalizeBranch(body.branch) !== normalizeBranch(pay.branch)) {
-      return res.status(403).json({ error: 'نقل الدفعة لفرع تاني مش من صلاحيتك — اطلبه من الحسابات', code: 'BRANCH_LOCKED' });
-    }
     if (supportsWaiting(req) && String(pay.status || '').toLowerCase() !== 'pending') {
       return res.status(403).json({ error: 'خدمة العملاء بتعدّل الدفعة وهي لسه مستنية المراجعة بس', code: 'SUPPORT_EDITS_WAITING_ONLY' });
     }
@@ -194,7 +191,7 @@ router.patch('/api/admin/payments/:id', requireAuth, requireAdminOrStaff, askedO
     const { recordPayment } = require('./subscriber-payments');
     // Recorded by whoever corrects it (req), with the corrected payment and what it replaces said outright (A4, 9 Dec 2026). A correction is not a new booking:
     // nobody is told of it as one. Its original is voided in the same transaction, so it does not count against what is left on the item.
-    const correction = { asRecorder: Boolean(req.correctsAsRecorder) };
+    const correction = {};
     correction.replacing = { courseId: pay.course_id || null, bundleId: pay.bundle_id || null, currency: pay.currency, amount: pay.amount, status: pay.status,
       day: (pay.date ? dateOnlyInTimeZone(new Date(pay.date)) : null) };
     // One transaction: the original is locked (SELECT … FOR UPDATE) before anything is decided, the corrected payment is written, the original voided and the
@@ -260,8 +257,8 @@ router.post('/api/admin/payments/:id/inquiry', requireAuth, requireAdminOrStaff,
 ${text}`;
     const broadcastId = uuidv4();
     const messageId = uuidv4();
-    // Every row of it names the payment and the kind of ask (migration 468): the payment's history is read from them, and an «edit» ask lets the employee
-    // correct it while it waits (askedToEdit below). An owner's account has no staff row: author_user says who asked, so the employee can answer.
+    // Every row of it names the payment and the kind of ask (migration 468): the payment's history is read from them, and an «edit» ask is answered in words —
+    // the management corrects (17 Dec 2026; askedToEdit below only tells the gate who was asked). An owner's account has no staff row: author_user says who asked, so the employee can answer.
     const authorUser = author?.id ? null : String(req.user?.email || req.user?.uid || '').slice(0, 191) || null;
     await pool.query(
       `INSERT INTO staff_messages (id, tenant_id, staff_id, author_staff_id, author_name, direction, broadcast_id, broadcast_label, body, payment_id, inquiry_kind, author_user)
@@ -315,19 +312,6 @@ async function askedToEdit(req, paymentId) {
         AND p.staff_id=? AND p.deleted_at IS NULL LIMIT 1`, [req.tenantId, paymentId, me, me]);
   return Boolean(row);
 }
-
-// The payment as its recorder corrects it after an edit request (GET for the correction dialog).
-router.get('/api/staff/me/payments/:id', requireAuth, requireAdminOrStaff, requireSelfScope, async (req, res) => {
-  try {
-    if (!await askedToEdit(req, req.params.id)) return res.status(403).json({ error: 'مفيش طلب تعديل ليك على الدفعة دي', code: 'NOT_ASKED' });
-    const [[pay]] = await pool.query(
-      `SELECT p.id, p.subscriber_id, p.course_id, p.bundle_id, p.amount, p.currency, p.payment_method, p.date, p.note, p.transaction_id, p.status, p.branch,
-              s.name AS client_name FROM payments p LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
-        WHERE p.id=? AND p.tenant_id=? AND p.deleted_at IS NULL LIMIT 1`, [req.params.id, req.tenantId]);
-    if (!pay) return res.status(404).json({ error: 'الدفعة مش موجودة', code: 'NOT_FOUND' });
-    res.json({ payment: pay });
-  } catch (error) { fail(res, error, '[staff payment]'); }
-});
 
 module.exports = router;
 module.exports.askedToEdit = askedToEdit;
