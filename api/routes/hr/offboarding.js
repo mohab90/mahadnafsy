@@ -159,9 +159,9 @@ async function assignedWork(conn, tenantId, staffId) {
       [tenantId, staffId]
     ),
     conn.query(
-      `SELECT COUNT(*) total FROM inbox_conversations
-        WHERE tenant_id=? AND assigned_to_staff_id=?
-          AND LOWER(COALESCE(status,'open')) NOT IN ('closed','resolved')`,
+      // The customer inbox lives in inbox_threads (WhatsApp, Messenger, Instagram); inbox_conversations is the retired table nothing writes to.
+      `SELECT COUNT(*) total FROM inbox_threads
+        WHERE tenant_id=? AND assigned_staff_id=? AND status='open'`,
       [tenantId, staffId]
     ),
     conn.query(
@@ -200,11 +200,9 @@ async function reassignWork(conn, tenantId, fromId, successor) {
       [successor.id, tenantId, fromId]
     ),
     conn.query(
-      `UPDATE inbox_conversations
-          SET assigned_to_staff_id=?,assigned_to_staff_name=?,updated_at=NOW()
-        WHERE tenant_id=? AND assigned_to_staff_id=?
-          AND LOWER(COALESCE(status,'open')) NOT IN ('closed','resolved')`,
-      [successor.id, successor.name, tenantId, fromId]
+      `UPDATE inbox_threads SET assigned_staff_id=?,assigned_at=NOW()
+        WHERE tenant_id=? AND assigned_staff_id=? AND status='open'`,
+      [successor.id, tenantId, fromId]
     ),
     conn.query(
       `UPDATE courses SET instructor_id=?,instructor=?

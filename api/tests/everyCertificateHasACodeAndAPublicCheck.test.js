@@ -11,12 +11,13 @@ const path = require('node:path');
 const { verifyCertificate, cleanCode } = require('../lib/certificateVerification');
 const read = file => fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
 
-const dbWith = ({ course = null, external = null } = {}) => ({
+const dbWith = ({ course = null, external = null, replaced = null } = {}) => ({
   seen: [],
   async query(sql, params) {
     this.seen.push({ sql: String(sql).replace(/\s+/g, ' '), params });
     if (/FROM course_completions/.test(sql)) return [[course]];
     if (/FROM certificate_requests/.test(sql)) return [[external]];
+    if (/FROM certificate_lifecycle_events/.test(sql)) return [[replaced]];
     return [[]];
   },
 });
@@ -49,3 +50,14 @@ test('a certificate arranged with another body: valid once issued, pending befor
 });
 
 
+
+test('a deleted or replaced institute certificate never reads as valid through the request it came from (review, 17 Dec 2026)', async () => {
+  const issuedRequest = { certificate_code: 'MAHADAB12CD', type: 'INSTITUTE', status: 'ISSUED', name_ar: 'أحمد', course_ar: 'دبلومة' };
+  const deleted = await verifyCertificate(dbWith({ course: { certificate_code: 'MAHADAB12CD', status: 'revoked', deleted_at: '2026-12-01', name_ar: 'أحمد' }, external: issuedRequest }), 'MAHADAB12CD');
+  assert.equal(deleted.state, 'revoked');
+  const replaced = await verifyCertificate(dbWith({ replaced: { replaced: 1 }, external: issuedRequest }), 'MAHADAB12CD');
+  assert.deepEqual([replaced.kind, replaced.state], ['course', 'revoked']);
+  const db = dbWith({ external: issuedRequest });
+  assert.equal((await verifyCertificate(db, 'MAHADAB12CD')).state, 'valid', 'a request never replaced stays valid');
+  assert.ok(!/WHERE[^]*deleted_at IS NULL AND/.test(db.seen[0].sql), 'a deleted certificate is read, not skipped');
+});

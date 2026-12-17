@@ -6,7 +6,7 @@ import {
   CASH_DISCOUNT, INSTALL_DISCOUNT, INSTALL_FIRST_PCT, MAX_DISCOUNT_PERCENT, enrollmentRates, percentLabel,
 } from '../../../../../shared/enrollmentPricing';
 import {
-  OFFER_DEFAULT_HOURS, offerEnabled, offerHours, offerIsOver, offerRemainingMs, popupHasContent, popupImage, popupIsLive, popupVideo, POPUP_THEMES,
+  MAX_OFFER_DISCOUNT_PERCENT, OFFER_DEFAULT_HOURS, offerEnabled, offerHours, offerIsOver, offerRemainingMs, popupHasContent, popupImage, popupIsLive, popupVideo, POPUP_THEMES,
   type PopupFrequency, type PopupTheme,
 } from '../../../../../shared/siteOffers';
 
@@ -308,7 +308,7 @@ export const SiteOffersPanel: React.FC<{ notify: NotifyFn }> = ({ notify }) => {
             </select>
           </Label>
           <Label text="الخصم %" hint="بيحسب السعر المشطوب">
-            <input type="number" min="0" max="99" value={discount} onChange={e => setDiscount(e.target.value)} className={inputCls} />
+            <input type="number" min="0" max={MAX_OFFER_DISCOUNT_PERCENT} value={discount} onChange={e => setDiscount(e.target.value)} className={inputCls} />
           </Label>
           <Label text="مدة العدّاد (ساعات)" hint="24 = يوم · 48 = يومين">
             <input type="number" min="1" max="720" value={hours} onChange={e => setHours(e.target.value)} className={inputCls} />
@@ -351,7 +351,7 @@ export const SiteOffersPanel: React.FC<{ notify: NotifyFn }> = ({ notify }) => {
 
         <div className="grid gap-3 md:grid-cols-4">
           <Label text="العنوان" className="md:col-span-3"><input value={popup.title} onChange={e => setP('title', e.target.value)} className={inputCls} placeholder="مثال: خصم نهاية الأسبوع على كل الدبلومات" /></Label>
-          <Label text="نسبة الخصم %"><input type="number" min="0" max="99" value={popup.discountPercent} onChange={e => setP('discountPercent', e.target.value)} className={inputCls} /></Label>
+          <Label text="نسبة الخصم %"><input type="number" min="0" max={MAX_OFFER_DISCOUNT_PERCENT} value={popup.discountPercent} onChange={e => setP('discountPercent', e.target.value)} className={inputCls} /></Label>
           <Label text="النص" className="md:col-span-4"><textarea value={popup.body} onChange={e => setP('body', e.target.value)} rows={2} className={inputCls} placeholder="جملتين عن العرض وشروطه" /></Label>
           <Label text="فيديو (اختياري)" className="md:col-span-2" hint="رابط يوتيوب أو فيميو، أو ملف mp4 مباشر — بيظهر فوق في البوب أب">
             <input value={popup.videoUrl} onChange={e => setP('videoUrl', e.target.value)} className={inputCls} dir="ltr" placeholder="https://www.youtube.com/watch?v=…" />

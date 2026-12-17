@@ -48,11 +48,8 @@ const num = value => {
   const n = Number(String(value ?? '').replace(/,/g, '').trim());
   return Number.isFinite(n) ? n : 0;
 };
-// A share off the price. 100% would give the item away and is not a discount anybody meant.
-const percentOff = value => {
-  const n = num(value);
-  return n > 0 && n < 100 ? n : 0;
-};
+// A share off the price. 100% would give the item away and is not a discount anybody meant; above half is past the owner's cap (lib/discountCap.js).
+const { cappedPercent: percentOff, lowestPrice } = require('./discountCap');
 const off = (base, pct) => Math.round(base * (1 - pct / 100));
 const cleanCode = value => String(value || '').trim().toUpperCase();
 const isOn = value => value !== false && value !== 0 && value !== '0' && value !== 'false';
@@ -163,7 +160,7 @@ function codeDiscount(code, { type, itemId, currency, base, discounts = [], cont
     if (min > 0 && currency === 'EGP' && base < min) {
       return { error: { code: 'PROMO_MIN_ORDER', message: `الحد الأدنى للطلب ${min} ج.م` } };
     }
-    const price = fixed ? Math.round(base - value) : off(base, percentOff(value));
+    const price = fixed ? Math.max(Math.round(base - value), lowestPrice(base)) : off(base, percentOff(value));
     if (!(price > 0) || price >= base) return { error: { code: 'PROMO_INVALID', message: 'الكود غير صالح أو منتهي الصلاحية' } };
     return { discount: { price, source: 'code', code: wanted, percent: fixed ? null : percentOff(value), label: String(promoRow.description || ''), expiresAt: null } };
   }

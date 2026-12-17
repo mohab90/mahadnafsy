@@ -24,6 +24,10 @@
  *   popup.delaySeconds · popup.theme · popup.version (bumped on every save so
  *   a changed pop-up is shown again to people who closed the old one)
  */
+// The most any discount may take off a price: half (15 Dec 2026, the owner: «اقصى خصم ٥٠٪»). The server holds every discount to
+// the same figure (api/lib/discountCap.js); the dashboard's offer fields use it as their top.
+export const MAX_OFFER_DISCOUNT_PERCENT = 50;
+
 type OfferContent = Record<string, string | undefined>;
 type OfferCurrency = 'EGP' | 'SAR' | 'USD';
 
@@ -71,7 +75,8 @@ export function offerIsShown(content: OfferContent, now: number = Date.now()): b
 export function offerDiscountPercent(content: OfferContent): number {
   // No discount the marketing team did not type (QA 33): a default 45% struck out a price nobody charged.
   const pct = num(content['home.offer.discountPercent'] ?? 0);
-  return pct > 0 && pct < 100 ? pct : 0;
+  // Never past the owner's cap (15 Dec 2026: «اقصى خصم ٥٠٪»), the same cap the server prices with.
+  return pct > 0 && pct < 100 ? Math.min(pct, MAX_OFFER_DISCOUNT_PERCENT) : 0;
 }
 
 /**

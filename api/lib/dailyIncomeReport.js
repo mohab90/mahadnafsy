@@ -18,7 +18,9 @@
 
 const { pool } = require('./db');
 const { cairoWallUtc, addDaysToDateOnly } = require('./dates');
-const { ITEM_PAYMENT_SQL } = require('./agreedPrice');
+// A booking is the client's first paid payment on a course or track, the rule the bonuses count by (lib/sellerPayments.js): a refund row or a later
+// payment on a course already booked is not a new booking (review, 17 Dec 2026).
+const { bookingSql } = require('./sellerPayments');
 const { paymentEgpSql } = require('./paymentEgp');
 
 const num = value => Number(value) || 0;
@@ -60,8 +62,7 @@ async function buildDailyIncomeReport({ tenantId, date, now = new Date() }, db =
     `SELECT
        (SELECT COUNT(*) FROM leads WHERE tenant_id=? AND hidden=0 AND created_at >= ? AND created_at < ?) AS newLeads,
        (SELECT COUNT(DISTINCT CONCAT(p.subscriber_id, '|', COALESCE(p.bundle_id, p.course_id))) FROM payments p
-         WHERE p.tenant_id=? AND p.deleted_at IS NULL AND p.status IN ('paid','pending') AND p.is_installment=0
-           AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL) AND ${ITEM_PAYMENT_SQL}
+         WHERE p.tenant_id=? AND p.deleted_at IS NULL AND p.status IN ('paid','pending') AND ${bookingSql('p')}
            AND p.created_at >= ? AND p.created_at < ?) AS newBookings,
        (SELECT COUNT(*) FROM certificate_requests WHERE tenant_id=? AND requested_at >= ? AND requested_at < ?) AS certificatesRequested,
        (SELECT COUNT(*) FROM certificate_requests WHERE tenant_id=? AND issued_at >= ? AND issued_at < ?) AS certificatesIssued`,

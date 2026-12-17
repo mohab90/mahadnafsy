@@ -6,6 +6,7 @@ const logger = require('../../lib/logger');
 const { pool } = require('../../lib/db');
 const { redisHealth } = require('../../lib/rateLimitStore');
 const { requireAuth, requireAdminOrStaff, requirePermission } = require('../../middleware/auth');
+const { requireClientInScope } = require('../../lib/clientFileScope');
 
 // The parts behind the status are for the server itself — the deploy script
 // asks from 127.0.0.1. Anyone else reads the status (NEW-28: the public answer
@@ -44,7 +45,7 @@ router.get('/api/health', async (req, res) => {
   }
 });
 
-router.get('/api/admin/subscribers/:id/payments', requireAuth, requireAdminOrStaff, requirePermission('view_orders'), async (req, res) => {
+router.get('/api/admin/subscribers/:id/payments', requireAuth, requireAdminOrStaff, requirePermission('view_orders'), requireClientInScope, async (req, res) => {
   try {
     const tenantId = req.tenantId || req.user?.tenant_id || 'tenant-default';
     const [[subscriber]] = await pool.query('SELECT id FROM subscribers WHERE id=? AND tenant_id=? LIMIT 1', [req.params.id, tenantId]);
