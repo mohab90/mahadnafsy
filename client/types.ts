@@ -397,6 +397,8 @@ export interface SubscriberItem {
   balances?: ItemBalance[];
   notes?: string;
   nationalId?: string;   // رقم قومي — set on booking from staff modal
+  /** The id on the client's file as its last four digits (GET /api/me/subscriber): the certificate form does not ask for it again. */
+  nationalIdOnFile?: string | null;
   updatedAt?: string;    // Server-side updated_at for optimistic concurrency control
   nextFollowUpDate?: string;  // Next follow-up date for collection/sales follow-up tracking
   lastFollowUp?: string;  // Last contact date

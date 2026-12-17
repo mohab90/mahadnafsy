@@ -370,6 +370,23 @@ export function usePaymentModalModel({
   const certificateDetailsProblem = (d.paymentType === 'certificate' && !d.certReqId && !!d.certType) || extraCertificate
     ? (!d.courseId ? 'اختار الكورس (أو المسار) اللي الشهادة بتاعته فوق' : certificateDetailsIssue({ nameEn: d.nameEn, startDate: d.courseStartDate, endDate: d.courseEndDate }, cairoDateOnly()))
     : '';
+  // The course's dates are the client's, kept once per course (client_course_dates, api/lib/certificateData.js): a second certificate for a course whose dates are on
+  // file starts with them, instead of asking the desk again (17 Dec 2026, the owner: «مينفعش تتطلب كل شوية او مع كل شهادة — بتتسجل مرة وخلاص»).
+  const asksCertificateDates = (d.paymentType === 'certificate' && !d.certReqId && !!d.certType) || extraCertificate;
+  const [datesOnFile, setDatesOnFile] = useState<Record<string, { start: string | null; end: string | null }> | null>(null);
+  useEffect(() => {
+    if (!asksCertificateDates || mode !== 'subscriber' || !subject.id || datesOnFile) return undefined;
+    let alive = true;
+    mysqlAdmin.adminGet<{ courses?: { courseId: string; start: string | null; end: string | null }[] }>(`/admin/subscribers/${encodeURIComponent(subject.id)}/certificate-data`)
+      .then(reply => { if (alive) setDatesOnFile(Object.fromEntries((reply?.courses || []).map(course => [String(course.courseId), { start: course.start, end: course.end }]))); })
+      .catch(() => { if (alive) setDatesOnFile({}); }); // a role that cannot read the client's certificate data types the dates, as before
+    return () => { alive = false; };
+  }, [asksCertificateDates, mode, subject.id, datesOnFile]);
+  useEffect(() => {
+    const onFile = asksCertificateDates && d.courseId ? datesOnFile?.[String(d.courseId)] : null;
+    if (!onFile || d.courseStartDate || d.courseEndDate || (!onFile.start && !onFile.end)) return;
+    set({ courseStartDate: onFile.start || '', courseEndDate: onFile.end || '' });
+  }, [asksCertificateDates, d.courseId, datesOnFile]); // eslint-disable-line react-hooks/exhaustive-deps
   const certificatesTyped = (d.paymentType !== 'certificate' || !!d.certReqId || !!d.certType)
     && (d.extraItems || []).every(item => item.type !== 'certificate' || !(Number(item.amount) > 0) || !!item.certType);
   // «شهادة البورد لازم صورة، والكارنيه لازم صورة، واي توثيق لازم صورة الهوية» — asked for
