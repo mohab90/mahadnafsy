@@ -92,8 +92,8 @@ async function extrasOf({ tenantId, report, parts }, db = pool) {
   if (want.has('dokki')) {
     const [[row]] = await db.query(
       `SELECT COUNT(DISTINCT CONCAT(p.subscriber_id, '|', COALESCE(p.bundle_id, p.course_id))) AS bookings FROM payments p
-        WHERE p.tenant_id=? AND p.created_at >= ? AND p.created_at < ? AND p.deleted_at IS NULL AND p.status IN ('paid','pending') AND p.is_installment=0
-          AND p.branch='DAQQI' AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL)`, window);
+        WHERE p.tenant_id=? AND p.created_at >= ? AND p.created_at < ? AND p.deleted_at IS NULL AND p.status IN ('paid','pending')
+          AND p.branch='DAQQI' AND ${require('./sellerPayments').bookingSql('p')}`, window);
     extras.dokki = { bookings: Number(row?.bookings) || 0 };
   }
   if (want.has('topCourses')) {
