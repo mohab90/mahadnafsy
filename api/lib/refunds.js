@@ -20,6 +20,7 @@ const { optionalStep } = require('./optionalStep');
 const { logPaymentAudit, postPaymentJournal, toEgp } = require('./finance');
 const { stampPaymentNumber } = require('./receiptNumbers');
 const { uuidv4 } = require('./id');
+const { ensureInvoiceForPayment, issueFinancialDocument } = require('./financialDocuments');
 const { assertWritable } = require('./periodLock');
 const { logLeadEvent } = require('./crm');
 const { revokeCourseEntitlement } = require('./entitlements');
@@ -76,6 +77,7 @@ async function insertRefundRow(conn, {
     ...(sameMoney && Number.isFinite(Number(egp)) && egp !== null ? { knownEgp: -Math.abs(Number(egp)), knownEgpSource: source.fx_source === 'paymob_charge' ? 'paymob_charge' : 'source_payment' } : {}),
   }, conn);
   if (!journalId) throw Object.assign(new Error('تعذّر تسجيل قيد الاسترداد في الحسابات — راجع سعر العملة أو الفترة المقفولة'), { status: 409, code: 'REFUND_JOURNAL_FAILED' });
+  await issueRefundCreditNote(conn, { tenantId, refundId, sourcePaymentId, amount, currency, date, actor });
   await optionalStep(conn.query(
     `INSERT INTO refunds (id, tenant_id, payment_id, subscriber_id, amount, currency, reason,
                           status, requested_by, approved_by, journal_posted, created_at, resolved_at)
@@ -84,6 +86,35 @@ async function insertRefundRow(conn, {
       sourcePaymentId ? 'استرداد جزئي' : 'استرداد بدون دفعة مسجّلة', actor || null, actor || null],
   )); // the ledger row is a record, not the refund itself — unless the database ended the transaction (lib/optionalStep.js)
   return refundId;
+}
+
+// Money that goes back out of a recorded payment gets a credit note, numbered, linked to that payment's invoice
+// (17 Dec 2026). The old refund path issued one; when every refund became its own negative row (24 Nov 2026) the
+// credit note went with the old path, so refunds since then left the invoice standing with nothing against it, and
+// the reconcile check that should have said so looked for a status the new model never writes.
+//   - one credit note per refund row (source_type 'payment_refund', source_id the refund row): a payment refunded
+//     in parts has one note per part, each for what that part paid back;
+//   - the payment's invoice is issued first if it never was, as the old path did: every settled payment owes one;
+//   - a refund with no payment behind it (applyUnlinkedRefund) has no invoice to credit, and gets none.
+async function issueRefundCreditNote(conn, { tenantId, refundId, sourcePaymentId, amount, currency, date, actor }) {
+  if (!sourcePaymentId) return null;
+  const [[source]] = await conn.query(
+    'SELECT id, tenant_id, branch_id, amount, currency, date, created_at FROM payments WHERE id=? AND tenant_id=? LIMIT 1',
+    [sourcePaymentId, tenantId]);
+  if (!source || !(Number(source.amount) > 0)) return null;
+  const invoice = await ensureInvoiceForPayment(conn, source, actor);
+  return issueFinancialDocument(conn, {
+    tenantId,
+    branchId: source.branch_id || null,
+    documentType: 'credit_note',
+    sourceType: 'payment_refund',
+    sourceId: refundId,
+    relatedDocumentId: invoice.id,
+    amount: Math.abs(Number(amount)),
+    currency: currency || source.currency || 'EGP',
+    issuedAt: date || new Date(),
+    actor,
+  });
 }
 
 // «عند الاسترداد لازم يتحدد دفعه العميل … مش لازم الخطوه دي ممكن نلغيها لان في
@@ -508,7 +539,7 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
 }
 
 module.exports = {
-  applyRefundReversal, applyUnlinkedRefund, refundRoom,
+  applyRefundReversal, applyUnlinkedRefund, refundRoom, issueRefundCreditNote,
   // Also undone when a payment entered by mistake is voided (lib/paymentCorrections.js).
   clawBackPaidCommission, rejectRetentionBonus, revokeAccessWithoutOtherGrant,
 };
