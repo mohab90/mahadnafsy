@@ -29,6 +29,7 @@ const { duplicateHints } = require('../lib/duplicateTransfers');
 const { bookingFullPrices } = require('../lib/bookingFullPrice');
 const { kindSql, kindOf, kindsAndOwners } = require('../lib/paymentKinds');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, dateOnlyInTimeZone, isValidDateOnly, safeIsoString } = require('../lib/dates');
+const { UNFINISHED_CHECKOUT_SQL } = require('../lib/waitingReview');
 
 const router = express.Router();
 
@@ -52,12 +53,12 @@ function halvesOf(scopeFor, tenantId, { withKind = false } = {}) {
            o.bundle_id AS bundle_id, o.item_id AS item_id, o.item_title AS item_title, o.staff_id AS staff_id, o.staff_name AS staff_name,
            COALESCE(NULLIF(o.staff_name, ''), '') AS staff, o.branch_id AS branch_id, o.created_at AS at, o.created_at AS created_at, o.paid_at AS paid_at,
            o.notes AS note, 0 AS is_installment, NULL AS from_account, NULL AS sender_name, NULL AS proof_url, o.linked_transfer_id AS linked_transfer_id,
-           s.client_code AS client_code, CASE WHEN o.type = 'certificate' THEN o.item_id END AS cert_request, ${amountEgpSql('o')} AS egp${withKind ? `,
+           s.client_code AS client_code, CASE WHEN o.type = 'certificate' THEN o.item_id END AS cert_request, NULL AS pay_source, ${amountEgpSql('o')} AS egp${withKind ? `,
            COALESCE((SELECT ${kindSql('pk')} FROM payments pk WHERE pk.tenant_id = o.tenant_id AND o.transaction_id <> '' AND pk.transaction_id = o.transaction_id AND pk.deleted_at IS NULL LIMIT 1),
                     IF(o.type = 'certificate', 'certificate', 'new')) AS kind` : ''}
       FROM orders o
       LEFT JOIN subscribers s ON s.id = o.subscriber_id AND s.tenant_id = o.tenant_id
-     WHERE o.tenant_id = ? AND o.deleted_at IS NULL${orderScope.sql}`,
+     WHERE o.tenant_id = ? AND o.deleted_at IS NULL AND NOT ${UNFINISHED_CHECKOUT_SQL('o')}${orderScope.sql}`,
   };
   const payments = {
     closed: paymentScope.sql === ' AND 1=0',
@@ -70,7 +71,7 @@ function halvesOf(scopeFor, tenantId, { withKind = false } = {}) {
            CASE WHEN p.note IS NOT NULL AND p.note <> '' THEN LEFT(CONCAT(LOWER(COALESCE(p.payment_type, '')), ' — ', p.note), 80) ELSE COALESCE(NULLIF(p.payment_type, ''), 'دفعة يدوية') END AS item_title,
            p.staff_id AS staff_id, p.staff_name AS staff_name, COALESCE(st.name, NULLIF(p.staff_name, ''), '') AS staff, p.branch_id AS branch_id, p.date AS at, p.created_at AS created_at,
            NULL AS paid_at, p.note AS note, COALESCE(p.is_installment, 0) AS is_installment, p.from_account AS from_account, p.sender_name AS sender_name, p.proof_url AS proof_url,
-           NULL AS linked_transfer_id, s.client_code AS client_code, p.certificate_request_id AS cert_request, ${paymentEgpSql('p')} AS egp${withKind ? `, ${kindSql('p')} AS kind` : ''}
+           NULL AS linked_transfer_id, s.client_code AS client_code, p.certificate_request_id AS cert_request, p.source AS pay_source, ${paymentEgpSql('p')} AS egp${withKind ? `, ${kindSql('p')} AS kind` : ''}
       FROM payments p
       LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
       LEFT JOIN staff st ON st.id = p.staff_id AND st.tenant_id = p.tenant_id
@@ -274,19 +275,25 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
     // and not the order (5 Dec 2026, the owner: «الفلوس الداخلة في تاب الإيرادات محتاجين يبقى فيها إمكانية تعديل أو حذف»).
     const orderKeys = [...new Set(tabRows.filter(row => row.src === 'order' && row.transaction_id).map(row => String(row.transaction_id)))];
     const [orderPayments] = orderKeys.length
-      ? await pool.query('SELECT id, transaction_id FROM payments WHERE tenant_id = ? AND deleted_at IS NULL AND amount > 0 AND (transaction_id IN (?) OR id IN (?))', [req.tenantId, orderKeys, orderKeys])
+      ? await pool.query('SELECT id, transaction_id, staff_id, staff_name, payment_method, source FROM payments WHERE tenant_id = ? AND deleted_at IS NULL AND amount > 0 AND (transaction_id IN (?) OR id IN (?))', [req.tenantId, orderKeys, orderKeys])
       : [[]];
     const paymentOfOrder = new Map();
+    const paymentRowOf = new Map(orderPayments.map(payment => [String(payment.id), payment]));
     for (const payment of orderPayments) {
       if (payment.transaction_id) paymentOfOrder.set(String(payment.transaction_id), payment.id);
       paymentOfOrder.set(String(payment.id), payment.id);
     }
+    // A paid site order is listed by the order but its money is the payment's: who took it and how are the payment's (17 Dec 2026, the owner: «دفعه
+    // بدون اسم موظف ولا مسئول وبتيجي بتصميم غريب»). A card payment read «TRANSFER» and nobody, because the order was written before the client chose.
+    const orderPaymentExecutors = await resolvePaymentExecutors(pool, req.tenantId, orderPayments);
     // What each row is and whose it counts for (lib/paymentKinds.js), the reassignments of the administration included (10 Dec 2026, the owner: «ضيف عمود اسم السيلز او
     // التحصيل اللى الدفعه تبعه»). A failure leaves the two columns empty, never the page.
     const owners = await kindsAndOwners(pool, { tenantId: req.tenantId, ids: paymentRows.map(row => row.id), transactionIds: orderKeys })
       .catch(error => { logger.warn?.('[orders-page] kinds', error?.message); return new Map(); });
     const rows = tabRows.map((row, index) => {
       const crm = row.src === 'crm';
+      const moneyId = crm ? null : (row.transaction_id && paymentOfOrder.get(String(row.transaction_id))) || null;
+      const money = moneyId ? paymentRowOf.get(String(moneyId)) : null;
       const owner = owners.get(String(crm ? row.id : row.transaction_id || '')) || null;
       return {
         kind: owner?.kind || row.kind || null, owner_id: owner?.ownerId || null, owner_name: owner?.ownerName || null, owner_reassigned: Boolean(owner?.reassigned),
@@ -294,15 +301,16 @@ router.get('/api/admin/orders/page', requireAuth, requireAdminOrStaff, requirePe
         linked_transfers: tiedBy.get(String(row.id)) || (row.transaction_id ? tiedBy.get(String(row.transaction_id)) : null) || [],
         client_is_new: clientIsNew(row),
         id: row.id, type: row.type, status: row.status, amount: Number(row.amount) || 0, currency: row.currency,
-        payment_method: row.payment_method, customer_name: row.customer_name || '', customer_email: row.customer_email || '', customer_phone: row.customer_phone || '',
+        payment_method: money?.payment_method || row.payment_method, customer_name: row.customer_name || '', customer_email: row.customer_email || '', customer_phone: row.customer_phone || '',
         transaction_id: row.transaction_id || null, subscriber_id: row.subscriber_id, course_id: row.course_id || null, bundle_id: row.bundle_id || null,
-        item_id: row.item_id || '', item_title: row.item_title || '', staff_id: row.staff_id || null,
-        staff_name: crm ? (executors.get(row.id) ?? null) : (row.staff_name || null), branch_id: row.branch_id || null,
+        item_id: row.item_id || '', item_title: row.item_title || '',
+        staff_id: crm ? (row.staff_id || null) : (money?.staff_id || row.staff_id || null),
+        staff_name: crm ? (executors.get(row.id) ?? null) : ((money && orderPaymentExecutors.get(String(money.id))) || row.staff_name || null), branch_id: row.branch_id || null,
         notes: row.note || null, is_installment: Boolean(Number(row.is_installment)),
         created_at: crm ? paymentMoment(row) : safeIsoString(row.created_at), paid_at: row.paid_at ? safeIsoString(row.paid_at) : null,
         from_account: row.from_account || null, sender_name: row.sender_name || null, proof_url: crm ? (row.proof_url || null) : (proofOf.get(row.id) || null),
         linked_transfer_id: row.linked_transfer_id || null, source: crm ? 'crm' : undefined,
-        payment_id: crm ? row.id : (row.transaction_id && paymentOfOrder.get(String(row.transaction_id))) || null,
+        payment_id: crm ? row.id : moneyId,
         possible_duplicate_of: twins.get(row.id) || null,
         recorded_by_me: crm && mine.has(String(row.id)),
         discount: crm ? (discountOf.get(String(row.id)) ?? null) : null,

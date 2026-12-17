@@ -22,8 +22,12 @@
  *   2. staff_name as stored — an email is resolved to the account behind it
  *      (a staff row first, then the login), so one person reads as one name.
  *   3. the actor on the payment's 'create' audit entry, resolved the same way.
- *   4. nothing — and the screen says so, rather than guessing.
+ *   4. a card payment the client made on the site (Paymob) is the client's own: «العميل — دفع أونلاين» (17 Dec 2026, the owner: «اوقات بتيجي
+ *      دفعه بدون اسم موظف ولا مسئول»). Nobody recorded it, and the screen says who paid it instead of a blank.
+ *   5. nothing — and the screen says so, rather than guessing.
  */
+const ONLINE_BY_CLIENT = 'العميل — دفع أونلاين';
+const paidOnlineByClient = row => String(row?.source || row?.pay_source || '').toLowerCase() === 'paymob' || /paymob/i.test(String(row?.payment_method || ''));
 
 const isEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
 const lower = value => String(value || '').trim().toLowerCase();
@@ -91,9 +95,11 @@ async function resolvePaymentExecutors(db, tenantId, rows) {
   for (const row of rows) {
     const id = String(row.id);
     const byId = row.staff_id ? nameOfStaff.get(String(row.staff_id)) : null;
-    executors.set(id, byId || readable(row.staff_name) || readable(actorOf.get(id)) || null);
+    const auditActor = actorOf.get(id);
+    const named = byId || readable(row.staff_name) || (auditActor && !/^(system|paymob|webhook)$/i.test(auditActor) ? readable(auditActor) : null);
+    executors.set(id, named || (paidOnlineByClient(row) ? ONLINE_BY_CLIENT : null));
   }
   return executors;
 }
 
-module.exports = { resolvePaymentExecutors };
+module.exports = { resolvePaymentExecutors, ONLINE_BY_CLIENT };

@@ -203,12 +203,13 @@ test('a linked transfer leaves «التحويلات»; its remainder stays; the 
   assert.equal(row.customer_name, 'عميلة الدقي');
 });
 
-test('customer service corrects a payment while it waits for review, never a confirmed one', { skip }, async () => {
+// 17 Dec 2026, the owner: «ازاي موظف يقدر يعدل الفواتير بعد رفعها؟ دي صلاحيه الادارة فقط». Customer service no longer corrects, waiting or confirmed.
+test('customer service does not change a recorded payment, waiting or confirmed: the management does', { skip }, async () => {
   const waiting = await record(who.dokki, 'انستا باي');
   const edited = await app.call('PATCH', `/api/admin/payments/${waiting.body.id}`, { session: who.support, body: { reason: 'رقم العملية غلط', transactionId: `FIX-${waiting.body.id.slice(0, 8)}` } });
-  assert.equal(edited.status, 200, edited.text);
+  assert.equal(edited.status, 403, edited.text);
+  assert.equal(edited.body.code, 'MANAGER_ONLY');
   const done = await record(who.dokki, 'كاش');
   const refused = await app.call('PATCH', `/api/admin/payments/${done.body.id}`, { session: who.support, body: { reason: 'x', note: 'y' } });
   assert.equal(refused.status, 403, refused.text);
-  assert.equal(refused.body.code, 'SUPPORT_EDITS_WAITING_ONLY');
 });
