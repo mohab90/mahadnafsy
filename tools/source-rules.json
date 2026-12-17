@@ -17004,7 +17004,7 @@
    {
     "file": "api/lib/dailyIncomeReport.js",
     "must": {
-     "source": "AND \\$\\{ITEM_PAYMENT_SQL\\}",
+     "source": "AND \\$\\{bookingSql\\('p'\\)\\}",
      "flags": ""
     }
    }
