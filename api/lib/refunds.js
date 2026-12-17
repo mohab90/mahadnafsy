@@ -65,7 +65,9 @@ async function insertRefundRow(conn, {
   );
   await stampPaymentNumber(conn, { tenantId, paymentId: refundId, amount: -amount });
   await logPaymentAudit(refundId, 'create', null, 'paid', -amount, subscriberId, actor, tenantId, conn, true);
-  await postPaymentJournal({
+  // The refund's books in the same transaction, or no refund (17 Dec 2026 review): every other money writer stops when its journal does not post, and a
+  // refund that did not left the money as revenue and cash in the trial balance (a stale riyal rate, a closed period, an inactive account).
+  const journalId = await postPaymentJournal({
     paymentId: refundId, amount: -amount, currency: currency || 'EGP',
     payType: paymentType || 'OTHER', date, actor, tenantId,
     branch: branch || null, branchId: branchId || null,
@@ -73,6 +75,7 @@ async function insertRefundRow(conn, {
     // mark on, so the refund leaves the Paymob box in pounds as the payment came into it (lib/boxBalances.js).
     ...(sameMoney && Number.isFinite(Number(egp)) && egp !== null ? { knownEgp: -Math.abs(Number(egp)), knownEgpSource: source.fx_source === 'paymob_charge' ? 'paymob_charge' : 'source_payment' } : {}),
   }, conn);
+  if (!journalId) throw Object.assign(new Error('تعذّر تسجيل قيد الاسترداد في الحسابات — راجع سعر العملة أو الفترة المقفولة'), { status: 409, code: 'REFUND_JOURNAL_FAILED' });
   await optionalStep(conn.query(
     `INSERT INTO refunds (id, tenant_id, payment_id, subscriber_id, amount, currency, reason,
                           status, requested_by, approved_by, journal_posted, created_at, resolved_at)
