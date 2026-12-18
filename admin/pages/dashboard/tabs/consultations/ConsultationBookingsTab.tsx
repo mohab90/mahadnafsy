@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { refetchShown } from '../../../../lib/refetchShown';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
-import { CalendarDays, CalendarPlus, Check, ExternalLink, Link2, MessageCircle, Phone, RotateCcw, Search, StickyNote, Trash2, X } from 'lucide-react';
-import { useSiteData } from '../../../../context/SiteDataContext';
+import { AlertTriangle, CalendarDays, CalendarPlus, Check, ExternalLink, Link2, MessageCircle, Phone, RotateCcw, Search, StickyNote, Trash2, X } from 'lucide-react';
+import { useStaticData } from '../../../../context/siteDataSlices';
+import { AutoConfirmOffWarning, autoConfirmOff } from './AutoConfirmOffWarning';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { ConsultationItem } from '../../../../types';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
@@ -40,7 +41,7 @@ type ViewFilter = 'upcoming' | 'pending' | 'completed' | 'cancelled' | 'all';
 
 
 export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
-  const { therapists } = useSiteData();
+  const { therapists, content } = useStaticData();
   // New requests first: they are what needs the desk, and «القادمة» holds
   // only bookings already confirmed.
   const [view, setView] = useState<ViewFilter>('pending');
@@ -171,8 +172,17 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
     { key: 'all', label: 'الكل' },
   ];
 
+  const overdueCount = counts.overdueUrgent ?? 0;
   return (
     <div className="space-y-4" dir="rtl">
+      {autoConfirmOff(content) && <AutoConfirmOffWarning />}
+      {overdueCount > 0 && (
+        <button type="button" onClick={() => setView('pending')} role="alert"
+          className="flex w-full items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-right text-xs font-extrabold text-red-700">
+          <AlertTriangle size={14} className="shrink-0" />
+          {overdueCount.toLocaleString('ar-EG-u-nu-latn')} طلب «عاجلة خلال 60 دقيقة» عدّى ميعاده ولسه مفتوح — في «طلبات جديدة» أول القايمة.
+        </button>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {FILTERS.map(filter => (
           <button key={filter.key} onClick={() => setView(filter.key)}
@@ -220,7 +230,7 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
               : ({ individual: 'فردية', couple: 'زوجية', family: 'أسرية' }[item.sessionType] || item.sessionType || '');
             const iconBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-lg border transition disabled:opacity-50';
             return (
-              <div key={item.id} className="rounded-2xl border border-gray-200 bg-white p-3 text-xs hover:border-blue-200">
+              <div key={item.id} className={`rounded-2xl border bg-white p-3 text-xs hover:border-blue-200 ${item.overdueUrgent && !localStatus[item.id] ? 'border-red-300 ring-1 ring-red-200' : 'border-gray-200'}`}>
                 <div className="grid gap-3 md:grid-cols-[1.3fr_1.4fr_0.9fr_auto] md:items-start">
                   {/* The client */}
                   <div className="min-w-0">
@@ -232,6 +242,9 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
                   {/* The session */}
                   <div className="min-w-0 space-y-0.5">
                     <ConsultationTimingBadge item={item} />
+                    {item.overdueUrgent && !localStatus[item.id] && (
+                      <div className="inline-flex items-center gap-1 rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-extrabold text-red-700"><AlertTriangle size={10} /> متأخرة — عدّى الـ60 دقيقة</div>
+                    )}
                     <div className="text-gray-600">{[item.therapistName, kind].filter(Boolean).join(' · ') || '—'}</div>
                     {item.slotLabel && <div className="text-[10px] text-gray-400">{item.slotLabel}</div>}
                     {item.createdAt && <div className="text-[10px] text-gray-400">وصل {String(item.createdAt).slice(0, 10)}</div>}

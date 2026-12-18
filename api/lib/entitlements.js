@@ -218,6 +218,42 @@ async function revokeCourseEntitlement({
   }
 }
 
+/**
+ * The courses this client has money on: a paid course or track payment whose money did not all go back (refund rows are negative and count against it).
+ * A track's money is on every course it holds.
+ */
+async function paidCourseIds(db, { tenantId, subscriberId }) {
+  const [rows] = await db.query(
+    `SELECT x.course_id FROM (
+        SELECT p.course_id AS course_id, p.amount FROM payments p
+         WHERE p.tenant_id=? AND p.subscriber_id=? AND p.deleted_at IS NULL AND p.status='paid' AND p.course_id IS NOT NULL AND p.bundle_id IS NULL
+           AND COALESCE(p.payment_type, '') IN ('', 'COURSE', 'BUNDLE', 'OTHER')
+        UNION ALL
+        SELECT bc.course_id, p.amount FROM payments p JOIN bundle_courses bc ON bc.bundle_id=p.bundle_id AND bc.tenant_id=p.tenant_id
+         WHERE p.tenant_id=? AND p.subscriber_id=? AND p.deleted_at IS NULL AND p.status='paid' AND p.bundle_id IS NOT NULL
+           AND COALESCE(p.payment_type, '') IN ('', 'COURSE', 'BUNDLE', 'OTHER')
+      ) x GROUP BY x.course_id HAVING SUM(x.amount) > 0.01`,
+    [tenantId, subscriberId, tenantId, subscriberId]);
+  return new Set(rows.map(row => String(row.course_id)));
+}
+
+/** Whether the client can open the item today: a live enrolment (active, not past its end) on the course, or on every course of the track. */
+async function itemAccessOpen(db, { tenantId, subscriberId, courseId = null, bundleId = null }) {
+  const live = "e.status='active' AND (e.expiry_date IS NULL OR e.expiry_date > NOW())";
+  if (bundleId) {
+    const [[row]] = await db.query(
+      `SELECT COUNT(*) AS courses,
+              SUM(EXISTS (SELECT 1 FROM enrollments e WHERE e.tenant_id=bc.tenant_id AND e.subscriber_id=? AND e.course_id=bc.course_id AND ${live})) AS open
+         FROM bundle_courses bc WHERE bc.tenant_id=? AND bc.bundle_id=?`,
+      [subscriberId, tenantId, bundleId]);
+    return Number(row?.courses) > 0 && Number(row?.open) >= Number(row?.courses);
+  }
+  const [[row]] = await db.query(
+    `SELECT 1 AS yes FROM enrollments e WHERE e.tenant_id=? AND e.subscriber_id=? AND e.course_id=? AND ${live} LIMIT 1`,
+    [tenantId, subscriberId, courseId]);
+  return Boolean(row);
+}
+
 async function syncCourseEntitlements({
   tenantId, subscriberId, courses, branchId = null, source = 'admin', actor = null,
 }, db) {
@@ -231,10 +267,16 @@ async function syncCourseEntitlements({
       WHERE tenant_id=? AND subscriber_id=? AND status='active' AND course_id IS NOT NULL FOR UPDATE`,
     [tenantId, subscriberId]
   );
-  for (const row of existing) {
-    if (!desired.has(String(row.course_id))) {
-      await revokeCourseEntitlement({ tenantId, subscriberId, courseId: row.course_id, source, actor }, db);
-    }
+  // A course the client paid for is never closed by a list (17 Dec 2026: «10 دفعوا ومش قادرين يفتحوا حاجة», every day). The client save re-syncs
+  // the course list the screen sent, and a screen that held a stale or empty list — opened before the payment that granted the course, or a form
+  // that never loaded the courses — closed every paid course with no reason written anywhere. Taking a paid course off is a decision with a reason
+  // and its own door: «مسح كورس» / «تحويل» (lib/clientCourseActions.js), «قفل الكورس» (routes/core/content.js course-access), or a refund.
+  const toRevoke = existing.filter(row => !desired.has(String(row.course_id)));
+  const paid = toRevoke.length ? await paidCourseIds(db, { tenantId, subscriberId }) : new Set();
+  const kept = [];
+  for (const row of toRevoke) {
+    if (paid.has(String(row.course_id))) { kept.push(String(row.course_id)); continue; }
+    await revokeCourseEntitlement({ tenantId, subscriberId, courseId: row.course_id, source, actor }, db);
   }
   for (const course of desired.values()) {
     await grantCourseEntitlement({
@@ -244,7 +286,7 @@ async function syncCourseEntitlements({
   }
   // Every course of a track, given one by one, is the track (lib/trackNaming.js).
   await nameCompletedTracks(db, { tenantId, subscriberId, actor });
-  return { active: desired.size };
+  return { active: desired.size + kept.length, kept };
 }
 
 async function grantCourseSelections({
@@ -309,6 +351,8 @@ async function grantCourseSelections({
 module.exports = {
   DEFAULT_ACCESS_MONTHS,
   accessPolicy,
+  itemAccessOpen,
+  paidCourseIds,
   grantCourseEntitlement,
   grantCourseSelections,
   revokeCourseEntitlement,

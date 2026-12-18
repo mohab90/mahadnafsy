@@ -21,6 +21,7 @@ const {
   cleanTemplateMap, invalidateOutbound, isCategoryOpen, outboundState, sendWhatsApp, TEMPLATE_SETTING, verifyMetaCredentials,
 } = require('../lib/whatsapp');
 const { setTenantSetting } = require('../lib/tenantSettings');
+const { channelHealth } = require('../lib/channelHealth');
 const { verifyMessengerCredentials } = require('../lib/messenger');
 const { verifyWapilot, listWapilotInstances } = require('../lib/whatsappWapilot');
 const { toDialable } = require('../lib/phoneNumber');
@@ -450,7 +451,10 @@ router.get('/api/admin/messaging/outbox/summary', ...view, async (req, res) => {
         GROUP BY channel`,
       [req.tenantId]
     );
-    res.json({ byChannel, topErrors, last24h: recent });
+    // The state each card shows — down, degraded, working — and why, read once in lib/channelHealth.js: the card had its own rule («nothing died,
+    // or something was sent») and called a channel that lost 242 of 291 «شغال».
+    const health = await channelHealth(pool, req.tenantId);
+    res.json({ byChannel, topErrors, last24h: recent, health });
   } catch (error) { fail(res, error, 'outbox summary failed'); }
 });
 
@@ -488,7 +492,10 @@ router.post('/api/admin/messaging/outbox/requeue', ...manage, bulkOperationLimit
         GROUP BY channel`,
       channel ? [req.tenantId, channel] : [req.tenantId]
     );
-    const stillFailing = health.some(row => Number(row.died) > 0 && Number(row.sent) === 0);
+    // «Still failing» is the card's own reading (lib/channelHealth.js): a channel that is down — the provider stopped, the login refused, or most of
+    // it dying — not only one that sent nothing at all.
+    const states = await channelHealth(pool, req.tenantId);
+    const stillFailing = channel ? states[channel]?.state === 'down' : Object.values(states).some(state => state.state === 'down');
 
     if (!req.body?.confirm) {
       return res.json({

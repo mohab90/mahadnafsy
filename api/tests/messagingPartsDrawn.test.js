@@ -235,7 +235,14 @@ test('the channel health says working or failing, the last day’s counts, the t
   assert.match(mail, /بيفشل/, 'nothing sent and some died');
   assert.match(mail, /سيرفر الإيميل مش بيرد/);
   assert.doesNotMatch(mail, /ابعت المتعطل/, 'a member who cannot switch has no re-send button');
-  assert.match(plain(draw(r, 'ChannelHealthCard', { channel: 'email', summary: null, canSwitch: false, busy: '', onRequeue: noop })), /شغال/, 'no data is not a failure');
+  assert.match(mail, /واقف/, 'nothing sent and every message died: down');
+  const none = plain(draw(r, 'ChannelHealthCard', { channel: 'email', summary: null, canSwitch: false, busy: '', onRequeue: noop }));
+  assert.match(none, /مفيش إرسال/, 'no data is not a failure');
+  assert.doesNotMatch(none, /واقف|فيه مشاكل/);
+  const blocked = plain(draw(r, 'ChannelHealthCard', { channel: 'whatsapp', canSwitch: false, busy: '', onRequeue: noop, summary: summaryOf({ health: { whatsapp: { state: 'down', label: 'واقف', reasonCode: 'provider_suspended', reason: 'مزود الواتساب موقف الخدمة', sent: 49, failed: 242, refused: 0, queued: 1978 } } }) }));
+  assert.match(blocked, /واقف/, 'the server’s reading wins over the counts');
+  assert.match(blocked, /مزود الواتساب موقف الخدمة/);
+  assert.match(blocked, /1,978 مستنية/);
 });
 
 test('the Meta templates card lists only the kinds the screen knows, each with its saved name and language', t => {

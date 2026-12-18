@@ -20,7 +20,7 @@ const code = source
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
 
-test('an identical finding is not raised twice in a day', () => {
+test('an identical finding is not raised again within its reminder window', () => {
   // The lookup must happen, and it must gate the notification rather than sit
   // beside it: assert the order, not merely the presence.
   const lookup = source.indexOf('FROM notifications');
@@ -28,7 +28,9 @@ test('an identical finding is not raised twice in a day', () => {
   assert.ok(lookup > 0, 'the job must look for an alert it already raised');
   assert.ok(create > 0, 'the job must still be able to raise one');
   assert.ok(lookup < create, 'the lookup must come before the notification');
-  assert.match(source, /INTERVAL 1 DAY/, 'the window is one day');
+  // A day was the window until 17 Dec 2026, and the same alert came back every day; now a week, with the kept one updated in place.
+  assert.match(source, /INTERVAL \$\{REMIND_AFTER_DAYS\} DAY/, 'the window is the reminder interval');
+  assert.match(source, /const REMIND_AFTER_DAYS = 7;/);
   assert.match(source, /if \(dupe\)/, 'a hit must skip the notification');
 });
 

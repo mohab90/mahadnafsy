@@ -33,6 +33,7 @@ const TABLE = {
   'Unknown branch': 'الفرع مش معروف.',
   'Unknown catalogue type': 'النوع مش معروف.',
   'Unknown channel kind': 'القناة مش معروفة.',
+  'Unknown repair': 'الإصلاح ده مش معروف.',
   'Unknown feature flag': 'الخاصية مش معروفة.',
   'Unknown key': 'الإعداد مش معروف.',
   'Unknown kind': 'النوع مش معروف.',

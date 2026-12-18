@@ -100,6 +100,7 @@ const routeModules = [
   ['/', '../routes/payment-proofs'],
   ['/', '../routes/accounting-erp'],
   ['/', '../routes/monitoring'],
+  ['/', '../routes/integrity-repair'],
   ['/', '../routes/funnel'],
   ['/', '../routes/lms'],
   ['/api/customer-assistant', '../routes/customer-assistant'],

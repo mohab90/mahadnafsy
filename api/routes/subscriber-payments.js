@@ -40,7 +40,7 @@ const { hasPermission } = require('../constants/permissions');
 const { applyCertificatePayment, decideCertificatePrice, setCertificatePrice } = require('../lib/certificatePayments');
 const { itemRemaining, planFollowsMoney } = require('../lib/planFollowsMoney');
 const { FinancialScopeError, financialRecordMatches, resolveFinancialScope } = require('../lib/financialScope');
-const { grantCourseSelections } = require('../lib/entitlements');
+const { grantCourseSelections, itemAccessOpen } = require('../lib/entitlements');
 const { getNextClientCode } = require('../lib/mappers');
 const { leadScope } = require('../lib/leadAccess');
 const { canBookAnyClient } = require('../lib/bookingAccess');
@@ -1165,7 +1165,11 @@ async function recordPayment(req, input = {}) {
     // Auto-create enrollment when payment is paid and a course/bundle is specified
     // access_type = 'full' only if NOT an installment payment AND amount covers the full expected price
     // access_type = 'limited' (preview-only) for partial/installment payments until fully paid
-    if (isPaid && paysForItem && (courseId || bundleId) && !isRetake) {
+    // A retake leaves the access the client holds as it is — but a client whose course is closed (its year ran out, or it was taken off) and who pays
+    // to take it again was given nothing: paid, and able to open nothing (17 Dec 2026, «دفع ومش قادر يفتح حاجة»). Then the retake opens it like any payment.
+    const retakeReopens = isRetake && isPaid && paysForItem && (courseId || bundleId)
+      && !(await itemAccessOpen(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId: bundleId ? null : courseId, bundleId }));
+    if (isPaid && paysForItem && (courseId || bundleId) && (!isRetake || retakeReopens)) {
       let enrollAccessType = 'full';
       let enrollPaidRatio = null;
       // An instalment is measured against the price; so is a booking that paid less

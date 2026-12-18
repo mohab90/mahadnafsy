@@ -404,7 +404,7 @@ export default function FinancialTab({ notify, branchFilter }: {
       {/* ─── Outstanding Balances Tab ─── */}
       {financialSubTab === 'outstanding' && <OutstandingPanel notify={notify} />}
 
-      {financialSubTab === 'reconciliation' && <ReconciliationPanel branchFilter={branchFilter} />}
+      {financialSubTab === 'reconciliation' && <ReconciliationPanel branchFilter={branchFilter} showRepairs={isAdmin} />}
 
       {/* ── Audit Log ─────────────────────────────────────────────────── */}
       {financialSubTab === 'audit' && <AuditLogPanel />}

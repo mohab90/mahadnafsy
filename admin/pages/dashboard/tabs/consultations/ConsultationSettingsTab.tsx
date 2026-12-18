@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Clock, FileText, Home, Loader2, Save, Stethoscope, Wallet } from 'lucide-react';
 import { useStaticData } from '../../../../context/siteDataSlices';
+import { AutoConfirmOffWarning } from './AutoConfirmOffWarning';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -165,6 +166,7 @@ export function ConsultationSettingsTab({ notify }: { notify: NotifyFn }) {
           {numberField(KEYS.minNoticeHours, 'أقل مهلة قبل الموعد', 'بيمنع حجز موعد قرّب أوي على الدكتور.', 'ساعة')}
         </div>
         {toggle(KEYS.autoConfirm, 'تأكيد الحجز تلقائياً بعد الدفع', 'من غيره الحجز المدفوع بيفضل «في الانتظار» لحد ما حد من الفريق يأكده من «حجوزات الاستشارات».')}
+        {draft[KEYS.autoConfirm] !== 'true' && <AutoConfirmOffWarning />}
       </div>
 
       <div className="bg-white border border-gray-200 rounded-2xl p-5">

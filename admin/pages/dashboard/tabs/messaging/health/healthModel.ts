@@ -33,7 +33,28 @@ export function explain(error: string): string {
   if (/invalid_number/.test(error)) return 'رقم العميل مكتوب غلط — يتصلح من ملف العميل.';
   if (/not_configured/.test(error)) return 'القناة مش متظبطة.';
   if (/payment|suspend|expired|not paid|unpaid/i.test(error)) return 'مزود الواتساب موقف الخدمة — جدّد الاشتراك.';
+  if (/did not accept the intended recipient/i.test(error)) return 'سيرفر الإيميل رفض عنوان المستلم — غالباً الإيميل مكتوب غلط في ملف العميل.';
+  if (/No recipients defined/i.test(error)) return 'الرسالة ملهاش عنوان مستلم — العميل مالوش إيميل متسجل.';
   return error;
+}
+
+type ChannelReading = { state: 'ok' | 'degraded' | 'down' | 'idle'; label: string; reason: string | null; queued: number };
+/** The chip's colour per state. */
+export const STATE_STYLE: Record<ChannelReading['state'], string> = {
+  ok: 'bg-emerald-100 text-emerald-700', degraded: 'bg-amber-100 text-amber-800', down: 'bg-red-100 text-red-700', idle: 'bg-gray-100 text-gray-600',
+};
+/** Dead on purpose, not the channel failing (the same list as api/lib/channelHealth.js NOT_THE_CHANNEL): a closed kind, an opt-out, a wrong number. */
+export const REFUSED = /category_disabled|موقوف|opted_out|ستوب|invalid_number|undialable_phone|No recipients defined|did not accept the intended recipient/i;
+/**
+ * The channel's state as the server read it (api/lib/channelHealth.js). An older server sends none: then the plain facts are judged the same way — the
+ * refusals left out — and never «شغال» for a channel that lost more than it sent.
+ */
+export function stateOf(server: Partial<ChannelReading> | undefined, { sent, died, refused = 0 }: { sent: number; died: number; refused?: number }): ChannelReading {
+  if (server?.state) return { state: server.state, label: server.label || server.state, reason: server.reason ?? null, queued: Number(server.queued) || 0 };
+  const failed = Math.max(0, died - Math.min(refused, died));
+  if (failed > 0 && failed >= sent) return { state: 'down', label: 'واقف', reason: 'الإرسال بيفشل — مفيش رسايل بتوصل. شوف الأسباب تحت.', queued: 0 };
+  if (failed > 0 && (failed >= 10 || failed / (failed + sent) >= 0.1)) return { state: 'degraded', label: 'فيه مشاكل', reason: 'جزء من الإرسال بيفشل.', queued: 0 };
+  return sent || died ? { state: 'ok', label: 'شغال', reason: null, queued: 0 } : { state: 'idle', label: 'مفيش إرسال', reason: null, queued: 0 };
 }
 
 /** The kinds that are on after one click: the clicked one flipped, the others as they were. */

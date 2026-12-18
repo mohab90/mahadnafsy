@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
+import IntegrityRepairSection from './IntegrityRepairSection';
 
 interface ReconciliationCheck {
   key: string;
@@ -24,6 +25,8 @@ const labels: Record<string, string> = {
   payment_ledger_amount_mismatch: 'فرق بين الدفعة والقيد',
   paid_without_enrollment: 'مدفوعات بلا اشتراك في الكورس',
   converted_without_subscriber: 'عملاء محتملون محوّلون بلا عميل',
+  converted_leads_without_subscriber: 'عملاء محتملون محوّلون بلا ملف عميل',
+  paid_course_no_access_at_all: 'عملاء دفعوا ومش قادرين يفتحوا حاجة',
   paid_order_without_payment: 'طلبات مدفوعة بلا حركة دفع',
   approved_proof_without_payment: 'إيصالات معتمدة بلا دفعة',
   paid_without_audit: 'مدفوعات بلا سجل تدقيق',
@@ -49,8 +52,8 @@ export function useReconciliation(branchFilter?: string) {
   return { data, loading, error, load };
 }
 
-/** `useChecks` is the data hook; a test hands in one that answers with known checks. */
-export default function ReconciliationPanel({ branchFilter, useChecks = useReconciliation }: { branchFilter?: string; useChecks?: typeof useReconciliation }) {
+/** `useChecks` is the data hook; a test hands in one that answers with known checks. `showRepairs` (admins) adds the repairs for the daily integrity alert. */
+export default function ReconciliationPanel({ branchFilter, useChecks = useReconciliation, showRepairs = false }: { branchFilter?: string; useChecks?: typeof useReconciliation; showRepairs?: boolean }) {
   const { data, loading, error, load } = useChecks(branchFilter);
 
   return (
@@ -73,6 +76,7 @@ export default function ReconciliationPanel({ branchFilter, useChecks = useRecon
           </article>)}
         </div>
       </>}
+      {showRepairs && !branchFilter && <IntegrityRepairSection />}
     </section>
   );
 }

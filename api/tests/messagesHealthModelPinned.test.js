@@ -63,7 +63,11 @@ test('a channel card says working or failing from the last day, explains the top
   const mail = drawn('ChannelHealthCard.tsx', 'ChannelHealthCard', { channel: 'email', summary, canSwitch: false, busy: '', onRequeue() {} });
   assert.match(mail, /شغال/, 'died but also sent: working');
   assert.doesNotMatch(mail, /ابعت المتعطل/, 'a role that may not switch has no re-send');
-  assert.match(drawn('ChannelHealthCard.tsx', 'ChannelHealthCard', { channel: 'whatsapp', summary: null, canSwitch: false, busy: '', onRequeue() {} }), /شغال/, 'no data yet is not a failure');
+  // No data is not a failure — and not «شغال» either: a day with nothing sent says so (17 Dec 2026).
+  const none = drawn('ChannelHealthCard.tsx', 'ChannelHealthCard', { channel: 'whatsapp', summary: null, canSwitch: false, busy: '', onRequeue() {} });
+  assert.match(none, /مفيش إرسال/, 'no data yet is not a failure');
+  assert.doesNotMatch(none, /واقف|فيه مشاكل/);
+  assert.match(html, /واقف/, 'nothing sent and all died: down, not «شغال»');
 });
 
 test('the templates card lists the kinds that have a switch with their saved template and language', t => {

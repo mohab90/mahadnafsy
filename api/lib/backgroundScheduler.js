@@ -234,6 +234,20 @@ function startBackgroundScheduler({ pool, logger, port }) {
     repeat(watch, 5 * 60 * 1000);
   }, 2 * 60 * 1000);
 
+  // On the dashboard, not on WhatsApp or e-mail — the channels that fail: a message channel that is down (lib/channelHealth.js) and an urgent
+  // consultation past its hour (lib/urgentConsultations.js), every ten minutes, each told once (17 Dec 2026 live test).
+  later(() => {
+    const tenantId = process.env.DEFAULT_TENANT_ID || 'tenant-default';
+    const alerts = lockedJob('dashboard_alerts', async () => {
+      await require('./channelHealth').alertDownChannels(pool, tenantId)
+        .catch(error => logger.warn('[jobs] channel health alert failed:', error.message));
+      await require('./urgentConsultations').alertOverdueUrgentConsultations(pool, tenantId)
+        .catch(error => logger.warn('[jobs] urgent consultation alert failed:', error.message));
+    });
+    alerts();
+    repeat(alerts, 10 * 60 * 1000);
+  }, 5 * 60 * 1000);
+
   later(() => {
     const tick = () => require('./aiAutopilot').queueDueAutopilot({ queue, logger })
       .catch(error => logger.warn('[jobs] ai autopilot tick failed:', error.message));

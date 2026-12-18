@@ -1046,7 +1046,9 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
         identityToInvalidate = { oldEmail: currentLoginEmail, newEmail: nextLoginEmail };
       }
     }
-    if (syncCourses) await syncCourseEntitlements({
+    // A paid course the list left out stays open (lib/entitlements.js): the answer names it, so the screen can say why it is still there.
+    let keptPaidCourses = [];
+    if (syncCourses) ({ kept: keptPaidCourses = [] } = (await syncCourseEntitlements({
       tenantId,
       subscriberId: id,
       courses: requestedCourseIds.map(courseId => {
@@ -1060,7 +1062,7 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
       branchId: branchIdVal,
       source: 'subscriber_admin',
       actor: req.user?.email || req.staffRecord?.name || 'admin',
-    }, conn);
+    }, conn)) || {});
     // Automation #3: Auto-link this subscriber to their matching lead (by phone or email)
     // Runs on both new AND existing subscribers without a lead_id — closes the "update" gap
     {
@@ -1100,7 +1102,7 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
       invalidateIdentity(tenantId, '', identityToInvalidate.oldEmail);
       invalidateIdentity(tenantId, '', identityToInvalidate.newEmail);
     }
-    res.json({ ok: true, id, updatedAt: savedUpdatedAt, assignedCs: csId ? { id: csId, name: csName } : null });
+    res.json({ ok: true, id, updatedAt: savedUpdatedAt, assignedCs: csId ? { id: csId, name: csName } : null, ...(keptPaidCourses.length ? { keptPaidCourses } : {}) });
     // The e-mail or number just saved may be the one an account already signs in with: they are one person (lib/autoLinkAccounts.js).
     if (safeEmail || safePhone) autoLinkAccounts(pool, { tenantId, subscriberIds: [id] }).catch(error => logger.warn('[auto-link-accounts]', error.message));
     // External notifications only start after the subscriber/enrollment transaction commits.

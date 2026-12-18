@@ -30,6 +30,10 @@ const { DEFAULT_TENANT } = require('../middleware/tenantContext');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TITLE = 'تنبيه سلامة البيانات المالية';
+/** An unchanged finding is raised again after this many days, so it is not forgotten once read. */
+const REMIND_AFTER_DAYS = 7;
+/** Where the alert leads: the reconciliation screen, with the repair of students who paid and can open nothing. */
+const FIX_PATH = '/dashboard/financial/reconciliation';
 
 async function runOnce(pool) {
   let results;
@@ -48,18 +52,24 @@ async function runOnce(pool) {
     try {
       const { createNotification } = require('./notification');
       const keys = criticals.map(c => c.key).sort();
-      // One notification per finding per day, not per run.
+      // One notification per finding set, not per run and not per day.
       //
       // This job runs three minutes after every boot as well as daily, so each
       // deploy or restart raised another identical alert: 732 of them, 633 of
-      // those unread, a sixth of every notification in the system. An alert
-      // that repeats unchanged is one people learn to scroll past, which costs
-      // exactly the attention it was built to buy.
+      // those unread, a sixth of every notification in the system. A one-day
+      // window then made it one a day — the same «3 ليدز … و10 دفعوا ومش قادرين
+      // يفتحوا» on 15, 16 and 17 Dec 2026, which nobody closed because each new
+      // one read as the same old news. Now the newest alert is compared with
+      // today's findings and their counts: unchanged, it is updated in place
+      // (the date of the last check), and a new one is raised only when the
+      // findings change — or a week on, so a problem nobody fixed is not
+      // forgotten once its alert is read.
       // Compared as text, not with JSON_EXTRACT: `CAST(? AS JSON)` is a parse
       // error on MariaDB, and a throw here lands in the catch below and loses
       // the alert entirely — silence being the one outcome worse than repeats.
       // The keys are sorted so the same findings always serialise the same way.
-      const payload = JSON.stringify({ checks: keys });
+      const counts = Object.fromEntries(keys.map(key => [key, criticals.find(c => c.key === key).n]));
+      const payload = JSON.stringify({ checks: keys, counts, path: FIX_PATH, pathLabel: 'افتح المطابقة والإصلاح' });
       // Scoped to the tenant the notification is written under. The checks
       // themselves are deliberately global — several exist to catch rows that
       // crossed tenants — but the alert about them belongs to one, and a
@@ -68,21 +78,29 @@ async function runOnce(pool) {
       // implicit and the read unscoped.
       const [[dupe]] = await pool.query(
         `SELECT id FROM notifications
-          WHERE tenant_id = ? AND title = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 DAY)
+          WHERE tenant_id = ? AND title = ? AND created_at > DATE_SUB(NOW(), INTERVAL ${REMIND_AFTER_DAYS} DAY)
             AND data_json = ?
-          LIMIT 1`,
+          ORDER BY created_at DESC LIMIT 1`,
         [DEFAULT_TENANT, TITLE, payload],
       );
+      const summary = criticals.map(c => `${CHECK_IN_WORDS[c.key] || 'فحص تاني'} (${c.n})`).join('؛ ');
       if (dupe) {
-        logger.info(`[reconcile-job] نفس ${keys.length} نتيجة اتبلّغت النهارده — مش هكررها`);
+        logger.info(`[reconcile-job] نفس ${keys.length} نتيجة اتبلّغت قبل كده ومتغيرتش — اتحدّث تاريخ آخر فحص بس`);
+        await pool.query('UPDATE notifications SET message = ? WHERE id = ? AND tenant_id = ?',
+          [alertMessage(summary, new Date()), dupe.id, DEFAULT_TENANT]);
       } else {
-        const summary = criticals.map(c => `${CHECK_IN_WORDS[c.key] || 'فحص تاني'} (${c.n})`).join('؛ ');
-        await createNotification('system', TITLE,
-          `فحص المطابقة اكتشف خللاً حرجاً: ${summary}. راجع الآن.`, { checks: keys },
-          DEFAULT_TENANT);
+        await createNotification('system', TITLE, alertMessage(summary, null), JSON.parse(payload), DEFAULT_TENANT);
       }
     } catch (e) { logger.warn('[reconcile-job] notify failed:', e.message); }
   }
+}
+
+/** The alert's words: what was found, what to do, and — on an alert kept from an earlier run — when it was last found unchanged. */
+function alertMessage(summary, checkedAgainAt) {
+  const again = checkedAgainAt
+    ? ` — لسه زي ما هي في آخر فحص ${checkedAgainAt.toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' })}`
+    : '';
+  return `فحص المطابقة اكتشف خللاً حرجاً: ${summary}${again}. الإصلاح من «المالية ← المطابقة».`;
 }
 
 function startReconcileMonitor(pool) {
@@ -91,4 +109,4 @@ function startReconcileMonitor(pool) {
   setInterval(() => runOnce(pool), DAY_MS).unref?.();
 }
 
-module.exports = { startReconcileMonitor, runOnce };
+module.exports = { startReconcileMonitor, runOnce, alertMessage, REMIND_AFTER_DAYS };

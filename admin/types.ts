@@ -192,6 +192,8 @@ export interface ConsultationItem {
   awaitingPayment?: boolean;
   /** A request that exists only as its order — booked before checkout opened consultations. */
   orderOnly?: boolean;
+  /** An urgent («خلال 60 دقيقة») request still open past its hour (api/lib/urgentConsultations.js). */
+  overdueUrgent?: boolean;
 }
 
 export interface CommunicationRecord {

@@ -68,13 +68,18 @@ const SECTION_LABEL: Record<string, { icon: string; label: string; path: string 
   dokki: { icon: '🏫', label: 'عملاء الدقي والتجمع', path: '/dashboard/daqqi_clients?follow=due' },
 };
 
-type Data = { ticketId?: string; clientCode?: string; importance?: string; kind?: string; repeats?: number; total?: number; overdue?: number; sections?: Record<string, { overdue: number; today: number }> };
+type Data = { path?: string; pathLabel?: string; ticketId?: string; clientCode?: string; importance?: string; kind?: string; repeats?: number; total?: number; overdue?: number; sections?: Record<string, { overdue: number; today: number }> };
 const dataOf = (row: NotifRow): Data => { try { return JSON.parse(row.data_json || '{}') || {}; } catch { return {}; } };
 
 type Destination = { label: string; path: string };
 /** Where a notification leads: the very ticket, the follow-ups of each kind, or the tab of its type. */
 function destinationsOf(row: NotifRow): Destination[] {
   const data = dataOf(row);
+  // A page of the dashboard the server named for this alert (a channel down, students locked out, an urgent consultation late): only a path inside the
+  // dashboard or a client file, never an address elsewhere.
+  if (data.path && /^\/(dashboard|client)\/[\w\-/?=&.%]*$/.test(data.path) && !data.path.includes('//')) {
+    return [{ label: data.pathLabel || 'افتح', path: data.path }];
+  }
   if (data.ticketId) return [{ label: 'افتح المشكلة', path: `/dashboard/customer_inbox?focus=${encodeURIComponent(data.ticketId)}` }];
   if (row.type === 'followup' && data.sections) {
     return Object.entries(data.sections).map(([key, n]) => {

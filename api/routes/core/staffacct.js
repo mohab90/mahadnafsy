@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { consultationClock } = require('../../lib/consultationRequests');
+const { OPEN_URGENT_SQL, PROMISE_MINUTES, isOverdueUrgent } = require('../../lib/urgentConsultations');
 const router = express.Router();
 const logger = require('../../lib/logger');
 const { pool } = require('../../lib/db');
@@ -76,7 +77,10 @@ router.get('/api/admin/consultations', requireAuth, requireAdminOrStaff, require
     const dayStart = `${cairoToday()} 00:00:00`;
     const filters = []; const filterParams = [];
     if (paged) {
-      if (view === 'upcoming') { filters.push("c.status IN ('CONFIRMED','SCHEDULED') AND (c.session_date IS NULL OR c.session_date >= ?)"); filterParams.push(dayStart); }
+      // An open urgent request («عاجلة خلال 60 دقيقة», lib/urgentConsultations.js) is the desk's until it is done, confirmed or not: it is listed under
+      // «طلبات جديدة» and not under «القادمة», whose date it never had — one from 26 Oct sat «مؤكدة» where only «الكل» showed it (17 Dec 2026 live test).
+      if (view === 'upcoming') { filters.push(`c.status IN ('CONFIRMED','SCHEDULED') AND (c.session_date IS NULL OR c.session_date >= ?) AND NOT ${OPEN_URGENT_SQL}`); filterParams.push(dayStart); }
+      else if (view === 'pending') filters.push(`(c.status = 'PENDING' OR ${OPEN_URGENT_SQL})`);
       else if (view !== 'all') { filters.push('c.status = ?'); filterParams.push(view.toUpperCase()); }
       if (req.query.therapist) { filters.push('c.therapist_id = ?'); filterParams.push(String(req.query.therapist)); }
       const term = String(req.query.q || '').trim().slice(0, 80);
@@ -92,7 +96,7 @@ router.get('/api/admin/consultations', requireAuth, requireAdminOrStaff, require
     const [rows] = await pool.query(
       `SELECT c.*, t.name AS t_name, t.specialty AS t_specialty, o.status AS order_status
          ${fromWhere}
-        ORDER BY c.created_at DESC${paged ? ', c.id DESC' : ''} LIMIT ?${paged ? ' OFFSET ?' : ''}`,
+        ORDER BY ${paged && view === 'pending' ? `${OPEN_URGENT_SQL} DESC, ` : ''}c.created_at DESC${paged ? ', c.id DESC' : ''} LIMIT ?${paged ? ' OFFSET ?' : ''}`,
       [...reach, ...filterParams, paged ? parseLimit(req.query.limit, 50, 200) : limit, ...(paged ? [parseOffset(req.query.offset)] : [])]
     );
     // Requests booked before checkout opened a consultation: the order is all
@@ -146,6 +150,8 @@ router.get('/api/admin/consultations', requireAuth, requireAdminOrStaff, require
       paidAt: row.paid_at || undefined,
       source: row.source || undefined,
       awaitingPayment: Boolean(row.order_id) && !row.paid_at && String(row.order_status || '').toLowerCase() !== 'paid',
+      // Open and past the hour the site promises: drawn red and first.
+      overdueUrgent: isOverdueUrgent({ source: row.source, status: row.status, createdAt: row.created_at }),
     })).concat(waiting.map(order => {
       const notes = (() => { try { return JSON.parse(order.notes || '{}') || {}; } catch { return {}; } })();
       const legacy = notes.consultationData || {};
@@ -178,14 +184,15 @@ router.get('/api/admin/consultations', requireAuth, requireAdminOrStaff, require
       "SELECT COUNT(*) AS n FROM orders o WHERE o.tenant_id=? AND o.type='CONSULTATION' AND o.status='pending' AND o.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM consultations c WHERE c.tenant_id=o.tenant_id AND c.order_id=o.id) AND o.item_title NOT LIKE '%اختبار%'", [req.tenantId]);
     const waitingTotal = Math.min(Number(waitingStat.n) || 0, 200);
     const [[count]] = await pool.query(
-      `SELECT COUNT(*) AS total, COALESCE(SUM(c.status='PENDING'), 0) AS pending, COALESCE(SUM(c.status='COMPLETED'), 0) AS completed, COALESCE(SUM(c.status='CANCELLED'), 0) AS cancelled,
-              COALESCE(SUM(c.status IN ('CONFIRMED','SCHEDULED') AND (c.session_date IS NULL OR c.session_date >= ?)), 0) AS upcoming
+      `SELECT COUNT(*) AS total, COALESCE(SUM(c.status='PENDING' OR ${OPEN_URGENT_SQL}), 0) AS pending, COALESCE(SUM(c.status='COMPLETED'), 0) AS completed, COALESCE(SUM(c.status='CANCELLED'), 0) AS cancelled,
+              COALESCE(SUM(c.status IN ('CONFIRMED','SCHEDULED') AND (c.session_date IS NULL OR c.session_date >= ?) AND NOT ${OPEN_URGENT_SQL}), 0) AS upcoming,
+              COALESCE(SUM(${OPEN_URGENT_SQL} AND c.created_at < DATE_SUB(NOW(), INTERVAL ${PROMISE_MINUTES} MINUTE)), 0) AS overdueUrgent
          FROM consultations c WHERE c.tenant_id=? AND c.deleted_at IS NULL ${ownOnly}`, [dayStart, ...reach]);
     const [[filtered]] = await pool.query(`SELECT COUNT(*) AS n ${fromWhere}`, [...reach, ...filterParams]);
     res.json({
       rows: [...answer.slice(0, rows.length), ...(parseOffset(req.query.offset) === 0 ? waitingRows : [])],
       total: Number(filtered.n) + (waitingMatch ? waitingTotal : 0),
-      counts: { all: Number(count.total) + waitingTotal, pending: Number(count.pending) + waitingTotal, upcoming: Number(count.upcoming), completed: Number(count.completed), cancelled: Number(count.cancelled) },
+      counts: { all: Number(count.total) + waitingTotal, pending: Number(count.pending) + waitingTotal, upcoming: Number(count.upcoming), completed: Number(count.completed), cancelled: Number(count.cancelled), overdueUrgent: Number(count.overdueUrgent) },
     });
   } catch (error) {
     logger.error('[admin-consultations]', error.message);

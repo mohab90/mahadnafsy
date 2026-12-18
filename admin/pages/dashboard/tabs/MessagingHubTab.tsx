@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Activity, Bot, Radio, Megaphone, MessageCircle, Inbox, Send, Users } from 'lucide-react';
 import { MessagingChannelsPanel } from './messaging/MessagingChannelsPanel';
 import { WhatsappCampaignsPanel } from './messaging/WhatsappCampaignsPanel';
@@ -33,7 +33,12 @@ const VIEWS: { key: View; label: string; icon: typeof Radio; hint: string }[] = 
  * than something to hide in the UI.
  */
 export default function MessagingHubTab({ notify }: { notify: NotifyFn }) {
+  // ?section=health opens a section directly: the «channel down» alert in the bell leads here (api/lib/channelHealth.js).
   const [view, setView] = useState<View>('inbox');
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get('section');
+    if (VIEWS.some(item => item.key === asked)) setView(asked as View);
+  }, []);
 
   return (
     <div className="space-y-4" dir="rtl">

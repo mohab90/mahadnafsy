@@ -86,12 +86,16 @@ async function transitionLead({
     // identity rather than by that column.
     // 'won' is a sale as well (CONVERTED_LEAD_STATUSES — every report counts it with 'converted'), so it needs the
     // same customer behind it: PUT /crm/leads/:id/status took it from anyone with no check at all.
+    // A LIVE customer (17 Dec 2026, «3 ليدز اتحولت لعملاء من غير ملف عميل» every day): an archived file, or the closed half of a merge, answered here
+    // as a customer, so a lead was marked converted on a file nobody can open — the very case lib/reconcileChecks.js reports. A file merged into a
+    // live one is that live one (subscribers.merged_into_id, lib/clientMerge.js).
     if (CONVERTED_LEAD_STATUSES.has(status)) {
       const claimed = metadata?.subscriberId ? String(metadata.subscriberId) : null;
       const [[customer]] = await conn.query(
         `SELECT id FROM subscribers
-          WHERE tenant_id=? AND (lead_id=?${claimed ? ' OR id=?' : ''}) LIMIT 1`,
-        claimed ? [tenantId, leadId, claimed] : [tenantId, leadId]
+          WHERE tenant_id=? AND (lead_id=?${claimed ? ' OR id=?' : ''})
+            AND (deleted_at IS NULL OR merged_into_id IN (SELECT id FROM subscribers WHERE tenant_id=? AND deleted_at IS NULL)) LIMIT 1`,
+        claimed ? [tenantId, leadId, claimed, tenantId] : [tenantId, leadId, tenantId]
       );
       if (!customer) {
         const error = new Error('لا يمكن تعليم الليد كمحوَّل قبل إنشاء العميل — استخدم مسار التحويل');

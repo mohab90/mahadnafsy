@@ -33,9 +33,15 @@ const { paymentEgpSql } = require('./paymentEgp');
 // clients table: the reconciliation screen did not return in 60 s at 11,600 converted leads and 30,000
 // clients. Written as the negation of «none of the three», NOT of it is NOT A AND NOT B AND NOT C, which it
 // does turn into anti-joins on lead_id, uq_subs_tenant_email and uq_subs_tenant_phone (0.19 s).
+//
+// A fourth link (17 Dec 2026): the lead's own file merged into a live one (lib/clientMerge.js). The merged file keeps its lead (the kept file has its own,
+// and a file holds one), so its lead read «converted, no customer» though the person is a customer under the kept file — the merge of 16 Dec made more.
+// One index lookup on (tenant_id, lead_id), then the kept file by its key.
 const LIVE_SUBSCRIBER_FOR_LEAD = `
   (NOT (NOT EXISTS (SELECT 1 FROM subscribers s
             WHERE s.tenant_id=l.tenant_id AND s.deleted_at IS NULL AND s.lead_id=l.id)
+   AND NOT EXISTS (SELECT 1 FROM subscribers s JOIN subscribers k ON k.id=s.merged_into_id AND k.tenant_id=s.tenant_id AND k.deleted_at IS NULL
+            WHERE s.tenant_id=l.tenant_id AND s.lead_id=l.id AND s.merged_into_id IS NOT NULL)
    AND NOT (l.email<>'' AND EXISTS (SELECT 1 FROM subscribers s
             WHERE s.tenant_id=l.tenant_id AND s.deleted_at IS NULL AND s.email=TRIM(l.email)))
    AND NOT (l.phone<>'' AND EXISTS (SELECT 1 FROM subscribers s
