@@ -145,9 +145,9 @@ const AppShell: React.FC = () => {
               <Route path="/consultations" element={lazyPage(<Consultations />)} />
               <Route path="/community" element={lazyPage(<Community />)} />
               {/* Each section and each event has its own address, to link to and share. */}
-              <Route path="/community/events/:slug" element={lazyPage(<CommunityEvent />)} />
               {/* An interactive quiz, each at its own address (18 Dec 2026). */}
               <Route path="/community/quiz/:slug" element={lazyPage(<CommunityQuiz />)} />
+              <Route path="/community/events/:slug" element={lazyPage(<CommunityEvent />)} />
               <Route path="/community/:section" element={lazyPage(<Community />)} />
               <Route path="/institute-gallery" element={lazyPage(<InstituteGallery />)} />
               <Route path="/instructors" element={lazyPage(<Instructors />)} />

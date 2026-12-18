@@ -26693,7 +26693,7 @@
    {
     "file": "admin/pages/dashboard/tabs/daqqi/useDaqqiRosterActions.ts",
     "must": {
-     "source": "mysqlAdmin\\.removeDaqqiAttendee\\(roundId, subscriberId\\)",
+     "source": "mysqlAdmin\\.removeDaqqiAttendee\\(roundId, subscriberId(, reason)?\\)",
      "flags": ""
     }
    }
