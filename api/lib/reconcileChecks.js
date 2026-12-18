@@ -321,8 +321,26 @@ const CHECKS = [
                JOIN bundle_courses bc ON bc.bundle_id=b.bundle_id AND bc.tenant_id=b.tenant_id
                WHERE b.subscriber_id=p.subscriber_id AND b.deleted_at IS NULL
                  AND b.status='paid' AND bc.course_id=p.course_id
+            )
+            -- 18 Dec 2026: of ten clients this reported, nine were not emergencies, and the one that was (paid in full, taken off in a bulk
+            -- reset) was lost among them. Not an emergency: the course's access ran out (the year it is sold for), or someone locked it while
+            -- the client still owes part of the agreed price. A paid course with no enrolment at all, or one taken off a client who paid it
+            -- in full, still is.
+            AND NOT EXISTS (
+              SELECT 1 FROM enrollments x
+               WHERE x.tenant_id=p.tenant_id AND x.subscriber_id=p.subscriber_id AND x.course_id=p.course_id
+                 AND x.expiry_date IS NOT NULL AND x.expiry_date <= NOW()
+            )
+            AND NOT (
+              EXISTS (SELECT 1 FROM enrollments x WHERE x.tenant_id=p.tenant_id AND x.subscriber_id=p.subscriber_id AND x.course_id=p.course_id AND x.status='revoked')
+              AND (SELECT SUM(n.amount) FROM payments n
+                    WHERE n.tenant_id=p.tenant_id AND n.subscriber_id=p.subscriber_id AND n.course_id=p.course_id
+                      AND n.deleted_at IS NULL AND n.status='paid' AND ${ITEM_PAYMENT_SQL.replace('p.payment_type', 'n.payment_type')})
+                  < (SELECT MAX(n.course_expected) FROM payments n
+                    WHERE n.tenant_id=p.tenant_id AND n.subscriber_id=p.subscriber_id AND n.course_id=p.course_id
+                      AND n.deleted_at IS NULL AND n.status IN ('paid','pending') AND ${ITEM_PAYMENT_SQL.replace('p.payment_type', 'n.payment_type')}) - 0.01
             )`,
-    hint: 'Paid for a course and enrolled in nothing at all — this customer can open none of what they bought.',
+    hint: 'Paid for a course and enrolled in nothing at all — this customer can open none of what they bought. A course whose access ran out, or one locked while part of the price is still owed, is not counted.',
   },
   {
     key: 'payment_course_differs_from_enrollment',

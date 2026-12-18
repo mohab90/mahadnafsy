@@ -125,3 +125,19 @@ test('a save of the client that names no courses closes none; one that names the
   await save({ changedFields: ['enrolledCourseIds'], enrolledCourseIds: [] });
   assert.deepEqual(await active('sub-pn-full'), []);
 });
+
+test('18 Dec 2026: a course whose year ran out, or locked while part of it is owed, is not an emergency; one taken off a client who paid it in full is', { skip }, async () => {
+  const before = await count('paid_course_no_access_at_all');
+  for (const id of ['sub-pn-expired', 'sub-pn-locked', 'sub-pn-lost']) await client(id);
+  // Paid in full a year ago; the year it is sold for is over.
+  await pay('pay-pn-expired', 'sub-pn-expired');
+  await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, enrolled_at, expiry_date, access_type, status) VALUES ('en-pn-expired', ?, 'sub-pn-expired', 'co-pn-1', NOW() - INTERVAL 13 MONTH, NOW() - INTERVAL 1 MONTH, 'full', 'revoked')", [T]);
+  // 300 of an agreed 1000, locked by the desk until the rest comes in.
+  await pay('pay-pn-locked', 'sub-pn-locked', { amount: 300 });
+  await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, enrolled_at, access_type, status, revoked_by) VALUES ('en-pn-locked', ?, 'sub-pn-locked', 'co-pn-1', NOW(), 'limited', 'revoked', 'st-pn-admin')", [T]);
+  assert.equal(await count('paid_course_no_access_at_all'), before, 'neither is an emergency');
+  // Paid in full, access still within its year, taken off in a bulk reset.
+  await pay('pay-pn-lost', 'sub-pn-lost');
+  await pool.query("INSERT INTO enrollments (id, tenant_id, subscriber_id, course_id, enrolled_at, expiry_date, access_type, status, revoked_by) VALUES ('en-pn-lost', ?, 'sub-pn-lost', 'co-pn-1', NOW(), NOW() + INTERVAL 8 MONTH, 'full', 'revoked', 'online-distribution')", [T]);
+  assert.equal(await count('paid_course_no_access_at_all'), before + 1, 'paid in full and locked out is');
+});
