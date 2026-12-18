@@ -321,8 +321,38 @@ const CHECKS = [
                JOIN bundle_courses bc ON bc.bundle_id=b.bundle_id AND bc.tenant_id=b.tenant_id
                WHERE b.subscriber_id=p.subscriber_id AND b.deleted_at IS NULL
                  AND b.status='paid' AND bc.course_id=p.course_id
+            )
+            -- 18 Dec 2026: of ten clients this reported, nine were not emergencies, and the one that was (paid in full, taken off in a bulk
+            -- reset) was lost among them. Not an emergency: the course's access ran out (the year it is sold for), or someone locked it while
+            -- the client still owes part of the agreed price. A paid course with no enrolment at all, or one taken off a client who paid it
+            -- in full, still is.
+            AND NOT EXISTS (
+              SELECT 1 FROM enrollments x
+               WHERE x.tenant_id=p.tenant_id AND x.subscriber_id=p.subscriber_id AND x.course_id=p.course_id
+                 AND x.expiry_date IS NOT NULL AND x.expiry_date <= NOW()
+            )
+            AND NOT (
+              EXISTS (SELECT 1 FROM enrollments x WHERE x.tenant_id=p.tenant_id AND x.subscriber_id=p.subscriber_id AND x.course_id=p.course_id AND x.status='revoked')
+              AND (SELECT SUM(n.amount) FROM payments n
+                    WHERE n.tenant_id=p.tenant_id AND n.subscriber_id=p.subscriber_id AND n.course_id=p.course_id
+                      AND n.deleted_at IS NULL AND n.status='paid' AND ${ITEM_PAYMENT_SQL.replace('p.payment_type', 'n.payment_type')})
+                  < (SELECT MAX(n.course_expected) FROM payments n
+                    WHERE n.tenant_id=p.tenant_id AND n.subscriber_id=p.subscriber_id AND n.course_id=p.course_id
+                      AND n.deleted_at IS NULL AND n.status IN ('paid','pending') AND ${ITEM_PAYMENT_SQL.replace('p.payment_type', 'n.payment_type')}) - 0.01
             )`,
-    hint: 'Paid for a course and enrolled in nothing at all — this customer can open none of what they bought.',
+    hint: 'Paid for a course and enrolled in nothing at all — this customer can open none of what they bought. A course whose access ran out, or one locked while part of the price is still owed, is not counted.',
+  },
+  {
+    key: 'test_account_active',
+    name: 'no account made for a test can sign in to the live system',
+    severity: 'warning',
+    // 18 Dec 2026: five accounts left by test runs (qa.*@example.com, a QA collection employee) could still sign in, two of them as staff.
+    // An address only a test uses: example.*, the test domains, or a qa.* mailbox.
+    sql: `SELECT COUNT(*) AS n FROM users u
+          WHERE u.is_active=1
+            AND (u.email LIKE '%@example.com' OR u.email LIKE '%@example.org' OR u.email LIKE '%@example.test' OR u.email LIKE '%@example.invalid'
+                 OR u.email LIKE '%@mahad.test' OR u.email LIKE '%@e2e.invalid' OR u.email LIKE 'qa.%@%' OR u.email LIKE '%+qa%@%')`,
+    hint: 'A test account is active on the live system: switch it off (users.is_active=0) — never test with a live login.',
   },
   {
     key: 'payment_course_differs_from_enrollment',

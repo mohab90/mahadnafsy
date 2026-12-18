@@ -23,7 +23,7 @@ const DAQQI_RULES: Array<[RegExp, string]> = [
   [/Cannot transfer an attendee after attendance has started/i,
     'لا يمكن نقل عميل بعد بدء تسجيل الحضور — سجل الروند يُحفظ كما هو.'],
   [/An attendee with attendance history cannot be removed/i,
-    'لا يمكن شطب عميل له سجل حضور من الروند.'],
+    'في عميل حضر محاضرات اتشال من القائمة — شيله من زرار «شيل من الروند» واكتب السبب.'],
   [/An archived client cannot be booked into a round/i,
     'العميل ده مؤرشف — رجّعه من الأرشيف الأول وبعدين سكّنه.'],
 ];

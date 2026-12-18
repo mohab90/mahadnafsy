@@ -29,6 +29,7 @@ const { dateOnlyInTimeZone } = require('./dates');
 const { isItemPaymentType } = require('./agreedPrice');
 const { syncCertificateRequest } = require('./certificatePayments');
 const { syncLeadDealValue } = require('./leadDealValue');
+const { settleRefundedItem } = require('./refundSettlement');
 
 // Money going back as a row of its own, negative, out of the box it leaves
 // from. Every figure in the system sums this column — the customer's paid
@@ -163,7 +164,9 @@ async function applyUnlinkedRefund({ subscriberId, item, refundAmount, refundCur
     note: `استرداد${reason ? ` — ${String(reason).slice(0, 180)}` : ''}`,
   });
   await syncLeadDealValue(conn, subscriberId, tenantId);
-  return { refundPaymentId, refunded: amount, partial: true };
+  // The course whose money is all back closes, the client leaves its rounds, and one left with nothing is «مسترد» (lib/refundSettlement.js).
+  const settlement = key ? await settleRefundedItem(conn, { tenantId, subscriberId, courseId: bundleId ? null : key, bundleId, actor }) : null;
+  return { refundPaymentId, refunded: amount, partial: true, settlement };
 }
 
 
@@ -529,7 +532,11 @@ async function applyRefundReversal({ paymentId, subscriberId, refundAmount, refu
 
     await syncLeadDealValue(conn, pay.subscriber_id, tenantId);
     await followPlans(refundedAmount);
+    const settlement = isItemPaymentType(pay.payment_type)
+      ? await settleRefundedItem(conn, { tenantId, subscriberId: pay.subscriber_id, courseId: pay.course_id || null, bundleId: pay.course_id ? null : (pay.bundle_id || null), actor })
+      : null;
     return {
+      settlement,
       paymentId: pay.id, refundPaymentId: refundId, partial: true,
       refunded: refundedAmount, remaining: Math.round((refundable - refundedAmount) * 100) / 100,
       fullyRefunded: refundable - refundedAmount <= 0.01,

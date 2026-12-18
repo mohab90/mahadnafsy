@@ -164,4 +164,4 @@ async function seatInOwnTransaction(pool, args) {
   }
 }
 
-module.exports = { assignToRoundReception, seatSubscriberInRound, seatInOwnTransaction };
+module.exports = { assignToRoundReception, seatSubscriberInRound, seatInOwnTransaction, seatRefusal };

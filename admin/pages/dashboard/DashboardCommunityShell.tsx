@@ -1,6 +1,6 @@
 import React from 'react';
 
-type CommunityAdminTab = 'pending' | 'posts' | 'library' | 'videos' | 'events' | 'comments';
+type CommunityAdminTab = 'pending' | 'posts' | 'library' | 'videos' | 'events' | 'quizzes' | 'comments';
 
 interface DashboardCommunityShellProps {
   active: boolean;
@@ -22,6 +22,7 @@ const communityTabs: Array<[CommunityAdminTab, string]> = [
   ['library', 'المكتبة 📚'],
   ['videos', 'الفيديوهات 🎬'],
   ['events', 'الفعاليات 📅'],
+  ['quizzes', 'الاختبارات 🧠'],
 ];
 
 export const DashboardCommunityShell: React.FC<DashboardCommunityShellProps> = ({
