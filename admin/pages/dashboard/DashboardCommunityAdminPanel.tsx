@@ -6,10 +6,11 @@ import type { CommunityEventItem, CommunityLibraryItem, CommunityPostItem, Commu
 import { useCommunityDrafts } from './hooks/useCommunityDrafts';
 import { confirmDialog } from '../../../shared/ui/confirmDialog';
 import { CommunityEventsAdmin } from './CommunityEventsAdmin';
+import { CommunityQuizzesAdmin } from './CommunityQuizzesAdmin';
 import { useSiteData, useEnsureSiteLists } from '../../context/SiteDataContext';
 import { cdnImg } from '../../../shared/img';
 
-type CommunityAdminTab = 'pending' | 'posts' | 'library' | 'videos' | 'events' | 'comments';
+type CommunityAdminTab = 'pending' | 'posts' | 'library' | 'videos' | 'events' | 'quizzes' | 'comments';
 
 interface Props {
   activeTab: string;
@@ -326,6 +327,8 @@ export function DashboardCommunityAdminPanel({
                   <CommunityEventsAdmin events={communityEvents} therapists={therapists}
                     addEvent={addCommunityEvent} updateEvent={updateCommunityEvent} deleteEvent={deleteCommunityEvent} />
                 )}
+
+                {communityAdminTab === 'quizzes' && <CommunityQuizzesAdmin />}
             </DashboardCommunityShell>
   );
 }

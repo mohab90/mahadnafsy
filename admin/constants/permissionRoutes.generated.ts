@@ -50,7 +50,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_community": {
     "read": 0,
-    "write": 9
+    "write": 11
   },
   "manage_consultations": {
     "read": 11,
@@ -69,7 +69,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 21
   },
   "manage_daqqi": {
-    "read": 26,
+    "read": 27,
     "write": 15
   },
   "manage_discounts": {
@@ -161,7 +161,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 1
   },
   "view_community": {
-    "read": 2,
+    "read": 4,
     "write": 0
   },
   "view_consultations": {

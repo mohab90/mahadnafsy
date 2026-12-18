@@ -192,6 +192,10 @@ const communityPostLimiter = limiter('community-post', {
 const eventRegistrationLimiter = limiter('event-registration', {
   windowMs: hour, max: 10, message: 'عدد كبير من التسجيلات، حاول بعد شوية',
 });
+// A community quiz sent (routes/communityQuizzes.js): a visitor retakes it a few times, a script does not fill the attempts table.
+const quizAttemptLimiter = limiter('quiz-attempt', {
+  windowMs: hour, max: 30, message: 'عدد كبير من المحاولات، حاول بعد شوية',
+});
 const imageProxyLimiter = limiter('image-proxy', {
   windowMs: minute, max: 600, message: retryMinute,
 });
@@ -224,6 +228,7 @@ module.exports = {
   uploadLimiter,
   communityPostLimiter,
   eventRegistrationLimiter,
+  quizAttemptLimiter,
   bulkOperationLimiter,
   imageProxyLimiter,
   aiLimiter,

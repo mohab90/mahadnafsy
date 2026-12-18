@@ -24,6 +24,7 @@ const BundleDetails = React.lazy(() => import('./pages/BundleDetails'));
 const Consultations = React.lazy(() => import('./pages/Consultations'));
 const PaymentSuccess = React.lazy(() => import('./pages/PaymentSuccess'));
 const ThankYou = React.lazy(() => import('./pages/ThankYou'));
+const CommunityQuiz = React.lazy(() => import('./pages/CommunityQuiz'));
 const Instructors = React.lazy(() => import('./pages/Instructors'));
 const InstructorDetails = React.lazy(() => import('./pages/InstructorDetails'));
 const AboutUs = React.lazy(() => import('./pages/AboutUs'));
@@ -145,6 +146,8 @@ const AppShell: React.FC = () => {
               <Route path="/community" element={lazyPage(<Community />)} />
               {/* Each section and each event has its own address, to link to and share. */}
               <Route path="/community/events/:slug" element={lazyPage(<CommunityEvent />)} />
+              {/* An interactive quiz, each at its own address (18 Dec 2026). */}
+              <Route path="/community/quiz/:slug" element={lazyPage(<CommunityQuiz />)} />
               <Route path="/community/:section" element={lazyPage(<Community />)} />
               <Route path="/institute-gallery" element={lazyPage(<InstituteGallery />)} />
               <Route path="/instructors" element={lazyPage(<Instructors />)} />
