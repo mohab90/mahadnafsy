@@ -45,8 +45,10 @@ test('Dokki attendance is an immutable session event, not a client-side counter 
 
 test('round edits cannot overwrite or remove persisted attendance history', () => {
   assert.match(route, /persistedAttendance/);
-  assert.match(route, /An attendee with attendance history cannot be removed from a round/);
-  assert.match(route, /Cannot transfer an attendee after attendance has started/);
+  // A whole-round save still cannot drop a client who sat lectures; they leave through «شيل من الروند» or a move, their seat kept on record (18 Dec 2026).
+  assert.match(route, /removedWithHistory[\s\S]{0,400}شيل من الروند/);
+  assert.match(route, /kind: 'MOVED'/);
+  assert.match(fs.readFileSync(path.join(root, 'api/lib/daqqiDeparture.js'), 'utf8'), /INSERT INTO daqqi_round_departures/);
   assert.doesNotMatch(route, /const attendedLectures = Number\(a\.attendedLectures/);
 });
 

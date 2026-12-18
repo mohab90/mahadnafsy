@@ -331,11 +331,12 @@ test('the reports earn a track\'s money once, split across its courses, not whol
 
 
 
-test('taking a client off a round asks first, and refuses one who has attendance', () => {
+test('taking a client off a round asks first, and one who has attendance needs a reason (18 Dec 2026)', () => {
   const route = read('api/routes/daqqi-rounds.js');
   const remove = route.slice(route.indexOf("router.delete('/api/admin/daqqi-rounds/:roundId/attendees/:subscriberId'"), route.indexOf("router.delete('/api/admin/daqqi-rounds/:id'"));
   assert.match(remove, /attended_lectures FROM daqqi_attendees[\s\S]{0,160}FOR UPDATE/);
-  assert.match(remove, /An attendee with attendance history cannot be removed from a round/);
+  assert.match(remove, /DEPARTURE_REASON_REQUIRED/);
+  assert.match(remove, /leaveRound\(conn/);
   const tab = read('admin/pages/dashboard/tabs/daqqi/useDaqqiRosterActions.ts');
   const handler = tab.slice(tab.indexOf('const handleRemoveAttendeeFromRound'), tab.indexOf('const handleDaqqiMarkAttendance'));
   assert.match(handler, /await confirmDialog\(`مسح /);

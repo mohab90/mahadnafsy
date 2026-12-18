@@ -5,6 +5,7 @@ import { calcCurrentLecture, getCurrentWeekKey } from './daqqiScheduleUtils';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
+import { promptDialog } from '../../../../../shared/ui/promptDialog';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -26,8 +27,16 @@ export function useDaqqiRosterActions({ daqqiRounds, doUpdateRound, bulkSetDaqqi
     const attendee = round?.attendees.find(a => a.subscriberId === subscriberId);
     // The last button in the row, one tap from «نقل»: asked before it is done.
     if (!await confirmDialog(`مسح ${attendee?.name || 'العميل'} من روند ${round?.code || ''}؟ بيفضل في «عملاء ${branchLabel}» ودفعاته زي ما هي.`)) return;
+    // One who sat lectures leaves with a reason (18 Dec 2026, «الفت ربيع»): the round keeps their attendance and a record of their seat.
+    const attended = Number(attendee?.attendedLectures || 0);
+    let reason = '';
+    if (attended > 0) {
+      const answer = await promptDialog({ title: 'سبب الشيل', message: `${attendee?.name || 'العميل'} حضر ${attended} محاضرة في الروند ده. حضوره هيفضل متسجل في الروند. ليه بيتشال؟`, placeholder: 'مثلاً: اتسكن غلط، اتنقل لميعاد تاني', confirmLabel: 'شيله من الروند' });
+      reason = String(answer || '').trim();
+      if (!reason) return;
+    }
     try {
-      await mysqlAdmin.removeDaqqiAttendee(roundId, subscriberId);
+      await mysqlAdmin.removeDaqqiAttendee(roundId, subscriberId, reason);
       bulkSetDaqqiRounds(daqqiRounds.map(r => (r.id === roundId
         ? { ...r, attendees: r.attendees.filter(a => a.subscriberId !== subscriberId) }
         : r)));

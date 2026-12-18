@@ -15,17 +15,19 @@ const paymentOf = async (tenantId, id) => (await pool.query(
   'SELECT subscriber_id, amount, currency, income_no, status, deleted_at FROM payments WHERE id = ? AND tenant_id = ? LIMIT 1', [id, tenantId]))[0][0] || null;
 const paymentName = p => `${money(p.amount, p.currency)}${p.income_no ? ` (إيصال رقم ${p.income_no})` : ''}`;
 const FIELDS = { name: 'الاسم', phone: 'الرقم', phone2: 'الرقم التاني', email: 'الإيميل', branch: 'الفرع', status: 'الحالة', clientStatus: 'المرحلة', assignedSalesId: 'السيلز', assignedCsId: 'مسئول التحصيل', notes: 'الملاحظات', nationality: 'الجنسية', nameEn: 'الاسم بالإنجليزي' };
+// A client who leaves a round after sitting lectures: how many, and that their attendance stays on that round (lib/daqqiDeparture.js).
+const sat = (body, which = '') => (Number(body?.attended) > 0 ? ` بعد ${Number(body.attended)} محاضرة — حضوره فاضل متسجل في الروند${which ? ` ${which}` : ''}` : '');
 const CONTACT = { call: 'مكالمة', whatsapp: 'واتساب', email: 'إيميل', meeting: 'مقابلة', note: 'ملاحظة', payment_followup: 'متابعة دفع' };
 
 // [method, path, (req, body, match) => { subscriberId, action, label } | null]
 const ACTS = [
   ['POST', /^\/api\/admin\/daqqi-rounds\/([^/]+)\/attendees$/, async (req, body) => (body?.ok && !body.alreadyBooked
     ? { subscriberId: req.body?.subscriberId, action: 'dokki_seated', label: `اتسكّن في روند ${body.code || await roundCode(req.tenantId, body.roundId)}` } : null)],
-  ['DELETE', /^\/api\/admin\/daqqi-rounds\/([^/]+)\/attendees\/([^/]+)$/, async (req, _body, m) => (
-    { subscriberId: decodeURIComponent(m[2]), action: 'dokki_unseated', label: `اتشال من روند ${await roundCode(req.tenantId, decodeURIComponent(m[1]))}` })],
-  ['POST', /^\/api\/admin\/daqqi-rounds\/transfer-attendee$/, async req => ({
+  ['DELETE', /^\/api\/admin\/daqqi-rounds\/([^/]+)\/attendees\/([^/]+)$/, async (req, body, m) => (
+    { subscriberId: decodeURIComponent(m[2]), action: 'dokki_unseated', label: `اتشال من روند ${await roundCode(req.tenantId, decodeURIComponent(m[1]))}${sat(body)}${body?.reason ? ` — ${String(body.reason).slice(0, 200)}` : ''}` })],
+  ['POST', /^\/api\/admin\/daqqi-rounds\/transfer-attendee$/, async (req, body) => ({
     subscriberId: req.body?.subscriberId, action: 'dokki_moved',
-    label: `اتنقل من روند ${await roundCode(req.tenantId, req.body?.fromRoundId)} لروند ${await roundCode(req.tenantId, req.body?.toRoundId)}` })],
+    label: `اتنقل من روند ${await roundCode(req.tenantId, req.body?.fromRoundId)} لروند ${await roundCode(req.tenantId, req.body?.toRoundId)}${sat(body, 'القديم')}` })],
   ['PATCH', /^\/api\/admin\/payments\/([^/]+)$/, async (req, body, m) => {
     const p = await paymentOf(req.tenantId, m[1]);
     return p && { subscriberId: p.subscriber_id, action: 'payment_corrected', label: `تعديل دفعة: ${paymentName(p)}${body?.mode === 'void' ? ' — اتلغت' : ''}` };
