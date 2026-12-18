@@ -38,6 +38,22 @@ const safeDocumentUrl = value => {
 };
 
 // A branch manager reaches the advances of their branch's staff, as they reach its leaves (lib/branchHr.js).
+// 18 Dec 2026, the owner: «تاب للسلفة اجمالى السلفة و المبلغ الى اندفع منها و المتبقى منها دا مهم جدا في الحسابات وضروي لما تكون سلفه طويله او قرض».
+// Money paid out only (DISBURSED, DEDUCTED), over everything the list's filter holds — never the page on screen: by currency, and what each employee still
+// owes. `fromSql` is the list's own FROM … WHERE (salary_advances a, staff s), so the figures and the rows are one reading. HR and the accounts read the same.
+async function advanceFigures(fromSql, params) {
+  const paid = 'SUM(LEAST(a.amount, COALESCE(a.recovered_amount,0)))';
+  const [[sums], [byStaff]] = await Promise.all([
+    pool.query(`SELECT a.currency, COUNT(*) AS n, SUM(a.amount) AS amount, ${paid} AS paid ${fromSql} AND a.status IN ('DISBURSED','DEDUCTED') GROUP BY a.currency`, params),
+    pool.query(`SELECT a.staff_id, s.name AS staff_name, a.currency, COUNT(*) AS n, SUM(a.amount) AS amount, ${paid} AS paid
+                ${fromSql} AND a.status IN ('DISBURSED','DEDUCTED') GROUP BY a.staff_id, s.name, a.currency
+                HAVING SUM(a.amount) - ${paid} > 0.005 ORDER BY SUM(a.amount) - ${paid} DESC LIMIT 200`, params),
+  ]);
+  const figure = row => ({ currency: row.currency || 'EGP', count: Number(row.n) || 0, amount: Number(row.amount) || 0, paid: Number(row.paid) || 0,
+    remaining: Math.max(0, Math.round(((Number(row.amount) || 0) - (Number(row.paid) || 0)) * 100) / 100) });
+  return { summary: sums.map(figure), owedByStaff: byStaff.map(row => ({ staffId: row.staff_id, staffName: row.staff_name, ...figure(row) })) };
+}
+
 router.get('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireHr('manage'), async (req, res) => {
   try {
     const { staff_id, status } = req.query;
@@ -62,11 +78,16 @@ router.get('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireAn
     const [rows] = await pool.query(`${sql} ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
     if (!paged) return res.json(rows);
     const from = s => s.slice(s.indexOf('FROM salary_advances a'));
-    const [[[total]], [byStatus]] = await Promise.all([
+    const [[[total]], [byStatus], figures] = await Promise.all([
       pool.query(`SELECT COUNT(*) AS n ${from(sql)}`, params),
       pool.query(`SELECT a.status AS status, COUNT(*) AS n ${from(reachSql)} GROUP BY a.status`, reachParams),
+      // Over the employee asked for, whatever status the list is filtered to: the totals are the advances' money, not the inbox's.
+      advanceFigures(from(reachSql) + (staff_id ? ' AND a.staff_id=?' : ''), staff_id ? [...reachParams, staff_id] : reachParams),
     ]);
-    res.json({ rows, total: Number(total.n) || 0, counts: Object.fromEntries(byStatus.map(row => [row.status, Number(row.n) || 0])) });
+    res.json({
+      rows, total: Number(total.n) || 0, counts: Object.fromEntries(byStatus.map(row => [row.status, Number(row.n) || 0])),
+      ...figures,
+    });
   } catch (e) { hrError(res, e); }
 });
 
@@ -161,7 +182,8 @@ router.get('/api/admin/finance/salary-advances', requireAuth, requireAdminOrStaf
       `SELECT a.status AS status, COUNT(*) AS n FROM salary_advances a JOIN staff s ON s.id=a.staff_id AND s.tenant_id=a.tenant_id
         WHERE a.tenant_id=? AND a.status IN ('APPROVED','DISBURSED','DEDUCTED')${branchSql} GROUP BY a.status`, reach);
     const counts = Object.fromEntries(byStatus.map(row => [row.status, Number(row.n) || 0]));
-    res.json({ rows, total: Object.values(counts).reduce((sum, n) => sum + n, 0), counts });
+    const figures = await advanceFigures(`FROM salary_advances a JOIN staff s ON s.id=a.staff_id AND s.tenant_id=a.tenant_id WHERE a.tenant_id=?${branchSql}`, reach);
+    res.json({ rows, total: Object.values(counts).reduce((sum, n) => sum + n, 0), counts, ...figures });
   } catch (e) {
     logger.error('[finance/salary-advances]', e.message);
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error', code: e.code });
