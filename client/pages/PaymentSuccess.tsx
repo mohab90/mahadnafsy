@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle, Home, MessageCircle, Upload, Clock, LayoutDashboard, Receipt, XCircle, CreditCard, Loader2, PlayCircle } from 'lucide-react';
 import { instituteWhatsApp } from '../../shared/links/whatsappLink';
 import { useSiteData } from '../context/SiteDataContext';
 import { setCanonical } from '../lib/useSeo';
 import { purchaseFromReturn, trackPurchase } from '../lib/tracking';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
+import { THANK_YOU_PATHS } from '../lib/thankYou';
 
 /**
  * Where a customer lands after paying — by card or by transfer.
@@ -87,6 +88,7 @@ const PaymentSuccess: React.FC = () => {
   const { content } = useSiteData();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
   // Paymob sends success=true/false; arriving with neither means this is the
   // manual checkout's own confirmation, which is what the page always was.
   const paymobResult = searchParams.get('success');
@@ -106,11 +108,11 @@ const PaymentSuccess: React.FC = () => {
   }, [playHref, navigate]);
 
   useEffect(() => {
-    setCanonical('/success', true);
+    setCanonical(pathname, true);
     document.title = outcome === 'declined'
       ? 'لم تتم عملية الدفع | معهد الدراسات النفسية'
       : 'تم استلام طلبك | معهد الدراسات النفسية';
-  }, [outcome]);
+  }, [outcome, pathname]);
 
   // The ad's Purchase, once the order itself is paid — not on the redirect's say-so: ?success=true is a query string anyone can type, and it arrives before the
   // verified callback. Its id is the order's, the one the server's copy carries when that callback lands, so Meta counts the two once
@@ -120,6 +122,13 @@ const PaymentSuccess: React.FC = () => {
     const purchase = purchaseFromReturn(searchParams);
     if (purchase) trackPurchase(purchase);
   }, [outcome, searchParams, tracked.state]);
+
+  // Each ending has its own address (lib/thankYou.ts): a card payment the callback marked paid is /thank-you/payment, a subscription sent to pay by
+  // transfer is /thank-you/subscription. A declined card, or one still being confirmed, stays where it is — an ad must not count it as paid.
+  const thanksAt = outcome === 'card' && tracked.state === 'paid' ? THANK_YOU_PATHS.payment : outcome === 'transfer' ? THANK_YOU_PATHS.subscription : '';
+  useEffect(() => {
+    if (thanksAt && pathname !== thanksAt) navigate(`${thanksAt}${search}`, { replace: true });
+  }, [thanksAt, pathname, search, navigate]);
 
   const whatsapp = instituteWhatsApp(content);
 

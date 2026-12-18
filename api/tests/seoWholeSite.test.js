@@ -182,7 +182,9 @@ test('the pages of one visitor say noindex, and a certificate\'s own page does t
     ['client/pages/Enrollment.tsx', "path: '/enroll', noindex: true"],
     ['client/pages/UserDashboard.tsx', "path: '/my-account', noindex: true"],
     ['client/pages/StandalonePayment.tsx', "setCanonical('/pay', true)"],
-    ['client/pages/PaymentSuccess.tsx', "setCanonical('/success', true)"],
+    // /success and the payment's and subscription's thank-you pages (18 Dec 2026) are one page, noindex at whichever address it is on.
+    ['client/pages/PaymentSuccess.tsx', 'setCanonical(pathname, true)'],
+    ['client/pages/ThankYou.tsx', 'setCanonical(THANK_YOU_PATHS.registration, true)'],
     ['client/pages/TicketRating.tsx', "setCanonical('/ticket-rating', true)"],
     ['client/pages/ConsultationRating.tsx', "setCanonical('/consultation-rating', true)"],
     ['client/pages/ConsultationReschedule.tsx', "setCanonical('/consultation-reschedule', true)"],
