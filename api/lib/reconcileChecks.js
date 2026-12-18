@@ -343,6 +343,18 @@ const CHECKS = [
     hint: 'Paid for a course and enrolled in nothing at all — this customer can open none of what they bought. A course whose access ran out, or one locked while part of the price is still owed, is not counted.',
   },
   {
+    key: 'test_account_active',
+    name: 'no account made for a test can sign in to the live system',
+    severity: 'warning',
+    // 18 Dec 2026: five accounts left by test runs (qa.*@example.com, a QA collection employee) could still sign in, two of them as staff.
+    // An address only a test uses: example.*, the test domains, or a qa.* mailbox.
+    sql: `SELECT COUNT(*) AS n FROM users u
+          WHERE u.is_active=1
+            AND (u.email LIKE '%@example.com' OR u.email LIKE '%@example.org' OR u.email LIKE '%@example.test' OR u.email LIKE '%@example.invalid'
+                 OR u.email LIKE '%@mahad.test' OR u.email LIKE '%@e2e.invalid' OR u.email LIKE 'qa.%@%' OR u.email LIKE '%+qa%@%')`,
+    hint: 'A test account is active on the live system: switch it off (users.is_active=0) — never test with a live login.',
+  },
+  {
     key: 'payment_course_differs_from_enrollment',
     name: 'a paid course payment names the course the customer is actually in',
     // A warning, not a critical, and deliberately so: every instance found was
