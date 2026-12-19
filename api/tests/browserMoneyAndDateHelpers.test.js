@@ -59,10 +59,10 @@ test('the discounts the marketing screen sets apply when they are sane and fall 
   assert.deepEqual(rates(undefined), enrollment.DEFAULT_RATES);
   assert.deepEqual(rates({ 'enroll.cashDiscountPercent': '20', 'enroll.installDiscountPercent': '10%' }), { cash: 0.2, install: 0.1, first: 0.25 });
   assert.equal(rates({ 'enroll.cashDiscountPercent': '0' }).cash, 0, 'zero is a real setting: no discount');
-  for (const typo of ['150', '-5', 'abc', '', '   ', '60.5']) {
+  for (const typo of ['150', '-5', 'abc', '', '   ', '50.5', '60']) {
     assert.equal(rates({ 'enroll.cashDiscountPercent': typo }).cash, 0.15, `«${typo}» must not give a course away`);
   }
-  assert.equal(rates({ 'enroll.cashDiscountPercent': '60' }).cash, 0.6, 'the ceiling itself is allowed');
+  assert.equal(rates({ 'enroll.cashDiscountPercent': '50' }).cash, 0.5, 'the ceiling itself (the owner\'s 50% cap) is allowed');
   const custom = rates({ 'enroll.cashDiscountPercent': '30', 'enroll.installDiscountPercent': '0' });
   assert.equal(enrollment.amountDueNow(1000, 'cash', custom), 700);
   assert.equal(enrollment.installmentTotal(1000, custom), 1000);

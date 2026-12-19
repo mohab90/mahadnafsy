@@ -15,7 +15,13 @@
 
 const { MAX_OFFER_DISCOUNT_PERCENT, lowestPrice } = require('./discountCap');
 
-const PERCENT_KEYS = Object.freeze({ 'home.offer.discountPercent': 'خصم العرض', 'popup.discountPercent': 'خصم البوب أب' });
+const PERCENT_KEYS = Object.freeze({
+  'home.offer.discountPercent': 'خصم العرض',
+  'popup.discountPercent': 'خصم البوب أب',
+  // The cash and instalment discounts (التسويق ← الخصومات): lib/enrollmentPricing.js ignores a stored value over the cap, so saving one is refused.
+  'enroll.cashDiscountPercent': 'خصم الكاش',
+  'enroll.installDiscountPercent': 'خصم التقسيط',
+});
 const OFFER_CURRENCIES = Object.freeze(['EGP', 'SAR', 'USD']);
 
 const num = value => {

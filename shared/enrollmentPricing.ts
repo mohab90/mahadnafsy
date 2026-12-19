@@ -13,6 +13,8 @@
  * settings now — `enroll.cashDiscountPercent` and `enroll.installDiscountPercent` in the site
  * content, edited in التسويق ← الخصومات. These constants are what applies until somebody sets them.
  */
+import { MAX_OFFER_DISCOUNT_PERCENT } from './siteOffers';
+
 export const CASH_DISCOUNT = 0.15;      // paid in full, immediate full access
 export const INSTALL_DISCOUNT = 0.07;   // off the base price when paying in instalments
 export const INSTALL_FIRST_PCT = 0.25;  // the first instalment, as a share of the discounted total
@@ -21,8 +23,8 @@ export type PayMode = 'cash' | 'installment';
 type EnrollmentRates = { cash: number; install: number; first: number };
 
 export const DEFAULT_RATES: EnrollmentRates = { cash: CASH_DISCOUNT, install: INSTALL_DISCOUNT, first: INSTALL_FIRST_PCT };
-/** The most a discount can be set to — a typo of «150» must not give a course away. */
-export const MAX_DISCOUNT_PERCENT = 60;
+/** The most a discount can be set to: the owner's cap on every discount (shared/siteOffers.ts, the server's api/lib/discountCap.js). */
+export const MAX_DISCOUNT_PERCENT = MAX_OFFER_DISCOUNT_PERCENT;
 
 const percentOf = (value: unknown, fallback: number): number => {
   const text = String(value ?? '').trim();

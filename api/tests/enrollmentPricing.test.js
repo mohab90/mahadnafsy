@@ -51,8 +51,9 @@ test('marketing can set the cash and instalment rates, and the charge follows', 
 
 test('a blank or out-of-range rate keeps the default', () => {
   const { enrollmentRates, MAX_DISCOUNT_PERCENT } = require('../lib/enrollmentPricing');
-  assert.equal(MAX_DISCOUNT_PERCENT, 60);
-  for (const bad of ['', 'abc', '-5', '61', '100']) {
+  // The owner's one cap on every discount (lib/discountCap.js), not a figure of its own.
+  assert.equal(MAX_DISCOUNT_PERCENT, require('../lib/discountCap').MAX_OFFER_DISCOUNT_PERCENT);
+  for (const bad of ['', 'abc', '-5', '51', '61', '100']) {
     const rates = enrollmentRates({ 'enroll.cashDiscountPercent': bad, 'enroll.installDiscountPercent': bad });
     assert.equal(rates.cash, CASH_DISCOUNT, `cash ${bad}`);
     assert.equal(rates.install, INSTALL_DISCOUNT, `install ${bad}`);

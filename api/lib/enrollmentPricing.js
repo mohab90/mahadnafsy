@@ -19,8 +19,9 @@ const INSTALL_DISCOUNT = 0.07;   // off the base price when paying in instalment
 const INSTALL_FIRST_PCT = 0.25;  // the first instalment, as a share of the discounted total
 
 const DEFAULT_RATES = Object.freeze({ cash: CASH_DISCOUNT, install: INSTALL_DISCOUNT, first: INSTALL_FIRST_PCT });
-// The most a discount can be set to — a typo of «150» must not give a course away.
-const MAX_DISCOUNT_PERCENT = 60;
+// The most a discount can be set to: the owner's cap on every discount (lib/discountCap.js, «اقصى خصم ٥٠٪», 15 Dec 2026). It was its own 60
+// here (and in shared/enrollmentPricing.ts), so the cash and instalment discounts alone could pass the cap every other discount keeps.
+const { MAX_OFFER_DISCOUNT_PERCENT: MAX_DISCOUNT_PERCENT } = require('./discountCap');
 
 const percentOf = (value, fallback) => {
   const text = String(value ?? '').trim();

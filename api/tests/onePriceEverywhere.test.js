@@ -112,3 +112,21 @@ test('the dashboard and the site use the same discount cap the server prices wit
   const { MAX_OFFER_DISCOUNT_PERCENT } = require('../lib/discountCap');
   assert.match(shared, new RegExp(`export const MAX_OFFER_DISCOUNT_PERCENT = ${MAX_OFFER_DISCOUNT_PERCENT};`));
 });
+
+// Guard (ت2 in docs/ROOT_FIXES_HANDOFF_AR.md): the cash and instalment discounts once had their own cap of 60 in the two enrollmentPricing files.
+// The cap lives in lib/discountCap.js and its browser twin shared/siteOffers.ts; the pricing files take it from there and hold no figure of their own.
+test('the cash and instalment discount cap is the one discount cap, on both sides', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const server = fs.readFileSync(path.join(__dirname, '../lib/enrollmentPricing.js'), 'utf8');
+  const browser = fs.readFileSync(path.join(__dirname, '../../shared/enrollmentPricing.ts'), 'utf8');
+  assert.match(server, /require\('\.\/discountCap'\)/);
+  assert.match(browser, /from '\.\/siteOffers'/);
+  assert.doesNotMatch(server, /MAX_DISCOUNT_PERCENT\s*=\s*\d/);
+  assert.doesNotMatch(browser, /MAX_DISCOUNT_PERCENT\s*=\s*\d/);
+  const { percentError } = require('../lib/offerContentInput');
+  assert.match(percentError({}, { 'enroll.cashDiscountPercent': '55' }), /خصم الكاش/);
+  assert.match(percentError({}, { 'enroll.installDiscountPercent': '51' }), /خصم التقسيط/);
+  assert.equal(percentError({}, { 'enroll.cashDiscountPercent': '50' }), null);
+  assert.equal(percentError({ 'enroll.cashDiscountPercent': '55' }, { 'enroll.cashDiscountPercent': '55' }), null);
+});
