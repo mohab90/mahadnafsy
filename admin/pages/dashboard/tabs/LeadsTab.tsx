@@ -17,7 +17,7 @@ import { DEFAULT_SOURCES } from './crmConstants';
 import { useLeadSubTab } from './leads/useLeadSubTab';
 import type { SubTabKey } from './leads/LeadSubTabs';
 import type { ConvertLeadModalState } from './leads/ConvertLeadModal';
-import { useLeadPerformanceData, useRepRevenue } from './leads/useLeadPerformanceData';
+import { useLeadPerformanceData, useRepRevenue, useRepTargetLines } from './leads/useLeadPerformanceData';
 import { useServerLeadTable } from './leads/useServerLeadTable';
 import { useLeadFilteringData } from './leads/useLeadFilteringData';
 import { useLeadQuickCommunication } from './leads/useLeadQuickCommunication';
@@ -83,7 +83,7 @@ const LeadSectionFallback = () => (
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLoading, fetchSalesData, setActiveTab: setActiveDashboardTab, branchFilter: workspaceBranchFilter, performanceOnly = false }: LeadsTabProps) {
   const {
-    leadStats, staffMembers, courses, bundles, updateLead, addLead,
+    leadStats, refreshLeadStats, staffMembers, courses, bundles, updateLead, addLead,
     reloadLeads, reloadSubscribers, deleteLead, addSubscriber, updateSubscriber,
     authUser, isAdmin, recordSubscriberPayment, recordSubscriberReceipt, bulkRedistributeLeads,
     currentStaff: contextStaff,
@@ -175,6 +175,8 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
   }, [showActionsMenu]);
 
   const { salesTargets, saveSalesTargets } = useSalesTargetsStorage(targetMonth);
+  // The per-rep leads and conversions, the funnel and the charts read the server's lead totals: ask for them when the screen opens.
+  useEffect(() => { void refreshLeadStats(); }, [refreshLeadStats]);
 
 
   // ── Extra state (payment / convert / FB / CRM contact) ──────────────────
@@ -361,7 +363,8 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
   }, [workspaceBranchFilter]);
 
   const repRevenue = useRepRevenue(targetMonth, performanceOnly);
-  const { salesPerformance, commsByRep } = useLeadPerformanceData(salesReps, repRevenue, salesTargets, targetMonth, leadStats);
+  const targetLines = useRepTargetLines(targetMonth, performanceOnly);
+  const { salesPerformance, commsByRep } = useLeadPerformanceData(salesReps, repRevenue, salesTargets, targetMonth, leadStats, targetLines);
 
   // The CRM header's «N ليد»: every lead the caller sees, the server's count (it left out the online sources and read 0 over 20,679 leads, L17).
   const leadTotal = leadStats ? leadStats.total : null;
