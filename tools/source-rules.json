@@ -10975,7 +10975,7 @@
    {
     "file": "client/components/home/OfferSpotlight.tsx",
     "must": {
-     "source": "value=\"daqqi\"",
+     "source": "CUSTOMER_BRANCH_CHOICES\\.map\\(b => <option key=\\{b\\.id\\} value=\\{b\\.id\\} disabled=\\{!b\\.open\\}>",
      "flags": ""
     }
    }
@@ -15990,12 +15990,12 @@
    {
     "file": "api/routes/management-reports.js",
     "must": {
-     "source": "'\\/api\\/admin\\/reports\\/teams\\/:team', requireAuth, requireAdminOrStaff,\\s*requireAnyPermission\\('manage_sales_team', 'view_perf_online', 'view_perf_cx', 'view_perf_daqqi'\\)",
+     "source": "'\\/api\\/admin\\/reports\\/teams\\/:team', requireAuth, requireAdminOrStaff,\\s*requireAnyPermission\\(\\.\\.\\.ANY_TEAM_READER\\)",
      "flags": ""
     }
    },
    {
-    "file": "api/routes/management-reports.js",
+    "file": "api/lib/teamReportReaders.js",
     "must": {
      "source": "support: \\['manage_sales_team', 'view_perf_cx'\\]",
      "flags": ""
@@ -16142,7 +16142,7 @@
     }
    },
    {
-    "file": "api/routes/misc/teamHub.js",
+    "file": "api/lib/teamReportReaders.js",
     "must": {
      "source": "marketing: \\['manage_channel_settings'\\]",
      "flags": ""
@@ -32079,15 +32079,8 @@
    },
    {
     "file": "admin/pages/Auth.tsx",
-    "must": {
-     "source": "else\\s*\\{[\\s\\S]{0,900}await mysqlAuth\\.register\\(",
-     "flags": ""
-    }
-   },
-   {
-    "file": "admin/pages/Auth.tsx",
-    "must": {
-     "source": "await mysqlAuth\\.register\\([\\s\\S]{0,700}setNotice\\(\\{ type: 'success'",
+    "mustNot": {
+     "source": "mysqlAuth\\.register\\(",
      "flags": ""
     }
    }
@@ -32572,15 +32565,7 @@
     "file": "client/components/home/OfferSpotlight.tsx",
     "code": true,
     "must": {
-     "source": "value=\"daqqi\"",
-     "flags": ""
-    }
-   },
-   {
-    "file": "client/components/home/OfferSpotlight.tsx",
-    "code": true,
-    "must": {
-     "source": "value=\"tagamoa\"",
+     "source": "CUSTOMER_BRANCH_CHOICES\\.map\\(b => <option key=\\{b\\.id\\} value=\\{b\\.id\\} disabled=\\{!b\\.open\\}>",
      "flags": ""
     }
    },
