@@ -2,6 +2,7 @@ import { Plus, X } from 'lucide-react';
 import { Modal } from '../../../../shared/ui/Modal';
 import { cairoDateOnly } from '../../../../shared/cairoDate';
 import { WhyDisabled } from '../../../components/WhyDisabled';
+import { newSubscriberPrice } from '../../../lib/newSubscriberPrice';
 
 /**
  * «مشترك جديد» — one form for the management, the collection accounts and the Dokki desk.
@@ -30,7 +31,7 @@ export const blankNewSubscriber = (): NewSubscriberDraft => ({
   date: cairoDateOnly(), transactionId: '', note: '', referredBy: '', courses: [blankCourse()],
 });
 
-type CourseOption = { id: string; title: string; titleAr?: string };
+type CourseOption = { id: string; title: string; titleAr?: string; price?: { EGP?: number; SAR?: number; USD?: number } | null };
 
 export function NewSubscriberModal({ variant, branchLabel = '', poundsOnly = false, draft, setDraft, courses, bundles, paymentBoxes, saving, lockPrice = false, onSubmit, onClose }: {
   variant: 'account' | 'booking';
@@ -154,6 +155,20 @@ export function NewSubscriberModal({ variant, branchLabel = '', poundsOnly = fal
               </div>
             ))}
             {!account && <p className="text-[11px] text-gray-400">كورس تاني للعميل ده بيتسجل من «حجز / دفعة» بعد ما يتضاف.</p>}
+            {(() => {
+              // The price the save books it at, before it is saved (lib/newSubscriberPrice.ts — the same rule the save sends).
+              const first = draft.courses[0];
+              if (!first?.courseId) return null;
+              const item = first.courseId.startsWith('bundle:') ? bundles.find(b => b.id === first.courseId.slice(7)) : courses.find(c => c.id === first.courseId);
+              const shown = newSubscriberPrice(item, draft.currency, lockPrice ? {} : first);
+              return (
+                <p className="text-xs font-bold text-gray-700" data-testid="new-subscriber-price">
+                  {shown.price > 0
+                    ? <>سعر الكورس{branchLabel ? ` (${branchLabel})` : ''}: {shown.price.toLocaleString('ar-EG-u-nu-latn')} {draft.currency}{shown.source !== 'catalogue' && shown.list > 0 ? <span className="font-normal text-gray-400"> — سعره في السيستم {shown.list.toLocaleString('ar-EG-u-nu-latn')}</span> : null}</>
+                    : <span className="text-amber-700">الكورس ده ملوش سعر بالـ{draft.currency} — اكتب السعر المخصص</span>}
+                </p>
+              );
+            })()}
           </div>
         </div>
 

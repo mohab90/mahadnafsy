@@ -49,12 +49,16 @@ router.get('/api/admin/site-price', requireAuth, requireAdminOrStaff, requireAny
     const itemId = String(req.query.itemId || '').trim();
     const currency = String(req.query.currency || 'EGP').toUpperCase();
     if (!['course', 'bundle'].includes(type) || !itemId || !CURRENCIES.includes(currency)) return res.status(400).json({ error: 'itemType, itemId and currency required' });
+    // The Egypt site has two prices (lib/egyptianPricing.js): a non-Egyptian resident's list price and an Egyptian's, lower. Quoted with no audience this read the
+    // non-Egyptian one (4,800 list, 4,320 cash / 4,560 instalments) beside a Dokki client's 3,800 (the Egyptian catalogue price) — two prices for one course
+    // (18 Dec 2026 live test). The desk asks for its client's: audience=foreign for a non-Egyptian resident, else the Egyptian price.
+    const egyptian = String(req.query.audience || 'egyptian').toLowerCase() !== 'foreign';
     const context = await loadPricingContext(pool, tenantId);
-    const quote = mode => resolveEffectivePrice(pool, { type, itemId, currency, tenantId, payMode: mode, context });
+    const quote = mode => resolveEffectivePrice(pool, { type, itemId, currency, tenantId, payMode: mode, context, egyptian });
     const [cash, installment] = await Promise.all([quote('cash'), quote('installment')]);
     if (!cash || !installment) return res.json({ list: null, cash: null, installment: null, currency });
     res.json({
-      list: cash.base, currency,
+      list: cash.base, currency, audience: cash.egyptian ? cash.egyptian.audience : null,
       cash: { price: cash.dueNow, discountPercent: Math.round(context.rates.cash * 100) },
       installment: { price: installment.planTotal, firstPayment: installment.dueNow, discountPercent: Math.round(context.rates.install * 100) },
     });

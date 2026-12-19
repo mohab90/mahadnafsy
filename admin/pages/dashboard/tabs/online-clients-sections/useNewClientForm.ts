@@ -1,3 +1,4 @@
+import { newSubscriberPrice } from '../../../../lib/newSubscriberPrice';
 import { useState } from 'react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { blankPaymentDraft, type PaymentDraft } from '../../../../components/PaymentModal';
@@ -104,16 +105,14 @@ export function useNewClientForm({ notify, physicalBranchKey, newClientBranch, i
     const first = d.courses[0];
     const lockedPrice = isCollectionStaff && !isDaqqiClientsTab;
     // The price the booking expects: the one typed, or the list price less the discount — never for a locked desk.
+    // The same rule the form shows (lib/newSubscriberPrice.ts): with nothing typed the server takes the catalogue's price, so none is sent.
     let expected = 0;
     if (first?.courseId && !lockedPrice) {
-      if (Number(first.customPrice) > 0) expected = Number(first.customPrice);
-      else if (Number(first.discount) > 0) {
-        const item = first.courseId.startsWith('bundle:')
-          ? bundles.find(b => b.id === first.courseId.slice(7)) : courses.find(c => c.id === first.courseId);
-        const list = Number(item?.price?.[d.currency]) || 0;
-        if (!list) { notify('error', 'مفيش سعر للكورس ده بالعملة دي — اكتب السعر المخصص بدل الخصم.'); return; }
-        expected = Math.round(list * (1 - Math.min(100, Number(first.discount)) / 100));
-      }
+      const item = first.courseId.startsWith('bundle:')
+        ? bundles.find(b => b.id === first.courseId.slice(7)) : courses.find(c => c.id === first.courseId);
+      const priced = newSubscriberPrice(item, d.currency, first);
+      if (Number(first.discount) > 0 && priced.source === 'none') { notify('error', 'مفيش سعر للكورس ده بالعملة دي — اكتب السعر المخصص بدل الخصم.'); return; }
+      if (priced.source === 'custom' || priced.source === 'discount') expected = priced.price;
     }
     const draft: PaymentDraft = {
       ...blankPaymentDraft({ branch: newClientBranch, currency: d.currency }),

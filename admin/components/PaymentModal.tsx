@@ -288,7 +288,7 @@ const PaymentModal: React.FC<PaymentModalProps> = (props) => {
           {isCourse && d.courseId && sitePrice?.cash && sitePrice.installment && (
             <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2.5" data-testid="site-price">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-extrabold text-emerald-800">🌐 سعر الموقع للكورس ده:</span>
+                <span className="font-extrabold text-emerald-800">🌐 سعر الموقع للكورس ده{sitePrice.audience === 'foreign' ? ' (لغير المصريين المقيمين في مصر)' : sitePrice.audience === 'egyptian' ? ' (للمصريين)' : ''}:</span>
                 {([
                   { label: 'كاش', price: sitePrice.cash.price, pct: sitePrice.cash.discountPercent, note: 'سعر الموقع — كاش' },
                   { label: 'تقسيط', price: sitePrice.installment.price, pct: sitePrice.installment.discountPercent, note: 'سعر الموقع — تقسيط' },

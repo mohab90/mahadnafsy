@@ -242,7 +242,10 @@ export function usePaymentModalModel({
   const _amtPaid = Number(d.amount) || 0;
   // The price the site shows for this course, for cash and for instalments, proposed to the desk. «السعر الرسمي السيستم طبعا» (4 Dec 2026): the reference is
   // the system's price, so only a price below it asks for a reason (belowOfficial), never a price that differs from the site's.
-  const sitePrice = useSitePrice(d.paymentType === 'course' ? d.courseId : '', d.currency);
+  // The client's own price on the site: a non-Egyptian resident (the desk's pick, the tier, or the client's file) is quoted the non-Egyptian price, anyone else the Egyptian one.
+  const siteAudience: 'egyptian' | 'foreign' = String(d.priceTier || '').endsWith('_FOREIGN') || String(d.certNationality || money?.nationality || '').toLowerCase() === 'non_egyptian_egypt'
+    ? 'foreign' : 'egyptian';
+  const sitePrice = useSitePrice(d.paymentType === 'course' ? d.courseId : '', d.currency, siteAudience);
   // «اي حجز جديد لعميل جديد غير السعر الرسمي بتاع الكورس يبقي اجباري يدخل سبب الخصم» (3 Dec 2026): a client with no money yet, booked below the branch's own
   // price, says why — the server refuses it without (DISCOUNT_REASON_REQUIRED) and keeps the reason on the payment.
   // What the client has paid is the server's (GET /admin/clients/:id/money), never summed from rows here.

@@ -81,6 +81,8 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
           ) : (
             <div className="flex flex-wrap gap-x-3 text-gray-800">
               <span>{row.nameAr || '—'}</span>
+              {/* A separator in the text itself: two bare spans read «تجربة كلود الأولTEST QA Claude One» wherever the text is copied or read out (18 Dec 2026). */}
+              {row.nameEn && <span className="text-gray-300"> · </span>}
               {row.nameEn && <span className="text-gray-500" dir="ltr">{row.nameEn}</span>}
               {row.nameEn && <EnglishNameSourceBadge source={row.nameEnSource} onCorrect={canManage ? onEdit : undefined} />}
             </div>
