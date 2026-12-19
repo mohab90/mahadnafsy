@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ExternalLink, MessageCircle } from 'lucide-react';
 
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
 import { fmtDate } from './inboxModel';
 
@@ -86,13 +87,17 @@ export function ConversationsSection({ notify, archived, department, owner, sear
       setBusy('');
     }
   };
-  const forwardTo = (row: Conversation, staffId: string) => {
+  // A pick in the row's list moves the chat at once — one mis-tap reassigned a conversation (live test, 17 Dec 2026), so each asks first. The select
+  // stays on the chat's own value until the answer is yes (it is controlled by the row).
+  const forwardTo = async (row: Conversation, staffId: string) => {
     if (!staffId || staffId === row.assigned_staff_id) return;
     const name = agents.find(agent => agent.id === staffId)?.name || '';
+    if (!await confirmDialog({ title: 'تحويل المحادثة', message: `تحوّل محادثة ${row.display_name || ''} لـ${name || 'الموظف ده'}؟`, confirmLabel: 'حوّل', tone: 'normal' })) return;
     void act(row, 'assign', { staffId }, `اتحولت لـ${name}`);
   };
-  const moveTo = (row: Conversation, key: string) => {
+  const moveTo = async (row: Conversation, key: string) => {
     if (!key || key === row.department) return;
+    if (!await confirmDialog({ title: 'تحويل المحادثة', message: `تحوّل محادثة ${row.display_name || ''} لقسم ${departments[key] || key}؟`, confirmLabel: 'حوّل', tone: 'normal' })) return;
     void act(row, 'department', { department: key }, `اتحولت لقسم ${departments[key] || key}`);
   };
 
@@ -136,13 +141,13 @@ export function ConversationsSection({ notify, archived, department, owner, sear
                       {row.unread_count > 0 && <span className="text-[10px] font-bold text-rose-600">{row.unread_count} مش مقروءة</span>}
                     </td>
                     <td data-cell="department" data-cap="القسم" className="px-3 py-2">
-                      <select value={row.department} disabled={working} onChange={event => moveTo(row, event.target.value)} className={selectCls} aria-label="حوّل لقسم">
+                      <select value={row.department} disabled={working} onChange={event => { void moveTo(row, event.target.value); }} className={selectCls} aria-label="حوّل لقسم">
                         {Object.entries(departments).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                       </select>
                     </td>
                     <td data-cell="owner" data-cap="المسئول" className="px-3 py-2">
                       {seesAll || row.assigned_staff_id ? (
-                        <select value={row.assigned_staff_id || ''} disabled={working} onChange={event => forwardTo(row, event.target.value)} className={selectCls} aria-label="حوّل لموظف">
+                        <select value={row.assigned_staff_id || ''} disabled={working} onChange={event => { void forwardTo(row, event.target.value); }} className={selectCls} aria-label="حوّل لموظف">
                           <option value="" disabled>مش مستلمة</option>
                           {agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
                         </select>

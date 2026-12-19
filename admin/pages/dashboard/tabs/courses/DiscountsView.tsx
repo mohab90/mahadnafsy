@@ -277,7 +277,7 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
                         <td className="py-3">
                           <div className="flex gap-2">
                             <button onClick={() => startEdit(d)} className="px-3 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-xs font-bold transition">تعديل</button>
-                            <button disabled={discountSaving} onClick={() => void mutateDiscount(() => updateDiscount({ ...d, active: !d.active }))}
+                            <button disabled={discountSaving} onClick={async () => { if (await confirmDialog({ message: d.active ? 'توقف الخصم ده؟ السعر في الموقع هيرجع من غيره.' : 'تشغّل الخصم ده؟ هيتطبق على الأسعار في الموقع على طول.', confirmLabel: d.active ? 'وقفه' : 'شغّله', tone: 'normal' })) void mutateDiscount(() => updateDiscount({ ...d, active: !d.active })); }}
                               className={`px-3 py-1 rounded-lg text-xs font-bold transition ${d.active ? 'bg-amber-50 text-amber-700 hover:bg-amber-100' : 'bg-green-50 text-green-700 hover:bg-green-100'}`}>
                               {d.active ? 'وقف' : 'تفعيل'}
                             </button>
@@ -419,6 +419,7 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
                           <div className="flex gap-2">
                             <button
                               onClick={async () => {
+                                if (!await confirmDialog({ message: pc.active ? `توقف الكوبون ${pc.code}؟` : `تشغّل الكوبون ${pc.code}؟`, confirmLabel: pc.active ? 'وقفه' : 'شغّله', tone: 'normal' })) return;
                                 try {
                                   await mysqlAdmin.updatePromoCode(pc.id, { active: pc.active ? 0 : 1 } as Record<string, unknown>);
                                   loadPromoCodes();
