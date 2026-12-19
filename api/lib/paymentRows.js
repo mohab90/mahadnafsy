@@ -36,11 +36,11 @@ function assertPaymentRow(row) {
  */
 async function insertPayment(conn, row, { onceByReference = false } = {}) {
   assertPaymentRow(row);
-  const columns = Object.keys(row);
+  const columns = Object.keys(row).filter(column => column !== 'tenant_id');
   if (columns.some(column => !/^[a-z_]+$/.test(column))) throw new Error('bad payment column');
   const [written] = await conn.query(
-    `${onceByReference ? 'INSERT IGNORE INTO payments' : 'INSERT INTO payments'} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(',')})`,
-    columns.map(column => (row[column] === undefined ? null : row[column])));
+    `${onceByReference ? 'INSERT IGNORE INTO payments' : 'INSERT INTO payments'} (${columns.join(', ')}, tenant_id) VALUES (${columns.map(() => '?').join(',')},?)`,
+    [...columns.map(column => (row[column] === undefined ? null : row[column])), row.tenant_id]);
   if (onceByReference && written.affectedRows !== 1) return null;
   const number = row.status === 'paid' ? await stampPaymentNumber(conn, { tenantId: row.tenant_id, paymentId: row.id, amount: row.amount }) : null;
   return { id: row.id, number };
