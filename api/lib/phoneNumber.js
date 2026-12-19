@@ -239,7 +239,25 @@ function storedPhone(input, branch) {
   return toIdentity(completeForBranch(typed, branch)).slice(0, 30) || typed.slice(0, 30);
 }
 
+/**
+ * Which market a phone number says a client is in: 'local' (an Egyptian mobile), 'saudi' (966…, or a Saudi mobile written 05…/5… — the owner's rule, «اوله 5 دا معناه
+ * انه سعودي»), 'intl' (any other number with its own country code), null when the number says nothing (empty, a landline, a filler). lib/clientMarket.js reads it
+ * after the recorded market, the money and the branch: a client with a 966 or 249 phone was «🇪🇬 محلي» at Egyptian prices (17 Dec 2026 live test).
+ * shared/links/whatsappLink.ts phoneMarket is the same rule for the panel; change both together.
+ */
+function phoneMarket(input) {
+  const identity = toIdentity(input);
+  if (!identity) return null;
+  const dialable = toDialable(input);
+  if (dialable && /^(\d)\1+$/.test(dialable.slice(-9))) return null;
+  if (EG_MOBILE_NATIONAL.test(identity)) return 'local';
+  if (SA_MOBILE_NATIONAL.test(identity) || /^9665\d{8}$/.test(identity)) return 'saudi';
+  if (dialable) return identity.startsWith('966') ? 'saudi' : 'intl';
+  return null;
+}
+
 module.exports = {
+  phoneMarket,
   storedPhone,
   cleanImportedPhone,
   completeForBranch,

@@ -10,6 +10,7 @@ export const errorMessage = (error: unknown): string =>
 import { isCollected, paymentAmountInEGP, toEgp } from '../../../lib/money';
 import { moneyItemsOf } from '../../../lib/agreedPrice';
 import { currencyForBranch } from '../../../lib/branchCurrency';
+import { phoneMarket } from '../../../../shared/links/whatsappLink';
 
 // Re-exported: seven modules import it from here, and the conversion itself
 // now lives in one place instead of three.
@@ -29,7 +30,7 @@ export const MARKET_LABELS: Record<ClientMarket, string> = { local: '🇪🇬 م
 /**
  * Which of «محلي / سعودي / دولي» an online client belongs to: where the desk
  * moved them, else what they pay in — جنيه، ريال، دولار — by their latest
- * collected payment, else their branch.
+ * collected payment, else their branch, else their phone (api/lib/clientMarket.js marketOf is the same rule).
  *
  * «فعلي دولي» used to hold everyone outside Egypt, riyal and dollar together.
  */
@@ -44,7 +45,8 @@ export const subscriberMarket = (subscriber: SubscriberItem): ClientMarket => {
   const branch = normBranchId(subscriber.branch);
   if (branch === 'ONLINE_SAUDI') return 'saudi';
   if (branch === 'ONLINE_ABROAD') return 'intl';
-  return 'local';
+  // Nothing else names it: the phone does (a 966 or 249 number sat in «🇪🇬 محلي» at Egyptian prices, 17 Dec 2026 live test).
+  return phoneMarket(subscriber.phone) || 'local';
 };
 
 /** The branch a market tab stands for, written when the desk moves a client. */

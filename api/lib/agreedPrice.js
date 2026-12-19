@@ -115,9 +115,9 @@ async function itemBalances(db, { tenantId, subscriberId, foldTracks = true }) {
 
   // The currency an item is priced in when no payment names one: the client's own (the same answer as the lists and the money route, lib/clientMarket.js).
   const [everyPayment] = await db.query('SELECT status, currency, date FROM payments WHERE tenant_id=? AND subscriber_id=? AND deleted_at IS NULL', [tenantId, subscriberId]);
-  const [[subscriber]] = await db.query('SELECT branch, market FROM subscribers WHERE tenant_id=? AND id=? LIMIT 1', [tenantId, subscriberId]);
+  const [[subscriber]] = await db.query('SELECT branch, market, phone FROM subscribers WHERE tenant_id=? AND id=? LIMIT 1', [tenantId, subscriberId]);
   const fallbackCurrency = clientCurrency({
-    branch: subscriber?.branch, market: subscriber?.market,
+    branch: subscriber?.branch, market: subscriber?.market, phone: subscriber?.phone,
     paymentHistory: everyPayment.map(payment => ({ status: payment.status, currency: payment.currency, at: safeDateOnly(payment.date) })),
   });
 

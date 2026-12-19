@@ -49,7 +49,7 @@ async function loadClientBalances(db, { tenantId, where = '', params = [], befor
       at: p.paid_day || '', status: p.status || 'paid',
     }));
     const client = {
-      branch: row.branch, market: row.market, paymentHistory, customPrices: own?.customPrices || {}, priorPaid: own?.priorPaid || {},
+      branch: row.branch, market: row.market, phone: row.phone, paymentHistory, customPrices: own?.customPrices || {}, priorPaid: own?.priorPaid || {},
       enrolledCourseIds: [...new Set(held.map(e => e.course_id).filter(Boolean).map(String))], enrolledBundleIds: [...new Set(held.map(e => e.bundle_id).filter(Boolean).map(String))],
     };
     const items = clientItems(client, catalogue, clientCurrency(client)).map(item => {
