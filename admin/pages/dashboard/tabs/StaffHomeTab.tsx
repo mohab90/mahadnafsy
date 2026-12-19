@@ -28,9 +28,25 @@ type StaffWithCommission = StaffMember & { commissionRate?: number };
 type StaffHrSnapshot = {
   leaves?: Array<{ status: string }>;
   leaveBalance?: { remaining: number };
-  kpi?: { leads_assigned: number; leads_converted: number; revenue_generated: number };
+  kpi?: {
+    leads_assigned: number; leads_converted: number; revenue_generated: number;
+    /** Their own line of «أداء الموظفين» (api/lib/staffTargetBoard.js): the figure the admin's HR card shows for them, the same month. */
+    measure?: { key: string; label: string; unit: string; actual: number; target: number; pct: number | null } | null;
+  };
   commission?: { thisMonth?: { total: number } | null };
 };
+
+/**
+ * A collection officer's money card: their «أداء الموظفين» line when it is in pounds — what their clients paid this month, the number the admin's HR card shows
+ * («94,258 من 100,000») — else the payments they recorded. The home said 97,417 (recorded) beside the HR card's 94,258 (17 Dec 2026 live test).
+ */
+export function collectedCard(measure: NonNullable<StaffHrSnapshot['kpi']>['measure'], recorded: number) {
+  const pounds = (value: number) => `${Math.round(value).toLocaleString('ar-EG-u-nu-latn')} ج`;
+  if (measure && measure.unit === 'egp') {
+    return { title: `${measure.label} هذا الشهر`, value: measure.target > 0 ? `${pounds(measure.actual)} من ${pounds(measure.target)}` : pounds(measure.actual) };
+  }
+  return { title: 'دفعات سجّلتها هذا الشهر', value: pounds(recorded) };
+}
 
 interface StaffHomeTabProps {
   staff: StaffMember;
@@ -351,9 +367,7 @@ export default function StaffHomeTab({ staff, notify, onNavigate, hideHeader = f
               title="عملائي المسندون" value={summary?.clients ?? 0}
               icon={UserCheck} bg="bg-teal-50" text="text-teal-600" border="border-teal-200"
             />
-            <KpiCard
-              title="إيرادات هذا الشهر"
-              value={`${Math.round(stats.revenueThisMonth).toLocaleString('ar-EG-u-nu-latn')} ج`}
+            <KpiCard {...collectedCard(hrSnapshot?.kpi?.measure, stats.revenueThisMonth)}
               icon={BarChart3} bg="bg-green-50" text="text-green-600" border="border-green-200"
             />
           </>)}

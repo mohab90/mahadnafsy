@@ -321,6 +321,13 @@ router.get('/api/staff/me/hr', requireAuth, async (req, res) => {
         req.tenantId, staff.id, periodStart, periodEnd,
         req.tenantId, staff.id, periodStart, periodEnd]
     );
+    // Their own line of «أداء الموظفين» (lib/staffTargetBoard.js), the same reading the admin's HR card shows: a collection officer's home said «إيرادات هذا
+    // الشهر 97,417» (the payments she recorded) while her HR card said 94,258 of 100,000 (what her clients paid) for the same month (17 Dec 2026 live test).
+    // The home shows this one figure, under its own label; null when it cannot be read.
+    const monthKey = `${y}-${String(m).padStart(2, '0')}`;
+    const boardLine = await cached(`figures:staff-target-board:${req.tenantId}:${JSON.stringify({ month: monthKey, roles: null, onlyKinds: null, onlyStaffId: staff.id })}`, 30 * 1000,
+      () => buildStaffTargetBoard(req.tenantId, { month: monthKey, onlyStaffId: staff.id }))
+      .then(board => board.rows[0] || null, error => { logger.warn('[staff/me/hr] target line not read:', error.message); return null; });
     const salary = profile?.base_salary == null ? null : {
       base_salary: profile.base_salary,
       housing_allowance: profile.housing_allowance,
@@ -339,6 +346,7 @@ router.get('/api/staff/me/hr', requireAuth, async (req, res) => {
         leads_assigned: Number(kpi?.leads_assigned || 0),
         leads_converted: Number(kpi?.leads_converted || 0),
         revenue_generated: Number(kpi?.revenue_generated || 0),
+        measure: boardLine ? { key: boardLine.metric.key, label: boardLine.metric.label, unit: boardLine.metric.unit, actual: boardLine.actual, target: boardLine.target, pct: boardLine.pct } : null,
       },
     });
   } catch (e) { hrError(res, e); }

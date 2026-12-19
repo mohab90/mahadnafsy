@@ -36,6 +36,22 @@ const monthBounds = month => {
 };
 const monthBefore = month => { const d = new Date(`${month}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
 
+/**
+ * What each collection officer's online clients paid between two Cairo days (`to` not included), in pounds, by officer id: the «المحصّل» a collection officer's
+ * money target is read against. One reading for «أداء الموظفين» (the HR card), the officer's own home and «مركز الأونلاين ← الأهداف»: they said 94,258,
+ * 97,417 and 92.7k for one officer and one month (17 Dec 2026 live test). Read from the instalment plans alone, every officer stood at 0% (4 Dec 2026).
+ */
+async function officersCollected(db, { tenantId, from, to }) {
+  const [rows] = await db.query(
+    `SELECT sub.assigned_cs_id AS id, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS money
+       FROM payments p JOIN subscribers sub ON sub.id = p.subscriber_id AND sub.tenant_id = p.tenant_id
+      WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status = 'paid') AND p.date >= ? AND p.date < ?
+        AND sub.assigned_cs_id IS NOT NULL AND sub.assigned_cs_id <> '' AND COALESCE(sub.branch, '') NOT IN ('DAQQI','TAGAMOA')
+      GROUP BY sub.assigned_cs_id`,
+    [tenantId, cairoDayStartUtc(from), cairoDayStartUtc(to)]);
+  return new Map(rows.map(row => [row.id, num(row.money)]));
+}
+
 /** Every figure of every active employee for one month, by staff id. */
 async function monthFigures(tenantId, month, db = pool) {
   const b = monthBounds(month);
@@ -58,15 +74,7 @@ async function monthFigures(tenantId, month, db = pool) {
       `SELECT COALESCE(NULLIF(assigned_to_id, ''), assigned_to) AS id, COUNT(*) AS resolved, AVG(csat_score) AS csat FROM support_tickets
         WHERE tenant_id = ? AND deleted_at IS NULL AND resolved_at >= ? AND resolved_at < ? GROUP BY 1`,
       [tenantId, b.startUtc, b.endUtc]),
-    // The money a collection officer's online clients paid in the month — the «اللي اتحصّل» of the online team's board (lib/teamReports.js), which a money
-    // target is read against. Read from the instalment plans alone, every officer stood at 0% of their target (4 Dec 2026 live test).
-    db.query(
-      `SELECT sub.assigned_cs_id AS id, COALESCE(SUM(${paymentEgpSql('p')}), 0) AS money
-         FROM payments p JOIN subscribers sub ON sub.id = p.subscriber_id AND sub.tenant_id = p.tenant_id
-        WHERE p.tenant_id = ? AND p.deleted_at IS NULL AND (p.status IS NULL OR p.status = 'paid') AND p.date >= ? AND p.date < ?
-          AND sub.assigned_cs_id IS NOT NULL AND sub.assigned_cs_id <> '' AND COALESCE(sub.branch, '') NOT IN ('DAQQI','TAGAMOA')
-        GROUP BY sub.assigned_cs_id`,
-      [tenantId, b.start, b.end]),
+    officersCollected(db, { tenantId, from: b.start, to: b.end }).then(byId => [[...byId].map(([id, money]) => ({ id, money }))]),
   ]);
   const by = new Map();
   const at = id => { if (!by.has(id)) by.set(id, { revenue: 0, bookings: 0, leads: 0, converted: 0, due: 0, collected: 0, collectedMoney: 0, resolved: 0, csat: null }); return by.get(id); };
@@ -161,4 +169,4 @@ async function buildStaffTargetBoard(tenantId, { month = cairoToday().slice(0, 7
   };
 }
 
-module.exports = { buildStaffTargetBoard, measureOf, statusOf, monthBounds, KIND };
+module.exports = { buildStaffTargetBoard, measureOf, statusOf, monthBounds, KIND, officersCollected };
