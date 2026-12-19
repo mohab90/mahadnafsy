@@ -1,4 +1,5 @@
 'use strict';
+const { insertPayment } = require('../lib/paymentRows');
 const { isCollectionJob } = require('../constants/permissions');
 /**
  * Installment plans — creation and payment confirmation.
@@ -28,7 +29,7 @@ const { assertWritable } = require('../lib/periodLock');
 const { branchIdForBranch } = require('../lib/branches');
 const { applyInstallmentPayment, removeInstallmentEntry, editInstallmentEntry, tryJsonArr } = require('../lib/installmentMath');
 const { financialRecordMatches, resolveFinancialScope } = require('../lib/financialScope');
-const { nextReceiptNo, stampPaymentNumber } = require('../lib/receiptNumbers');
+const { nextReceiptNo } = require('../lib/receiptNumbers');
 const { resolvePaymentAccess, accessModeOf, paidRatioOf } = require('../lib/paymentEntitlementAccess');
 const { agreedPrice, itemBalances, balanceFor } = require('../lib/agreedPrice');
 const { grantCourseEntitlement } = require('../lib/entitlements');
@@ -67,7 +68,7 @@ function requireInstallmentWritesEnabled(_req, res, next) {
 }
 
 // POST /api/admin/subscribers/:subscriberId/installment-plans — create a plan
-router.post('/api/admin/subscribers/:subscriberId/installment-plans', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+router.post('/api/admin/subscribers/:subscriberId/installment-plans', requireAuth, requireAdminOrStaff, requirePermission('manage_installments'), requireInstallmentWritesEnabled, async (req, res) => {
   try {
     const { subscriberId } = req.params;
     const { courseId, bundleId, title, totalAmount, currency, entries, notes } = req.body || {};
@@ -129,7 +130,7 @@ router.get('/api/admin/subscribers/:subscriberId/installment-plans', requireAuth
 });
 
 // POST /api/admin/installment-plans/:planId/entries/:index/pay — confirm one scheduled payment
-router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAuth, requireAdminOrStaff, requirePermission('manage_installments'), requireInstallmentWritesEnabled, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const { planId } = req.params;
@@ -201,18 +202,30 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
 
     if (!confirming) {
       const waitingReceipt = await nextReceiptNo(conn, { tenantId: req.tenantId, branch: plan.branch || 'ONLINE_EGYPT' });
-      await conn.query(
-        `INSERT INTO payments
-           (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method, transaction_id,
-            is_installment, course_expected, note, date, status, source, item_title, branch, branch_id,
-            tenant_id, staff_id, staff_name, created_at, receipt_no)
-         VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,'pending','installment',?,?,?,?,?,?,NOW(),?)`,
-        [payId, plan.subscriber_id, plan.course_id || null, plan.bundle_id || null, paidAmount, plan.currency || 'EGP',
-          plan.course_id ? 'COURSE' : (plan.bundle_id ? 'BUNDLE' : 'OTHER'), method, reference,
-          Number(plan.total_amount), `قسط رقم ${index + 1} من ${update.installmentAmounts.length} — خطة ${plan.title || planId} (بانتظار تأكيد المحاسب)`,
-          effectiveDate, plan.title || null, plan.branch || 'ONLINE_EGYPT', plan.branch_id || branchIdForBranch(plan.branch || 'ONLINE_EGYPT'),
-          req.tenantId, req.staffRecord?.id || null, req.user?.email || req.staffRecord?.name || 'system', waitingReceipt]);
-      await stampPaymentNumber(conn, { tenantId: req.tenantId, paymentId: payId, amount: paidAmount });
+      await insertPayment(conn, {
+        id: payId,
+        subscriber_id: plan.subscriber_id,
+        course_id: plan.course_id || null,
+        bundle_id: plan.bundle_id || null,
+        amount: paidAmount,
+        currency: plan.currency || 'EGP',
+        payment_type: plan.course_id ? 'COURSE' : (plan.bundle_id ? 'BUNDLE' : 'OTHER'),
+        payment_method: method,
+        transaction_id: reference,
+        is_installment: 1,
+        course_expected: Number(plan.total_amount),
+        note: `قسط رقم ${index + 1} من ${update.installmentAmounts.length} — خطة ${plan.title || planId} (بانتظار تأكيد المحاسب)`,
+        date: effectiveDate,
+        status: 'pending',
+        source: 'installment',
+        item_title: plan.title || null,
+        branch: plan.branch || 'ONLINE_EGYPT',
+        branch_id: plan.branch_id || branchIdForBranch(plan.branch || 'ONLINE_EGYPT'),
+        tenant_id: req.tenantId,
+        staff_id: req.staffRecord?.id || null,
+        staff_name: req.user?.email || req.staffRecord?.name || 'system',
+        receipt_no: waitingReceipt,
+      });
       await logPaymentAudit(payId, 'create', null, 'pending', paidAmount, plan.subscriber_id,
         req.user?.email || req.staffRecord?.name || 'system', req.tenantId, conn, true);
       await conn.commit();
@@ -234,32 +247,42 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
     const payType = plan.course_id ? 'COURSE' : (plan.bundle_id ? 'BUNDLE' : 'OTHER');
     // A Dokki or Tagamoa instalment is a receipt of the branch like any other (lib/receiptNumbers.js).
     const receiptNo = await nextReceiptNo(conn, { tenantId: req.tenantId, branch });
-    await conn.query(
-      `INSERT INTO payments
-         (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
-          transaction_id, is_installment, course_expected, note, date, status, source, item_title, branch, branch_id,
-          tenant_id, staff_id, staff_name, created_at, receipt_no)
-       VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,'paid','installment',?,?,?,?,?,?,NOW(),?)`,
-      [payId, plan.subscriber_id, plan.course_id || null, plan.bundle_id || null, paidAmount, plan.currency || 'EGP',
-       payType, method, reference,
-       // The course's agreed price (the plan's total when none is on file),
-       // not this instalment's amount.
-       //
-       // course_expected is what the customer owes for the course, and the
-       // collections query reads MAX(course_expected) per course to decide who
-       // still owes money. Writing 3,000 here for one instalment of a 9,000
-       // plan made expected equal paid the moment that instalment cleared, so
-       // a customer owing 6,000 dropped off /admin/payments/outstanding and
-       // was never chased again. MAX over the plan total is stable across
-       // every instalment row, which is why recording it on each is correct
-       // rather than double-counting.
-       courseExpected, `${update.partial ? `جزء من القسط (الباقي ${update.remaining}) — ` : ''}قسط رقم ${index + 1} من ${update.installmentAmounts.length} — خطة ${plan.title || planId}`,
-       effectiveDate,
-       plan.title || null, branch, plan.branch_id || branchIdForBranch(branch),
-       // Whoever took it, as recordPayment and the waiting path write it (7 Dec 2026 review, B7: with no staff_id it counted in no target and no report).
-       req.tenantId, req.staffRecord?.id || null, req.user?.email || req.staffRecord?.name || 'system', receiptNo]
-    );
-    await stampPaymentNumber(conn, { tenantId: req.tenantId, paymentId: payId, amount: paidAmount });
+    await insertPayment(conn, {
+      id: payId,
+      subscriber_id: plan.subscriber_id,
+      course_id: plan.course_id || null,
+      bundle_id: plan.bundle_id || null,
+      amount: paidAmount,
+      currency: plan.currency || 'EGP',
+      payment_type: payType,
+      payment_method: method,
+      transaction_id: reference,
+      is_installment: 1,
+      // The course's agreed price (the plan's total when none is on file),
+      // not this instalment's amount.
+      //
+      // course_expected is what the customer owes for the course, and the
+      // collections query reads MAX(course_expected) per course to decide who
+      // still owes money. Writing 3,000 here for one instalment of a 9,000
+      // plan made expected equal paid the moment that instalment cleared, so
+      // a customer owing 6,000 dropped off /admin/payments/outstanding and
+      // was never chased again. MAX over the plan total is stable across
+      // every instalment row, which is why recording it on each is correct
+      // rather than double-counting.
+      course_expected: courseExpected,
+      note: `${update.partial ? `جزء من القسط (الباقي ${update.remaining}) — ` : ''}قسط رقم ${index + 1} من ${update.installmentAmounts.length} — خطة ${plan.title || planId}`,
+      date: effectiveDate,
+      status: 'paid',
+      source: 'installment',
+      item_title: plan.title || null,
+      branch,
+      branch_id: plan.branch_id || branchIdForBranch(branch),
+      // Whoever took it, as recordPayment and the waiting path write it (7 Dec 2026 review, B7: with no staff_id it counted in no target and no report).
+      tenant_id: req.tenantId,
+      staff_id: req.staffRecord?.id || null,
+      staff_name: req.user?.email || req.staffRecord?.name || 'system',
+      receipt_no: receiptNo,
+    });
     const journalId = await postPaymentJournal({
       paymentId: payId, amount: paidAmount, currency: plan.currency || 'EGP',
       // The day the payment is dated, not the day it is recorded: with no date the entry was filed today, so an instalment
@@ -338,7 +361,7 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
 });
 
 // DELETE /api/admin/installment-plans/:planId — only if nothing has been paid yet
-router.delete('/api/admin/installment-plans/:planId', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+router.delete('/api/admin/installment-plans/:planId', requireAuth, requireAdminOrStaff, requirePermission('manage_installments'), requireInstallmentWritesEnabled, async (req, res) => {
   try {
     const [[plan]] = await pool.query(
       `SELECT ip.paid_count, s.branch_id, s.assigned_cs_id, s.assigned_sales_id
@@ -360,7 +383,7 @@ router.delete('/api/admin/installment-plans/:planId', requireAuth, requireAdminO
 });
 
 // PUT /api/admin/installment-plans/:planId/entries/:index {amount?, dueDate?} — one entry's amount or date changed; a paid one by the owner's powers only (10 Dec 2026).
-router.put('/api/admin/installment-plans/:planId/entries/:index', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+router.put('/api/admin/installment-plans/:planId/entries/:index', requireAuth, requireAdminOrStaff, requirePermission('manage_installments'), requireInstallmentWritesEnabled, async (req, res) => {
   const conn = await pool.getConnection();
   let open = false;
   try {
@@ -396,7 +419,7 @@ router.put('/api/admin/installment-plans/:planId/entries/:index', requireAuth, r
 });
 
 // DELETE /api/admin/installment-plans/:planId/entries/:index — remove one not-yet-paid entry
-router.delete('/api/admin/installment-plans/:planId/entries/:index', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+router.delete('/api/admin/installment-plans/:planId/entries/:index', requireAuth, requireAdminOrStaff, requirePermission('manage_installments'), requireInstallmentWritesEnabled, async (req, res) => {
   // Read, changed and written under the plan's lock, like a payment on it (above): a payment recorded on another entry at the same moment is not overwritten by this
   // copy of the plan read before it (code review, 6 Dec 2026).
   const conn = await pool.getConnection();

@@ -27,6 +27,7 @@ export type MyDisciplinary = {
   id: string; type: string; severity: string; title: string; description: string | null;
   incident_date: string | null; action_taken: string | null; appeal_note: string | null;
   acknowledged_at: string | null; status: string; created_at: string;
+  deduction_amount?: number | string | null; deduction_status?: string | null; deduction_month?: number | null; deduction_year?: number | null;
 };
 
 const getJson = async <T,>(url: string, fallback: T): Promise<T> => {

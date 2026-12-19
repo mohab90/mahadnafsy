@@ -41,7 +41,7 @@ const FROM = `FROM payments p
   LEFT JOIN subscribers s ON s.id = p.subscriber_id AND s.tenant_id = p.tenant_id
   LEFT JOIN extra_request_tracking t ON t.tenant_id = p.tenant_id AND t.payment_id = p.id`;
 
-router.get('/api/admin/extra-requests', ...desk, async (req, res) => {
+router.get('/api/admin/extra-requests', requireAuth, requireAdminOrStaff, requirePermission('manage_extra_requests'), async (req, res) => {
   try {
     const limit = parseLimit(req.query.limit, 2000, 5000);
     const [rows] = await pool.query(
@@ -61,7 +61,7 @@ router.get('/api/admin/extra-requests', ...desk, async (req, res) => {
   } catch (e) { logger.error('[extra-requests]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.patch('/api/admin/extra-requests/:id/stage', ...desk, async (req, res) => {
+router.patch('/api/admin/extra-requests/:id/stage', requireAuth, requireAdminOrStaff, requirePermission('manage_extra_requests'), async (req, res) => {
   const stage = String(req.body?.stage || '').toUpperCase();
   const conn = await pool.getConnection();
   const refuse = async (status, error, code) => { await conn.rollback(); return res.status(status).json({ error, code }); };
@@ -113,7 +113,7 @@ async function booksOf(tenantId) {
   try { return (JSON.parse(content.extra_item_pricing || '{}').books || []).map(book => ({ id: String(book.id || book.label), label: String(book.label || '').trim() })).filter(book => book.label); } catch { return []; }
 }
 
-router.get('/api/admin/extra-requests/book-stock', ...desk, async (req, res) => {
+router.get('/api/admin/extra-requests/book-stock', requireAuth, requireAdminOrStaff, requirePermission('manage_extra_requests'), async (req, res) => {
   try {
     const books = await booksOf(req.tenantId);
     const [counts] = await pool.query('SELECT * FROM dokki_book_stock WHERE tenant_id=?', [req.tenantId]);
@@ -131,7 +131,7 @@ router.get('/api/admin/extra-requests/book-stock', ...desk, async (req, res) => 
   } catch (e) { logger.error('[extra-requests/book-stock]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.put('/api/admin/extra-requests/book-stock/:itemId', ...desk, async (req, res) => {
+router.put('/api/admin/extra-requests/book-stock/:itemId', requireAuth, requireAdminOrStaff, requirePermission('manage_extra_requests'), async (req, res) => {
   try {
     const counted = Number(req.body?.counted);
     if (!Number.isInteger(counted) || counted < 0 || counted > 100000) return res.status(400).json({ error: 'اكتب العدد رقم صحيح' });

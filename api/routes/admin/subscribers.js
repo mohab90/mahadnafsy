@@ -75,7 +75,7 @@ async function scopedSubscriber(req, db = pool, lock = false) {
 }
 
 router.get('/api/staff/subscribers/:id/communications',
-  requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'),
+  requireAuth, requireAdminOrStaff, requirePermission('view_client_history'),
   async (req, res) => {
     try {
       const subscriber = await scopedSubscriber(req);
@@ -181,7 +181,7 @@ router.post('/api/staff/subscribers/:id/communications',
   });
 
 router.get('/api/staff/subscribers/:id/timeline',
-  requireAuth, requireAdminOrStaff, requirePermission('view_subscribers'),
+  requireAuth, requireAdminOrStaff, requirePermission('view_client_history'),
   async (req, res) => {
     try {
       const scope = subscriberTimelineScope(req);
@@ -474,7 +474,7 @@ router.post(
   '/api/admin/subscribers/:id/convert-to-lead',
   requireAuth,
   requireAdminOrStaff,
-  requirePermission('manage_subscribers'),
+  requirePermission('convert_to_lead'),
   requirePermission('manage_leads'),
   // Takes the client out of the client base (deleted_at), so it is a deletion
   // under the owner's rule: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).

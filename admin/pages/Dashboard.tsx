@@ -173,7 +173,6 @@ const Dashboard: React.FC<{ page?: React.ReactNode }> = ({ page }) => {
                   instituteGalleryUrlInput={instituteGalleryUrlInput}
                   setInstituteGalleryUrlInput={setInstituteGalleryUrlInput}
                   instituteBranches={instituteBranches}
-                  canEditSettings={isAdmin || ['admin', 'manager'].includes(String(currentStaff?.role || '').toLowerCase())}
                 />
               </Suspense>
             )}

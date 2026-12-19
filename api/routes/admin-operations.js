@@ -19,6 +19,7 @@ const { assertWritable } = require('../lib/periodLock');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { toNumbers, getNextClientCode, lockClientCodeCounter, raiseClientCodeCounter, setClientCodeCounter } = require('../lib/mappers');
 const { addDaysToDateOnly, cairoDayStartUtc, safeDateOnly, cairoToday } = require('../lib/dates');
+const { moneyDateAhead } = require('../lib/paymentDateWindow');
 const { SYSTEM_ACTORS, departmentOf, describeLabel } = require('../lib/activityDescribe');
 const { listEnv } = require('../lib/envList');
 const { loadExpenseCategories, expenseCategory, expenseCategoryLabel } = require('../lib/expenseCategories');
@@ -110,7 +111,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   byCategory     the whole scope's amounts by category label and currency, whatever the filters — the category cards
  * The scope is the list route's: the account's financial scope and ?branch=; an account that sees only its own clients' money sees no expenses.
  */
-router.get('/api/admin/expenses/page', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'branch_books'), async (req, res) => {
+router.get('/api/admin/expenses/page', requireAuth, requireAdminOrStaff, requireAnyPermission('view_expenses', 'branch_books'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
     if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales' || scope.kind === 'assigned_both') return res.json({ rows: [], total: 0, filteredTotals: [], byCategory: [] });
@@ -167,7 +168,7 @@ router.get('/api/admin/expenses/page', requireAuth, requireAdminOrStaff, require
   }
 });
 
-router.get('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermission('view_expenses'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
     // Staff who see their own clients' money see no expenses — none is a
@@ -217,7 +218,7 @@ async function savedExpenseAnswer(db, tenantId, key) {
   };
 }
 
-router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermission('manage_expenses'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   let boxLock = null;
@@ -240,6 +241,8 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     const amount = Number(e2.amount);
     const currency = String(e2.currency || 'EGP').toUpperCase();
     if (!expDate) return res.status(400).json({ error: 'Invalid expense date' });
+    const expenseAhead = moneyDateAhead(expDate, cairoToday(), 'مصروف');
+    if (expenseAhead) return res.status(400).json(expenseAhead);
     if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) return res.status(400).json({ error: 'Expense amount must be positive' });
     if (!VALID_EXPENSE_CURRENCIES.has(currency)) return res.status(400).json({ error: 'Invalid expense currency' });
     const category = expenseCategory(e2.category, await loadExpenseCategories(tenantId));
@@ -298,7 +301,7 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
   } finally { await releaseBoxLock(conn, boxLock); conn.release(); }
 });
 
-router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_expenses'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   let boxLock = null;
@@ -335,6 +338,8 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
       await conn.rollback(); transactionStarted = false;
       return res.status(400).json({ error: 'Invalid expense date or currency' });
     }
+    const movedAhead = newDate !== String(oldExp.date).slice(0, 10) && moneyDateAhead(newDate, cairoToday(), 'مصروف');
+    if (movedAhead) { await conn.rollback(); transactionStarted = false; return res.status(400).json(movedAhead); }
     await assertWritable(oldExp.date, conn, tenantId);
     if (newDate !== String(oldExp.date).slice(0, 10)) await assertWritable(newDate, conn, tenantId);
     // `note` (singular) is the real column — `notes` does not exist.
@@ -383,7 +388,7 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
   } finally { await releaseBoxLock(conn, boxLock); conn.release(); }
 });
 
-router.delete('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireMoneyDeleteRight, async (req, res) => {
+router.delete('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_expenses'), requireMoneyDeleteRight, async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -833,7 +838,7 @@ router.patch('/api/admin/join-us/:id', requireAuth, requireAdminOrStaff, require
   }
 });
 
-router.delete('/api/admin/join-us/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_join_us'), async (req, res) => {
+router.delete('/api/admin/join-us/:id', requireAuth, requireAdminOrStaff, requirePermission('remove_join_us'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();

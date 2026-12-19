@@ -25,7 +25,7 @@ const EXPENSE_CATEGORIES = new Set([
 // ── FEATURE: P&L (Profit & Loss) Report ───────────────────────────────────
 // ═══════════════════════════════════════════════════════════════════════════
 // GET /api/admin/financial/pnl?from=YYYY-MM-DD&to=YYYY-MM-DD
-router.get('/api/admin/financial/pnl', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/financial/pnl', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), async (req, res) => {
   try {
     const today = dateOnlyInTimeZone();
     const from = req.query.from || `${today.slice(0, 4)}-01-01`;
@@ -256,7 +256,7 @@ router.put  ('/api/admin/recurring-expenses/:id', requireAuth, requireAdminOrSta
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error', code: e.code });
   } finally { conn.release(); }
 });
-router.delete('/api/admin/recurring-expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.delete('/api/admin/recurring-expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_expenses'), async (req, res) => {
   const conn = await pool.getConnection();
   let tx = false;
   try {
@@ -327,7 +327,7 @@ router.delete('/api/admin/recurring-expenses/:id', requireAuth, requireAdminOrSt
 // ── FEATURE: VAT Tracking on Expenses ─────────────────────────────────────
 // ═══════════════════════════════════════════════════════════════════════════
 // GET /api/admin/financial/vat-summary?from=&to=
-router.get('/api/admin/financial/vat-summary', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/financial/vat-summary', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), async (req, res) => {
   try {
     const today = dateOnlyInTimeZone();
     const from = req.query.from || `${today.slice(0, 4)}-01-01`;
@@ -392,7 +392,7 @@ function toCsv(rows, cols) {
 // (removed dead duplicate GET /api/admin/export/leads — live in an earlier-mounted router)
 
 // GET /api/admin/export/expenses
-router.get('/api/admin/export/expenses', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), bulkOperationLimiter, async (req, res) => {
+router.get('/api/admin/export/expenses', requireAuth, requireAdminOrStaff, requirePermission('export_financials'), bulkOperationLimiter, async (req, res) => {
   try {
     const { from, to } = req.query;
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
@@ -433,7 +433,7 @@ router.get('/api/admin/export/expenses', requireAuth, requireAdminOrStaff, requi
 // ═══════════════════════════════════════════════════════════════════════════
 
 // GET /api/admin/financial/balance-sheet?asOf=YYYY-MM-DD
-router.get('/api/admin/financial/balance-sheet', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/financial/balance-sheet', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), async (req, res) => {
   try {
     const asOf = req.query.asOf || dateOnlyInTimeZone();
     if (!validDateRange('1900-01-01', asOf)) return res.status(400).json({ error: 'Invalid asOf date' });
@@ -502,7 +502,7 @@ router.get('/api/admin/financial/balance-sheet', requireAuth, requireAdminOrStaf
 // ═══════════════════════════════════════════════════════════════════════════
 
 // GET /api/admin/financial/cash-flow?from=YYYY-MM-DD&to=YYYY-MM-DD
-router.get('/api/admin/financial/cash-flow', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/financial/cash-flow', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), async (req, res) => {
   try {
     const today = dateOnlyInTimeZone();
     const from = req.query.from || `${today.slice(0, 7)}-01`;

@@ -50,7 +50,7 @@ function scoreLead(lead, weights = DEFAULT_WEIGHTS) {
 //   +15 has follow_up_date in future
 //   +10 has at least 1 communication
 //   +5  added within last 14 days (fresh)
-router.get('/api/admin/leads/scoring', requireAuth, requireAdminOrStaff, requirePermission('view_leads'), async (req, res) => {
+router.get('/api/admin/leads/scoring', requireAuth, requireAdminOrStaff, requirePermission('view_lead_reports'), async (req, res) => {
   try {
     const scope = leadScope(req, 'l');
     if (scope.none) return res.json([]);

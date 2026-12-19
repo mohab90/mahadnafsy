@@ -73,7 +73,7 @@ export default function JoinUsAdminTab({ group }: { group: Group }) {
   const branchOnly = ['daqqi_manager', 'tagamoa_manager'].includes(String(currentStaff?.role || '').toLowerCase());
   // «الحذف لمهاب ووليد وحازم بس» (12 Oct 2026): on top of the join-us permission.
   const mayDelete = useCanDelete();
-  const canDelete = mayDelete && (isAdmin || hasPermission(staff, 'manage_join_us'));
+  const canDelete = mayDelete && (isAdmin || hasPermission(staff, 'remove_join_us'));
 
   // How many there are, counted by the database over the whole list (this page's scope), by status.
   const [counts, setCounts] = useState<Awaited<ReturnType<typeof mysqlAdmin.joinUsInboxCounts>> | null>(null);

@@ -5,7 +5,7 @@
 
 const { lateClients } = require('./dokkiLateCollection');
 const { cairoToday } = require('./dates');
-const { uuidv4 } = require('./id');
+const { writePeriodNotice } = require('./periodNotice');
 
 const TYPE = 'dokki_late';
 const TITLE = 'عملاء متأخرين في الدقي';
@@ -29,13 +29,7 @@ async function alertDokkiLate(db, { tenantId, branch = 'DAQQI', today = cairoTod
   cache.set(`${tenantId}:${branch}`, { at: Date.now(), count: late.length });
   if (!late.length) return 0;
   const message = `${late.length} عميل حضروا 3 محاضرات أو أكتر من غير ما يدفعوا قسط — اضغط وشوف القايمة`;
-  const data = JSON.stringify({ day: today, count: late.length, branch, tab: 'daqqi_reports', view: 'late' });
-  const [[existing]] = await db.query(
-    `SELECT id FROM notifications WHERE tenant_id = ? AND type = ? AND recipient_staff_id IS NULL AND data_json LIKE ? LIMIT 1`, [tenantId, TYPE, `%"day":"${today}"%`]);
-  if (existing) await db.query('UPDATE notifications SET message = ?, data_json = ? WHERE id = ? AND tenant_id = ?', [message, data, existing.id, tenantId]);
-  else await db.query(
-    `INSERT INTO notifications (id, tenant_id, recipient_staff_id, type, title, message, data_json) VALUES (?,?,?,?,?,?,?)`,
-    [uuidv4(), tenantId, null, TYPE, TITLE, message, data]);
+  await writePeriodNotice(db, { tenantId, type: TYPE, title: TITLE, message, day: today, data: { count: late.length, branch, tab: 'daqqi_reports', view: 'late' } });
   return late.length;
 }
 

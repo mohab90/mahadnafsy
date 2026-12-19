@@ -1,3 +1,4 @@
+import { isCollectionJob } from '../../../constants/permissions';
 import React from 'react';
 import { housingNeedOf, type HousingNeed } from './daqqi/daqqiHousingNeeds';
 import { usePaymentBoxes } from '../../../lib/paymentMethods';
@@ -95,7 +96,7 @@ export default function OnlineClientsTab({
   // (NewSubscriberModal). A collection officer's new customer is a booking the manager reviews, and
   // nothing is added until the transfer is confirmed. Their customers are online ones, so the booking
   // starts there, not at Daqqi.
-  const isCollectionStaff = String(currentStaff?.role || '').toLowerCase() === 'collection';
+  const isCollectionStaff = isCollectionJob(currentStaff?.role);
   const newClientBranch = isCollectionStaff ? 'ONLINE_EGYPT' : physicalBranch.key;
 
   const filters = useClientsFilters(activeTab);

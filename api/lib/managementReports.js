@@ -25,7 +25,7 @@ const {
   groupOfBranch, kindLabel, num, round2,
 } = require('./managementReportsMoney');
 
-const EMPLOYEE_ROLES = Object.freeze(['SALES', 'COLLECTION', 'SUPPORT']);
+const EMPLOYEE_ROLES = Object.freeze(['SALES', 'COLLECTION', 'SALES_COLLECTION', 'SUPPORT']);
 const GROUP_ORDER = Object.freeze(['ONLINE', 'DAQQI', 'TAGAMOA', 'OTHER']);
 const CATEGORY_LABELS = Object.freeze({
   SALARIES: 'مرتبات', RENT: 'إيجار', UTILITIES: 'مرافق', SOFTWARE: 'برامج', MARKETING: 'تسويق',

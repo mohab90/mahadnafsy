@@ -115,7 +115,7 @@ router.get('/api/admin/lms/prerequisites', requireAuth, requireAdminOrStaff, req
   }
 });
 
-router.put('/api/admin/lms/prerequisites', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.put('/api/admin/lms/prerequisites', requireAuth, requireAdminOrStaff, requirePermission('manage_cohorts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -144,7 +144,7 @@ router.get('/api/admin/lms/cohorts', requireAuth, requireAdminOrStaff, requirePe
   }
 });
 
-router.post('/api/admin/lms/cohorts', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/lms/cohorts', requireAuth, requireAdminOrStaff, requirePermission('manage_cohorts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -171,7 +171,7 @@ router.get('/api/admin/lms/cohorts/:id/members', requireAuth, requireAdminOrStaf
   }
 });
 
-router.post('/api/admin/lms/cohorts/:id/members', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/lms/cohorts/:id/members', requireAuth, requireAdminOrStaff, requirePermission('manage_cohorts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -191,7 +191,7 @@ router.post('/api/admin/lms/cohorts/:id/members', requireAuth, requireAdminOrSta
   }
 });
 
-router.delete('/api/admin/lms/cohorts/:id/members/:subscriberId', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.delete('/api/admin/lms/cohorts/:id/members/:subscriberId', requireAuth, requireAdminOrStaff, requirePermission('manage_cohorts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -678,26 +678,8 @@ router.get('/api/admin/attendance', requireAuth, requireAdminOrStaff, requirePer
   } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// POST /api/admin/attendance — log a single attendance record
-router.post('/api/admin/attendance', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
-  try {
-    const { staff_id, date, check_in, check_out, status, notes } = req.body;
-    if (!staff_id || !date) return res.status(400).json({ error: 'staff_id and date required' });
-    const [[staff]] = await pool.query('SELECT id FROM staff WHERE id=? AND tenant_id=? AND is_active=1 LIMIT 1', [staff_id, req.tenantId]);
-    if (!staff) return res.status(404).json({ error: 'Staff not found' });
-    const totalHours = (check_in && check_out)
-      ? parseFloat(((new Date(`2000-01-01T${check_out}`) - new Date(`2000-01-01T${check_in}`)) / 3600000).toFixed(2))
-      : null;
-    await pool.query(
-      `INSERT INTO attendance_logs (id, tenant_id, staff_id, date, check_in, check_out, total_hours, status, notes, source)
-       VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL_ENTRY')
-       ON DUPLICATE KEY UPDATE check_in=VALUES(check_in), check_out=VALUES(check_out),
-         total_hours=VALUES(total_hours), status=VALUES(status), notes=VALUES(notes)`,
-      [req.tenantId, staff_id, date, check_in || null, check_out || null, totalHours, status || 'PRESENT', notes || null]
-    );
-    res.status(201).json({ ok: true });
-  } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
-});
+// POST /api/admin/attendance was removed on 19 Dec 2026: no screen called it, and it wrote a day with none of the rules the HR entry has (a closed month, a day to
+// come, a leave's day). A day is recorded through lib/attendanceDays.js.
 
 // GET /api/staff/me/schedule — employee views own schedule
 // ═══════════════════════════════════════════════════════════════════════════
@@ -726,71 +708,8 @@ router.get('/api/admin/appraisals', requireAuth, requireAdminOrStaff, requirePer
   } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// POST /api/admin/appraisals — create appraisal
-router.post('/api/admin/appraisals', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
-  try {
-    const { staff_id, period_month, period_year, kpi_scores, notes, status } = req.body;
-    if (!staff_id || !period_month || !period_year) return res.status(400).json({ error: 'staff_id, period_month, period_year required' });
-    const [[staff]] = await pool.query('SELECT id FROM staff WHERE id=? AND tenant_id=? AND is_active=1 LIMIT 1', [staff_id, req.tenantId]);
-    if (!staff) return res.status(404).json({ error: 'Staff not found' });
-
-    const kpis = Array.isArray(kpi_scores) ? kpi_scores : [];
-    // Calculate overall score: average of kpi score values
-    let overall = null;
-    if (kpis.length) {
-      const scoreSum = kpis.reduce((s, k) => s + (parseFloat(k.score) || 0), 0);
-      overall = parseFloat((scoreSum / kpis.length).toFixed(2));
-    }
-    const grade = overall === null ? null
-      : overall >= 90 ? 'A' : overall >= 75 ? 'B' : overall >= 60 ? 'C' : 'D';
-
-    const id = uuidv4();
-    await pool.query(
-      `INSERT INTO performance_appraisals (id, tenant_id, staff_id, reviewer_email, period_month, period_year, kpi_scores, overall_score, grade, notes, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, req.tenantId, staff_id, req.user.email, parseInt(period_month), parseInt(period_year),
-       JSON.stringify(kpis), overall, grade, notes || null, status || 'draft']
-    );
-    res.status(201).json({ id, overall_score: overall, grade, message: 'Appraisal created' });
-  } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
-});
-
-// PATCH /api/admin/appraisals/:id — update appraisal
-router.patch('/api/admin/appraisals/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
-  try {
-    const { kpi_scores, notes, status, overall_score } = req.body;
-    const fields = []; const params = [];
-    if (kpi_scores !== undefined) {
-      const kpis = Array.isArray(kpi_scores) ? kpi_scores : [];
-      fields.push('kpi_scores = ?'); params.push(JSON.stringify(kpis));
-      // Recalculate grade
-      if (kpis.length) {
-        const scoreSum = kpis.reduce((s, k) => s + (parseFloat(k.score) || 0), 0);
-        const overall  = parseFloat((scoreSum / kpis.length).toFixed(2));
-        const grade    = overall >= 90 ? 'A' : overall >= 75 ? 'B' : overall >= 60 ? 'C' : 'D';
-        fields.push('overall_score = ?', 'grade = ?');
-        params.push(overall, grade);
-      }
-    }
-    if (notes !== undefined)         { fields.push('notes = ?');         params.push(notes); }
-    if (status !== undefined)        { fields.push('status = ?');        params.push(status); }
-    if (overall_score !== undefined) { fields.push('overall_score = ?'); params.push(parseFloat(overall_score)); }
-    if (!fields.length) return res.status(400).json({ error: 'No fields to update' });
-    params.push(req.params.id, req.tenantId);
-    const [result] = await pool.query(`UPDATE performance_appraisals SET ${fields.join(', ')} WHERE id = ? AND tenant_id=?`, params);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Appraisal not found' });
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
-});
-
-// DELETE /api/admin/appraisals/:id
-router.delete('/api/admin/appraisals/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
-  try {
-    const [result] = await pool.query('DELETE FROM performance_appraisals WHERE id = ? AND tenant_id=?', [req.params.id, req.tenantId]);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Appraisal not found' });
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
-});
+// POST, PATCH and DELETE /api/admin/appraisals were removed on 19 Dec 2026: no screen called them, they graded on another scale and let one person write an appraisal
+// already approved. An appraisal is written, submitted and approved in routes/hr/compensation.js.
 
 // GET /api/staff/me/appraisals — employee views own appraisals
 // GET /api/admin/appraisals/summary?year= — team performance overview
@@ -824,7 +743,7 @@ router.get('/api/admin/appraisals/summary', requireAuth, requireAdminOrStaff, re
 
 
 // GET /api/admin/courses/:courseId/waitlist — list waitlist entries
-router.get('/api/admin/courses/:courseId/waitlist', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.get('/api/admin/courses/:courseId/waitlist', requireAuth, requireAdminOrStaff, requirePermission('manage_waitlist'), async (req, res) => {
   try {
     const { courseId } = req.params;
     const [rows] = await pool.query(
@@ -851,7 +770,7 @@ router.get('/api/admin/courses/:courseId/waitlist', requireAuth, requireAdminOrS
 });
 
 // POST /api/admin/courses/:courseId/waitlist — add someone to waitlist
-router.post('/api/admin/courses/:courseId/waitlist', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/courses/:courseId/waitlist', requireAuth, requireAdminOrStaff, requirePermission('manage_waitlist'), async (req, res) => {
   let conn;
   try {
     const { courseId } = req.params;
@@ -917,7 +836,7 @@ router.post('/api/me/waitlist', requireAuth, async (req, res) => {
 });
 
 // PATCH /api/admin/courses/:courseId/waitlist/:id — update entry status / notify
-router.patch('/api/admin/courses/:courseId/waitlist/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.patch('/api/admin/courses/:courseId/waitlist/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_waitlist'), async (req, res) => {
   let conn;
   try {
     const { status, notify } = req.body;
@@ -957,7 +876,7 @@ router.patch('/api/admin/courses/:courseId/waitlist/:id', requireAuth, requireAd
 });
 
 // PATCH /api/admin/courses/:courseId/capacity — set max_students
-router.patch('/api/admin/courses/:courseId/capacity', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.patch('/api/admin/courses/:courseId/capacity', requireAuth, requireAdminOrStaff, requirePermission('manage_waitlist'), async (req, res) => {
   try {
     const { max_students } = req.body;
     const capacity = max_students === null || max_students === '' ? null : Number(max_students);
@@ -978,7 +897,7 @@ router.patch('/api/admin/courses/:courseId/capacity', requireAuth, requireAdminO
 // is explicitly off here — this route's whole purpose is a manual staff override for
 // students who finished offline/outside the tracked-progress flow (LMS-07 made
 // completeCourse() strict by default; this is the deliberate, audited exception).
-router.post('/api/admin/completions', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/completions', requireAuth, requireAdminOrStaff, requirePermission('manage_completions'), async (req, res) => {
   try {
     const reason = String(req.body?.reason || '').trim();
     if (!reason || reason.length > 500) return res.status(400).json({ error: 'A manual completion reason (1-500 characters) is required' });
@@ -992,7 +911,7 @@ router.post('/api/admin/completions', requireAuth, requireAdminOrStaff, requireP
 });
 
 // POST /api/admin/completions/bulk — bulk mark multiple subscribers as completed
-router.post('/api/admin/completions/bulk', requireAuth, requireAdmin, requirePermission('manage_courses'), bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/completions/bulk', requireAuth, requireAdmin, requirePermission('manage_completions'), bulkOperationLimiter, async (req, res) => {
   try {
     const reason = String(req.body?.reason || '').trim();
     if (!reason || reason.length > 500) return res.status(400).json({ error: 'A bulk completion reason (1-500 characters) is required' });
@@ -1006,7 +925,7 @@ router.post('/api/admin/completions/bulk', requireAuth, requireAdmin, requirePer
 });
 
 // GET /api/admin/completions?course_id=&subscriber_id= — list completions
-router.post('/api/admin/completions/:id/revoke', requireAuth, requireAdmin, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/completions/:id/revoke', requireAuth, requireAdmin, requirePermission('manage_completions'), async (req, res) => {
   try {
     res.json(await revokeCertificate({
       tenantId: req.tenantId, completionId: req.params.id,
@@ -1019,7 +938,7 @@ router.post('/api/admin/completions/:id/revoke', requireAuth, requireAdmin, requ
 
 // «في شهادات غلط محتاج يبقى جنبها زر حذف»: a revoked certificate comes off the client's page. The row stays, marked deleted, so the hourly sweep
 // — which skips a client who already has a certificate row for the course — does not issue it again; a valid certificate is revoked first.
-router.delete('/api/admin/completions/:id', requireAuth, requireAdmin, requirePermission('manage_courses'), async (req, res) => {
+router.delete('/api/admin/completions/:id', requireAuth, requireAdmin, requirePermission('manage_completions'), async (req, res) => {
   try {
     const [[row]] = await pool.query('SELECT id, status, subscriber_id, certificate_code FROM course_completions WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
     if (!row) return res.status(404).json({ error: 'الشهادة مش موجودة' });
@@ -1036,7 +955,7 @@ router.delete('/api/admin/completions/:id', requireAuth, requireAdmin, requirePe
   }
 });
 
-router.post('/api/admin/completions/:id/reissue', requireAuth, requireAdmin, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/completions/:id/reissue', requireAuth, requireAdmin, requirePermission('manage_completions'), async (req, res) => {
   try {
     res.json(await reissueCertificate({
       tenantId: req.tenantId, completionId: req.params.id,

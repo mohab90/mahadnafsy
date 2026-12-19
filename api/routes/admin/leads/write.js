@@ -480,7 +480,7 @@ router.post('/api/admin/leads', requireAuth, requireAdminOrStaff, requirePermiss
 // had been handed to someone else. This changes the one column and says why
 // when it cannot. A hidden lead leaves the rep's list and waits in «محلي جديد»
 // (lib/leadPoolFilter.js) for the desk to hand out again.
-router.post('/api/admin/leads/:id/visibility', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/leads/:id/visibility', requireAuth, requireAdminOrStaff, requirePermission('archive_leads'), async (req, res) => {
   const hidden = req.body?.hidden === true;
   if (typeof req.body?.hidden !== 'boolean') return res.status(400).json({ error: 'hidden must be true or false' });
   const scope = leadScope(req, 'l');
@@ -551,7 +551,7 @@ router.get('/api/admin/leads/source-counts', requireAuth, requireAdminOrStaff, r
 
 // «في المصادر كمية كبيرة مكررة»: the spellings of one source become one. Managers only — it rewrites a
 // column on every lead that carries one of them — and audited. The leads' other fields are untouched.
-router.post('/api/admin/leads/merge-sources', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/leads/merge-sources', requireAuth, requireAdminOrStaff, requirePermission('merge_leads'), async (req, res) => {
   try {
     if (!req.isSuperAdmin && !['admin', 'manager'].includes(String(req.staffRecord?.role || '').toLowerCase())) {
       return res.status(403).json({ error: 'توحيد المصادر للمديرين', code: 'MANAGERS_ONLY' });

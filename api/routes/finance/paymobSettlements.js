@@ -43,24 +43,24 @@ router.get('/api/admin/finance/paymob-settlements', ...read, guarded(async req =
   return { settings: { bank_box: settings.bank_box, auto_pull: Boolean(settings.auto_pull), last_pull_at: settings.last_pull_at, last_pull_status: settings.last_pull_status, last_pull_message: settings.last_pull_message }, apiKeySaved: Boolean(String(gateway?.paymob?.api_key || '').trim()), recent };
 }));
 
-router.post('/api/admin/finance/paymob-settlements/settings', ...write, guarded(async req => {
+router.post('/api/admin/finance/paymob-settlements/settings', requireAuth, requireAdminOrStaff, requirePermission('reconcile_accounts'), guarded(async req => {
   const bank = String(req.body?.bank_box ?? '').trim().slice(0, 191);
   const saved = await settlements.saveSettings(req.tenantId, { bank_box: bank, auto_pull: Boolean(req.body?.auto_pull) });
   return { ok: true, settings: { bank_box: saved.bank_box, auto_pull: saved.auto_pull } };
 }));
 
-router.post('/api/admin/finance/paymob-settlements/preview', ...write, guarded(async req => {
+router.post('/api/admin/finance/paymob-settlements/preview', requireAuth, requireAdminOrStaff, requirePermission('reconcile_accounts'), guarded(async req => {
   const parsed = parsedBody(req.body);
   if (parsed.error) throw Object.assign(new Error(parsed.error), { statusCode: 400 });
   return { rows: await settlements.previewSettlements(req.tenantId, parsed.settlements), skipped: parsed.skipped };
 }));
 
-router.post('/api/admin/finance/paymob-settlements/import', ...write, guarded(async req => {
+router.post('/api/admin/finance/paymob-settlements/import', requireAuth, requireAdminOrStaff, requirePermission('reconcile_accounts'), guarded(async req => {
   const parsed = parsedBody(req.body);
   if (parsed.error) throw Object.assign(new Error(parsed.error), { statusCode: 400 });
   return { ok: true, skipped: parsed.skipped, ...(await settlements.recordSettlements(req.tenantId, parsed.settlements, { actor: actorOf(req), today: dateOnlyInTimeZone() })) };
 }));
 
-router.post('/api/admin/finance/paymob-settlements/pull', ...write, guarded(async req => settlements.pullFromPaymob(req.tenantId, { actor: actorOf(req), today: dateOnlyInTimeZone() })));
+router.post('/api/admin/finance/paymob-settlements/pull', requireAuth, requireAdminOrStaff, requirePermission('reconcile_accounts'), guarded(async req => settlements.pullFromPaymob(req.tenantId, { actor: actorOf(req), today: dateOnlyInTimeZone() })));
 
 module.exports = router;

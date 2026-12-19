@@ -18,6 +18,7 @@ const { cairoDayStartUtc, cairoToday } = require('./dates');
 const { repMoneySql } = require('./repRevenue');
 const { leadsByRep, conversionOf } = require('./leadFunnel');
 const { paymentEgpSql } = require('./paymentEgp');
+const { computeMonthlyBonuses } = require('./monthlyBonuses');
 
 const num = value => Number(value) || 0;
 const KIND = {
@@ -105,6 +106,29 @@ function measureOf(staff, figure) {
   return { key: 'none', label: 'من غير تارجت', unit: 'count', actual: 0, target: 0 };
 }
 
+/**
+ * The measure of an employee on the institute's bonus plan (staff.bonus_scheme), from the bonus computation itself (lib/monthlyBonuses.js) — 19 Dec 2026, the HR review:
+ * the board read a collector against all the money their clients paid and a rep against «clients converted of 30» with a flat 6,000, while the bonus payroll pays
+ * is on what the collector recorded and on the rep's weighted bookings per round (Doaa: the board said 134% and a 2,000 bonus for November, the plan paid 0). The
+ * employee's own page (lib/myTarget.js) already read the plan; now all three say one thing. Null for one on no scheme (the board's own measure applies).
+ *   SALES_BOOKINGS        weighted bookings of the month against the first target of each round (a half-month plan: two rounds, so twice the first target)
+ *   COLLECTION(_BOOKINGS) what they collected against their first level
+ */
+function planMeasureOf(result, staffId) {
+  const employee = result?.employees?.find(item => item.staffId === staffId);
+  if (!employee) return null;
+  if (employee.scheme === 'SALES_BOOKINGS' && employee.ladder) {
+    const first = num(employee.ladder.firstTarget ?? result.plan?.bookingLadder?.[0]?.bookings);
+    const rounds = employee.ladder.rounds || [];
+    return { key: 'plan_bookings', label: rounds.length > 1 ? `حجوزات (موزونة) — ${first} كل روند` : 'حجوزات (موزونة)', unit: 'count',
+      actual: num(employee.ladder.bookings), target: first * Math.max(rounds.length, 1), bonus: num(employee.total) };
+  }
+  if ((employee.scheme === 'COLLECTION' || employee.scheme === 'COLLECTION_BOOKINGS') && employee.collection) {
+    return { key: 'plan_collected', label: 'المحصّل (اللي سجّله)', unit: 'egp', actual: num(employee.collection.collected), target: num(employee.collection.levels?.[0]?.from), bonus: num(employee.total) };
+  }
+  return null;
+}
+
 /** ahead / on track / behind, or null when there is no target. A running month is read against the share of it that has passed. */
 function statusOf(pct, elapsed) {
   if (pct === null) return null;
@@ -122,10 +146,14 @@ async function buildStaffTargetBoard(tenantId, { month = cairoToday().slice(0, 7
        FROM staff s LEFT JOIN branches br ON br.id = s.branch_id AND br.tenant_id = s.tenant_id
       WHERE s.tenant_id = ? AND s.is_active = 1 AND s.deleted_at IS NULL${onlyStaffId ? ' AND s.id = ?' : ''}`,
     onlyStaffId ? [tenantId, onlyStaffId] : [tenantId]);
-  const [current, before, [attendanceToday]] = await Promise.all([
+  const [py, pm] = month.split('-').map(Number);
+  const [by, bm] = monthBefore(month).split('-').map(Number);
+  const [current, before, [attendanceToday], planNow, planBefore] = await Promise.all([
     monthFigures(tenantId, month, db), monthFigures(tenantId, monthBefore(month), db),
     // Today's line in the attendance log, for the directory card: present / late / absent / on leave, and when they checked in.
     db.query('SELECT staff_id, status, check_in FROM attendance_logs WHERE tenant_id = ? AND date = ?', [tenantId, today]),
+    computeMonthlyBonuses(db, { tenantId, year: py, month: pm }).catch(() => null),
+    computeMonthlyBonuses(db, { tenantId, year: by, month: bm }).catch(() => null),
   ]);
   // One target per person and month (7 Dec 2026, «أهداف السيلز موجودة ومش موجودة في نفس الوقت»): a money target set for this month in «الأهداف»
   // (sales_targets) is the target; without one, the employee's own (staff.monthly_target). GET /api/admin/sales-targets answers the same.
@@ -139,19 +167,23 @@ async function buildStaffTargetBoard(tenantId, { month = cairoToday().slice(0, 7
     .filter(s => !roles || roles.includes(String(s.role || '').toLowerCase()))
     .map(s => {
       const figure = current.get(s.id);
-      const measure = measureOf(s, figure);
-      const previous = measureOf(s, before.get(s.id)).actual;
+      const plan = planMeasureOf(planNow, s.id);
+      const measure = plan || measureOf(s, figure);
+      const previous = plan ? (planMeasureOf(planBefore, s.id)?.actual ?? 0) : measureOf(s, before.get(s.id)).actual;
       const pct = measure.target > 0 ? Math.round((measure.actual / measure.target) * 100) : null;
       const f = figure || {};
       return {
         id: s.id, name: s.name, role: String(s.role || '').toLowerCase(), image: s.image || null, branch: s.branch || null,
         metric: { key: measure.key, label: measure.label, unit: measure.unit },
-        target: Math.round(measure.target), actual: Math.round(measure.actual), pct, previous: Math.round(previous),
+        // Weighted bookings keep their half (19.5 is not 20).
+        target: Math.round(measure.target), actual: plan && measure.unit === 'count' ? Math.round(measure.actual * 10) / 10 : Math.round(measure.actual), pct,
+        previous: plan && measure.unit === 'count' ? Math.round(previous * 10) / 10 : Math.round(previous),
         trendPct: previous > 0 ? Math.round(((measure.actual - previous) / previous) * 100) : null,
         status: statusOf(pct, elapsed),
         extras: { revenue: Math.round(num(f.revenue)), bookings: num(f.bookings), leads: num(f.leads), converted: num(f.converted), conversionRate: num(f.leads) ? conversionOf(f.leads, f.converted).rate : null, due: Math.round(num(f.due)), collected: Math.round(num(f.collected)), resolved: num(f.resolved), csat: f.csat ?? null },
         today: todayOf.get(s.id) || null,
-        bonus: measure.target > 0 && measure.actual >= measure.target ? Math.round(num(s.monthly_bonus)) : 0,
+        // On the plan: what the plan pays (a running month: what it would pay on today's figures). Otherwise the employee's own bonus once the target is reached.
+        bonus: plan ? Math.round(plan.bonus) : measure.target > 0 && measure.actual >= measure.target ? Math.round(num(s.monthly_bonus)) : 0,
       };
     });
   // Ranked by achievement, then by what they did; those with no target after them.
@@ -179,4 +211,4 @@ async function buildStaffTargetBoard(tenantId, { month = cairoToday().slice(0, 7
   };
 }
 
-module.exports = { buildStaffTargetBoard, measureOf, statusOf, monthBounds, KIND, officersCollected };
+module.exports = { buildStaffTargetBoard, measureOf, planMeasureOf, statusOf, monthBounds, KIND, officersCollected };

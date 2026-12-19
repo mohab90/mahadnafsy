@@ -123,7 +123,7 @@ router.post('/api/admin/meta-capi/test', requireAuth, requireAdmin, connectorDia
   }
 });
 
-router.get('/api/admin/connectors/events', ...manageConnectors, async (req, res) => {
+router.get('/api/admin/connectors/events', requireAuth, requireAdminOrStaff, requirePermission('manage_webhooks'), async (req, res) => {
   try {
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
     const params = [req.tenantId];
@@ -157,7 +157,7 @@ router.get('/api/admin/connectors/events', ...manageConnectors, async (req, res)
   }
 });
 
-router.post('/api/admin/connectors/events/:id/replay', ...manageConnectors, connectorDiagnosticLimiter, async (req, res) => {
+router.post('/api/admin/connectors/events/:id/replay', requireAuth, requireAdminOrStaff, requirePermission('manage_webhooks'), connectorDiagnosticLimiter, async (req, res) => {
   try {
     const [result] = await pool.query(
       `UPDATE connector_events

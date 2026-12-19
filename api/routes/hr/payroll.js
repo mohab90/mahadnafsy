@@ -13,8 +13,9 @@ const { dateOnlyInTimeZone, cairoYearMonth, cairoToday } = require('../../lib/da
 const { toNumbers } = require('../../lib/mappers');
 const { readDeviceSheet } = require('../../lib/attendanceSheet');
 const { importAttendanceMonth } = require('../../lib/attendanceImport');
-const { freeDaysFor } = require('../../lib/attendancePolicy');
-const { departmentOf, lecturerOffPayroll, LECTURER_ROLES } = require('../../lib/staffDepartment');
+const { freeDaysFor, normalizePolicy } = require('../../lib/attendancePolicy');
+const { attendanceWriter } = require('../../lib/attendanceDays');
+const { departmentOf, lecturerOffPayroll } = require('../../lib/staffDepartment');
 const { leaveBalances } = require('../../lib/leaveBalance');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { computeMonthlyBonuses } = require('../../lib/monthlyBonuses');
@@ -28,6 +29,8 @@ const { withdraw } = require('../../lib/boxWithdrawals');
 const { BOXES_BUSY, acquireBoxLock, payScopeRefusal, releaseBoxLock } = require('../../lib/boxLock');
 const { SALARY_ACCOUNT } = require('../../lib/salaryPayout');
 const { clearCarry, writeCarry } = require('../../lib/payrollCarry');
+const { changedSinceCalculationOf, inactiveWithActivityOf, payrollReadiness } = require('../../lib/payrollReadiness');
+const { advanceClash } = require('../../lib/salaryAdvances');
 
 // Every money column on a payslip, including the aliases this file's SELECTs
 // add. The panel adds four deductions together and totals the column; against
@@ -70,7 +73,7 @@ const clockMinutes = value => {
   return hours * 60 + minutes;
 };
 
-router.get('/api/admin/hr/payroll', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/payroll', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const [runs] = await pool.query(`
       SELECT pr.*,
@@ -89,7 +92,7 @@ router.get('/api/admin/hr/payroll', requireAuth, requireAdminOrStaff, requirePer
 });
 
 // POST /api/admin/hr/payroll/calculate — calculate payroll for a month
-router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff, requirePermission('manage_payroll'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -189,7 +192,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
 
     // Get all active staff with salary structures
     const [employees] = await conn.query(`
-      SELECT s.id AS staff_id, s.name, s.role, s.department_id, s.base_salary AS staff_base_salary, s.hire_date, s.termination_date, s.is_active,
+      SELECT s.id AS staff_id, s.name, s.role, s.department_id, s.base_salary AS staff_base_salary, s.hire_date, s.termination_date, s.is_active, s.attendance_exempt,
         ss.base_salary, ss.housing_allowance, ss.transport_allowance,
         ss.food_allowance, ss.other_fixed, ss.deduction_social_insurance, ss.deduction_tax, ss.is_insured,
         ss.other_allowances_json,ss.currency AS salary_currency
@@ -389,7 +392,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       // for most of a closed month calculates exactly like one who attended every
       // day. It is reported here instead of being deducted: marking absences by
       // itself would dock pay for anyone not using the check-in yet.
-      if (isClosedMonth) {
+      if (isClosedMonth && !Number(emp.attendance_exempt)) {
         const unmarkedDays = Math.max(0, Math.floor((Number(workDaysPerMonth) || 26) * window.paidDays / 30) - (Number(attStats.logged_days) || 0));
         if (unmarkedDays > 0) attendanceWarnings.push({ staffId: emp.staff_id, name: emp.name, unmarkedDays });
       }
@@ -510,21 +513,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
 
     // Inactive with no leaving date is outside the run (it takes the active and those who left during the month), yet he may have worked days in it: named here, so HR sets his
     // leaving date (or reactivates him) and calculates again instead of his month's pay silently never appearing.
-    const [inactiveRows] = await conn.query(
-      `SELECT s.id AS staff_id, s.name,
-              (SELECT COUNT(*) FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date >= ? AND a.date < ?) AS days
-         FROM staff s
-        WHERE s.tenant_id=? AND s.deleted_at IS NULL AND s.is_active=0 AND s.termination_date IS NULL AND (?='branch-all' OR s.branch_id=?)
-          -- A lecturer with no salary is not on the payroll (lib/staffDepartment.js lecturerOffPayroll): their fees are the lecturers' tab's.
-          AND NOT (LOWER(s.role) IN (?) AND COALESCE(s.base_salary, 0) <= 0
-                   AND NOT EXISTS (SELECT 1 FROM salary_structures ss0 WHERE ss0.tenant_id=s.tenant_id AND ss0.staff_id=s.id AND ss0.status='APPROVED'))
-          AND (s.hire_date IS NULL OR s.hire_date < ?)
-          AND (EXISTS (SELECT 1 FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date >= ? AND a.date < ?)
-            OR EXISTS (SELECT 1 FROM employee_bonuses b WHERE b.tenant_id=s.tenant_id AND b.staff_id=s.id AND b.for_month=? AND b.for_year=? AND b.status='APPROVED')
-            OR EXISTS (SELECT 1 FROM instructor_fees f WHERE f.tenant_id=s.tenant_id AND f.staff_id=s.id AND f.period_month=? AND f.period_year=? AND f.status='approved'))
-        ORDER BY s.name`,
-      [monthStart, nextMonthStart, tenantId, branchId, branchId, LECTURER_ROLES, nextMonthStart, monthStart, nextMonthStart, m, y, m, y]);
-    const inactiveWithActivity = inactiveRows.map(row => ({ staffId: row.staff_id, name: row.name, days: Number(row.days) || 0 }));
+    const inactiveWithActivity = await inactiveWithActivityOf(conn, tenantId, { month: m, year: y, branch_id: branchId });
 
     await conn.commit();
     transactionStarted = false;
@@ -550,12 +539,12 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
 });
 
 // GET /api/admin/hr/payroll/:runId — get payroll run with items
-router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const { runId } = req.params;
     const [[run]] = await pool.query(
       `SELECT id, month, year, status, total_amount, employee_count, currency, notes,
-              calculated_by, approved_by, paid_by, calculated_at, approved_at, paid_at, created_at
+              calculated_by, approved_by, paid_by, calculated_at, approved_at, paid_at, created_at, branch_id
        FROM payroll_runs WHERE id=? AND tenant_id=?`, [runId, req.tenantId]
     );
     if (!run) return res.status(404).json({ error: 'Not found' });
@@ -576,40 +565,18 @@ router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, req
     `, [runId, req.tenantId]);
     // A run is a snapshot: an attendance day edited, or a bonus approved, after it was calculated is not in it. Said here so the screen can tell HR to recalculate
     // (a calculated run) or that the figures moved on after approval (an approved or paid one), instead of the sheet and the payslip silently disagreeing.
-    const periodStart = `${run.year}-${String(run.month).padStart(2, '0')}-01`;
-    const [[changed]] = await pool.query(
-      `SELECT
-         (SELECT COUNT(DISTINCT a.staff_id) FROM attendance_logs a
-            JOIN payroll_items pi ON pi.staff_id=a.staff_id AND pi.tenant_id=a.tenant_id AND pi.payroll_run_id=?
-            JOIN payroll_runs pr ON pr.id=pi.payroll_run_id AND pr.tenant_id=pi.tenant_id
-           WHERE a.tenant_id=? AND a.date >= ? AND a.date < ? + INTERVAL 1 MONTH AND a.updated_at > pr.calculated_at) AS attendance_staff,
-         (SELECT COUNT(DISTINCT b.staff_id) FROM employee_bonuses b
-            JOIN payroll_items pi ON pi.staff_id=b.staff_id AND pi.tenant_id=b.tenant_id AND pi.payroll_run_id=?
-            JOIN payroll_runs pr ON pr.id=pi.payroll_run_id AND pr.tenant_id=pi.tenant_id
-           WHERE b.tenant_id=? AND b.for_month=? AND b.for_year=? AND b.status='APPROVED' AND COALESCE(b.approved_at, b.created_at) > pr.calculated_at) AS bonus_staff`,
-      [runId, req.tenantId, periodStart, periodStart, runId, req.tenantId, run.month, run.year]);
-    // 3 Dec 2026, the owner: «عدلت مرتب الموظفين ولكن التعديل ظاهر في شهر ديسمبر» — November had been calculated on 30 Nov and the salaries were typed after.
-    // The basic salary the month would take now (its approved structure, else the file's, as the calculation reads it) against the one in the run.
-    const [salaryChanged] = await pool.query(
-      `SELECT s.id, s.name, pi.base_salary AS in_run, COALESCE(ss.base_salary, NULLIF(s.base_salary, 0)) AS now_salary
-         FROM payroll_items pi
-         JOIN staff s ON s.id=pi.staff_id AND s.tenant_id=pi.tenant_id
-         LEFT JOIN salary_structures ss ON ${STRUCTURE_FOR_MONTH_ON}
-        WHERE pi.payroll_run_id=? AND pi.tenant_id=? AND COALESCE(ss.currency, 'EGP')='EGP'
-          AND ROUND(COALESCE(ss.base_salary, NULLIF(s.base_salary, 0), 0), 2) <> ROUND(pi.base_salary, 2)`,
-      [...structureParams(run.year, run.month), runId, req.tenantId]);
+    const changedSinceCalculation = await changedSinceCalculationOf(pool, req.tenantId, run);
+    // What is still missing before the run can be trusted, named: shown on the sheet, and asked about when it is approved.
+    const readiness = ['DRAFT', 'CALCULATED'].includes(run.status) ? await payrollReadiness(pool, req.tenantId, run, changedSinceCalculation) : [];
     res.json({
       run: toNumbers(run, PAYROLL_RUN_MONEY), items: items.map(item => toNumbers(item, PAYROLL_ITEM_MONEY)),
-      changedSinceCalculation: {
-        attendanceStaff: Number(changed?.attendance_staff) || 0, bonusStaff: Number(changed?.bonus_staff) || 0,
-        salaryStaff: salaryChanged.map(row => ({ id: row.id, name: row.name, inRun: Number(row.in_run) || 0, now: Number(row.now_salary) || 0 })),
-      },
+      changedSinceCalculation, readiness,
     });
   } catch (e) { logger.error('[hr/payroll]', e.message); hrError(res, e); }
 });
 
 // PUT /api/admin/hr/payroll/:runId/status — approve/pay/cancel run
-router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'manage_financial'), async (req, res) => {
+router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_payroll', 'pay_salaries'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   let boxLock = null;
@@ -618,8 +585,8 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
     const { status } = req.body;
     const allowed = ['APPROVED','PAID','CANCELLED','CALCULATED'];
     if (!allowed.includes(status)) return res.status(400).json({ error: 'Invalid status' });
-    const canManageHr = Boolean(req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'manage_hr')));
-    const canManageFinance = Boolean(req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'manage_financial')));
+    const canManageHr = Boolean(req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'manage_payroll')));
+    const canManageFinance = Boolean(req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'pay_salaries')));
     if (['APPROVED', 'PAID'].includes(status) && !canManageFinance) {
       return res.status(403).json({ error: 'اعتماد أو صرف الرواتب يتطلب صلاحية الإدارة المالية' });
     }
@@ -684,6 +651,14 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
         await conn.rollback(); transactionStarted = false;
         const lines = overrides.map(row => `• ${row.name || '—'}: مكافأة ${Number(row.bonus) || 0}${row.bonus_note ? ` (${row.bonus_note})` : ''}، خصم ${Number(row.other_deductions) || 0}${row.deductions_note ? ` (${row.deductions_note})` : ''}`);
         return res.status(409).json({ error: `في ${overrides.length} بند اتعدّل بإيده في المسير ده — راجعهم قبل الاعتماد:\n${lines.join('\n')}`, code: 'PAYROLL_MANUAL_OVERRIDES' });
+      }
+    }
+    // What is missing or has moved on since the run was calculated (19 Dec 2026, the HR review) is named to whoever approves, who may go on once they have seen it.
+    if (status === 'APPROVED' && req.body?.checksSeen !== true) {
+      const open = await payrollReadiness(conn, tenantId, prevRun);
+      if (open.length) {
+        await conn.rollback(); transactionStarted = false;
+        return res.status(409).json({ error: `راجع البيانات دي قبل ما تعتمد المسير:\n${open.map(check => `• ${check.text}`).join('\n')}`, code: 'PAYROLL_NOT_READY', checks: open });
       }
     }
     if (status === 'PAID' && !alone && String(prevRun.approved_by || '') === String(actorId)) {
@@ -819,7 +794,7 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
 });
 
 // PUT /api/admin/hr/payroll/items/:itemId — override payroll item
-router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrStaff, requirePermission('manage_payroll'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -867,6 +842,13 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
     if ((bonusChanged && !String(bonus_note || '').trim()) || (deductionChanged && !String(deductions_note || '').trim())) {
       await conn.rollback(); transactionStarted = false;
       return res.status(400).json({ error: 'اكتب سبب المكافأة أو الخصم اللي اتغيّر — التعديل اليدوي على بند المسير لازم يبقى بسبب.', code: 'PAYROLL_OVERRIDE_REASON' });
+    }
+    if (od > (Number(item.other_deductions) || 0)) {
+      const [[period]] = await conn.query('SELECT month, year FROM payroll_runs WHERE id=? AND tenant_id=?', [item.payroll_run_id, req.tenantId]);
+      const clash = await advanceClash(conn, {
+        tenantId: req.tenantId, staffId: item.staff_id, ...period, amount: od - (Number(item.other_deductions) || 0), reason: deductions_note, confirmed: req.body?.notAdvance === true,
+      });
+      if (clash) { await conn.rollback(); transactionStarted = false; return res.status(409).json(clash); }
     }
     // Include instructor earnings stored at calculation time — otherwise a manual
     // override silently drops them from the net.
@@ -954,7 +936,7 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
 // company policy (lib/attendanceSheet.js → lib/attendanceImport.js →
 // lib/attendancePolicy.js). Body: { fileBase64, filename, month: 'YYYY-MM',
 // dryRun }. dryRun returns the report and every judged day without writing.
-router.post('/api/admin/hr/attendance/import-sheet', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/attendance/import-sheet', requireAuth, requireAdminOrStaff, requirePermission('manage_attendance'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -995,7 +977,7 @@ router.post('/api/admin/hr/attendance/import-sheet', requireAuth, requireAdminOr
 // POST /api/admin/hr/attendance/import — import attendance from CSV text
 // Expects body: { csv: "...", month, year, filename }
 // CSV format: employee_id OR name, date, check_in, check_out
-router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff, requirePermission('manage_attendance'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -1011,6 +993,8 @@ router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff,
     if (m < 1 || m > 12 || y < 2000 || y > 2100) {
       return res.status(400).json({ error: 'Invalid attendance month or year' });
     }
+    const attendance = attendanceWriter(conn, req.tenantId);
+    await attendance.assertOpen(`${y}-${String(m).padStart(2, '0')}-01`);
 
     // Create import batch
     const batchId = require('crypto').randomUUID();
@@ -1145,7 +1129,8 @@ router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff,
         }
         const expectedStart = schedule
           ? clockMinutes(schedule.start_time) + Number(schedule.grace_minutes || 0)
-          : 9 * 60 + Number(policy.grace_minutes || 0);
+          // The company's working day (lib/attendancePolicy.js), as the sheet import and a manual entry judge it — not 9:00 (19 Dec 2026).
+          : normalizePolicy(policy).start;
         const actualStart = clockMinutes(checkIn);
         if (actualStart > expectedStart) lateMins = actualStart - expectedStart;
       }
@@ -1159,16 +1144,10 @@ router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff,
 
       const status = !checkIn ? 'ABSENT' : lateMins > 0 ? 'LATE' : 'PRESENT';
 
-      await conn.query(`
-        INSERT INTO attendance_logs
-          (tenant_id, staff_id, date, check_in, check_out, total_hours, late_minutes, status, source, import_batch_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'FINGERPRINT_IMPORT', ?)
-        ON DUPLICATE KEY UPDATE
-          check_in=VALUES(check_in), check_out=VALUES(check_out),
-          total_hours=VALUES(total_hours), late_minutes=VALUES(late_minutes),
-          status=VALUES(status), import_batch_id=VALUES(import_batch_id), source=VALUES(source),
-          deduction_days=NULL, permit_used=NULL, review_flag=NULL, overtime_days=NULL
-      `, [req.tenantId, staffId, dateStr, checkIn || null, checkOut || null, totalHours, lateMins, status, batchId]);
+      await attendance.saveDay({
+        staffId, date: dateStr, check_in: checkIn || null, check_out: checkOut || null, total_hours: totalHours, late_minutes: lateMins, status,
+        source: 'FINGERPRINT_IMPORT', import_batch_id: batchId, deduction_days: null, permit_used: null, review_flag: null, overtime_days: null,
+      });
       imported++;
     }
 

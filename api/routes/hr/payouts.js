@@ -15,16 +15,16 @@ const { hasPermission } = require('../../constants/permissions');
 
 // Who was paid what is pay (QA 16): the accounts (manage_financial) and whoever sees HR pay (lib/branchHr.js seesHrPay: the administration and
 // the HR manager). view_hr alone, which a branch manager or an HR assistant holds, sees no one's pay here, as in the departments report.
-const seesPay = (req, res, next) => (hasPermission(req.staffRecord, 'manage_financial') || seesHrPay(req)
+const seesPay = (req, res, next) => (hasPermission(req.staffRecord, 'pay_salaries') || seesHrPay(req)
   ? next()
-  : res.status(403).json({ error: 'المرتبات والصرف للحسابات ومدير الموارد البشرية بس', required: 'manage_financial' }));
+  : res.status(403).json({ error: 'المرتبات والصرف للحسابات ومدير الموارد البشرية بس', required: 'pay_salaries' }));
 const readers = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_financial', 'view_hr'), seesPay];
 const payers = [requireAuth, requireAdminOrStaff, requirePermission('manage_financial')];
 const period = query => ({ year: Number(query.year), month: Number(query.month) });
 const validPeriod = ({ year, month }) => Number.isInteger(year) && year >= 2000 && year <= 2100 && Number.isInteger(month) && month >= 1 && month <= 12;
 
 // The people to choose from, with what is owed to each for the month: «موظف» is every employee who has a slip, «محاضر» every lecturer who has fees.
-router.get('/api/admin/hr/payouts/payees', ...readers, async (req, res) => {
+router.get('/api/admin/hr/payouts/payees', requireAuth, requireAdminOrStaff, requireAnyPermission('pay_salaries', 'view_hr'), seesPay, async (req, res) => {
   try {
     // A branch's accountant sees the people of their own branch only (15 Nov 2026).
     const branchOnly = mainBooksOnly(req) ? null : resolveFinancialScope(req, { requestedBranch: null }).branchId;
@@ -72,7 +72,7 @@ router.get('/api/admin/hr/payouts/payees', ...readers, async (req, res) => {
 });
 
 // What is owed to one person for a month, what was already paid (each payout), and the box used last — for the dialog.
-router.get('/api/admin/hr/payouts/due', ...readers, async (req, res) => {
+router.get('/api/admin/hr/payouts/due', requireAuth, requireAdminOrStaff, requireAnyPermission('pay_salaries', 'view_hr'), seesPay, async (req, res) => {
   try {
     const { year, month } = period(req.query);
     if (!validPeriod({ year, month })) return res.status(400).json({ error: 'اختار الشهر' });
@@ -97,7 +97,7 @@ router.get('/api/admin/hr/payouts/due', ...readers, async (req, res) => {
 });
 
 // The month's payouts, newest first (the accounts' «صرف مرتبات» screen): who, how much, from which box, by whom; a voided one is listed and counts for nothing.
-router.get('/api/admin/hr/payouts', ...readers, async (req, res) => {
+router.get('/api/admin/hr/payouts', requireAuth, requireAdminOrStaff, requireAnyPermission('pay_salaries', 'view_hr'), seesPay, async (req, res) => {
   try {
     const { year, month } = period(req.query);
     if (!validPeriod({ year, month })) return res.status(400).json({ error: 'اختار الشهر' });
@@ -112,7 +112,7 @@ router.get('/api/admin/hr/payouts', ...readers, async (req, res) => {
   } catch (e) { logger.error('[hr/payouts/list]', e.message); hrError(res, e); }
 });
 
-router.post('/api/admin/hr/payouts', ...payers, async (req, res) => {
+router.post('/api/admin/hr/payouts', requireAuth, requireAdminOrStaff, requirePermission('pay_salaries'), async (req, res) => {
   const conn = await pool.getConnection();
   let lockName = null;
   try {
@@ -153,7 +153,7 @@ router.post('/api/admin/hr/payouts', ...payers, async (req, res) => {
   }
 });
 
-router.post('/api/admin/hr/payouts/:id/void', ...payers, async (req, res) => {
+router.post('/api/admin/hr/payouts/:id/void', requireAuth, requireAdminOrStaff, requirePermission('pay_salaries'), async (req, res) => {
   const conn = await pool.getConnection();
   let lockName = null;
   try {

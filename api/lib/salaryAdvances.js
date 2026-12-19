@@ -1,10 +1,13 @@
 'use strict';
+// The only writer of salary_advances (19 Dec 2026): asked for, decided, paid out, recovered, due at once for a leaver. tests/oneWriterPerTable.test.js holds the rest to it.
 
 // How a payroll run recovers salary advances (migration 385, 11 Nov 2026, the owner: «موافق لعمود السلف»).
 //
 // The run reads every DISBURSED advance whose deduction month is this month or earlier and takes what is still owed (amount - recovered_amount), oldest first, only as
 // far as the salary carries it. CALCULATE writes nothing to an advance: the split is kept on the payslip (calculation_details.advances) and recovered_amount grows only
 // when the run is PAID, from that same split — so a recalculation, or a run that is cancelled, leaves every advance as it was, and one advance cannot be taken twice.
+
+const { RuleRefusal } = require('./ruleRefusal');
 
 const cents = value => Math.round((Number(value) || 0) * 100);
 const fromCents = value => value / 100;
@@ -121,4 +124,90 @@ async function recoverAdvancesOfPaidRun(db, tenantId, runId) {
   return { recovered, settled };
 }
 
-module.exports = { dueAdvances, owedOf, dueBy, installmentOf, owedEgp, allocateAdvances, recoverAdvancesOfPaidRun, AdvancesChangedError };
+const money = value => Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const namesAnAdvance = text => /سلف/.test(String(text || ''));
+
+/**
+ * Payroll takes a disbursed advance by itself, so the same advance typed as a deduction is taken twice. A deduction whose reason names an advance is refused while
+ * one is still owed; one of exactly the instalment's (or the debt's) amount asks first (confirmed = the person said it is something else).
+ * @returns {Promise<null | { error: string, code: string }>}
+ */
+async function advanceClash(db, { tenantId, staffId, month, year, amount, reason, confirmed = false }) {
+  const [rows] = await db.query(
+    `SELECT amount, recovered_amount, installments, currency, deduct_month, deduct_year FROM salary_advances
+      WHERE tenant_id=? AND staff_id=? AND status='DISBURSED' AND deduct_month IS NOT NULL AND deduct_year IS NOT NULL`, [tenantId, staffId]);
+  const owed = rows.filter(row => owedOf(row) > 0);
+  if (!owed.length) return null;
+  if (namesAnAdvance(reason)) {
+    const first = owed[0];
+    return {
+      error: `الموظف ده عليه سلفة باقي منها ${money(owedOf(first))} والمسير بيخصمها لوحده من أول ${first.deduct_month}/${first.deduct_year} — لو اتسجلت خصم كمان هتتخصم مرتين.`,
+      code: 'ADVANCE_DEDUCTED_BY_PAYROLL',
+    };
+  }
+  if (confirmed) return null;
+  const same = owed.find(row => [dueBy(row, Number(year), Number(month)), owedOf(row)].some(value => value > 0 && Math.abs(value - Number(amount)) < 0.01));
+  return same ? {
+    error: `المبلغ ده (${money(amount)}) هو نفس اللي المسير هيخصمه لوحده من سلفة الموظف. لو ده خصم السلفة متسجلوش، ولو خصم تاني أكّد.`,
+    code: 'ADVANCE_SAME_AMOUNT',
+  } : null;
+}
+
+/** An active employee's request. @returns {Promise<boolean>} false when there is no such active employee. */
+async function requestAdvance(db, { id, tenantId, staffId, amount, currency, reason = null, requestedBy, deductMonth = null, deductYear = null, installments = 1 }) {
+  const [created] = await db.query(
+    `INSERT INTO salary_advances (id, tenant_id, staff_id, amount, currency, reason, requested_by, deduct_month, deduct_year, installments)
+     SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND deleted_at IS NULL)`,
+    [id, tenantId, staffId, Number(amount), currency, reason, requestedBy, deductMonth, deductYear, installments, staffId, tenantId]);
+  return created.affectedRows > 0;
+}
+
+// An approved advance not paid out yet can be called off (2 Dec 2026: it could never be).
+const TRANSITIONS = { PENDING: ['APPROVED', 'REJECTED'], APPROVED: ['CANCELLED', 'DISBURSED'] };
+/** Refuses (throws) a step this advance's status does not allow. `advance` is read FOR UPDATE by the caller. */
+function assertAdvanceStep(advance, status) {
+  if (!TRANSITIONS[advance.status]?.includes(status)) throw new RuleRefusal({ error: `Invalid advance transition: ${advance.status} → ${status}` });
+}
+
+/** Approved, refused or called off. */
+async function decideAdvance(db, { tenantId, advance, status, actor, deductMonth = null, deductYear = null, installments = null }) {
+  if (status === 'DISBURSED') throw new Error('an advance is paid out by markAdvanceDisbursed');
+  assertAdvanceStep(advance, status);
+  await db.query(
+    `UPDATE salary_advances SET status=?,
+      approved_by=IF(?='APPROVED',?,IF(?='CANCELLED',approved_by,NULL)),approved_at=IF(?='APPROVED',NOW(),IF(?='CANCELLED',approved_at,NULL)),
+      deduct_month=COALESCE(?,deduct_month), deduct_year=COALESCE(?,deduct_year), installments=COALESCE(?,installments)
+     WHERE id=? AND tenant_id=?`,
+    [status, status, actor, status, status, status, deductMonth, deductYear, installments, advance.id, tenantId]);
+}
+
+/** Its money left a box: the entry it was booked in and its paper's number are kept with it. */
+async function markAdvanceDisbursed(db, { tenantId, advance, actor, journalId, disbursementNo }) {
+  assertAdvanceStep(advance, 'DISBURSED');
+  await db.query("UPDATE salary_advances SET status='DISBURSED',disbursed_by=?,disbursed_at=NOW(),journal_entry_id=?,disbursement_no=? WHERE id=? AND tenant_id=?",
+    [actor, journalId, disbursementNo, advance.id, tenantId]);
+}
+
+/** @returns {Promise<boolean>} only one still waiting is removed. */
+async function removePendingAdvance(db, { tenantId, id }) {
+  const [gone] = await db.query("DELETE FROM salary_advances WHERE id=? AND tenant_id=? AND status='PENDING'", [id, tenantId]);
+  return gone.affectedRows > 0;
+}
+
+/**
+ * The owner, 13 Dec 2026: «لازم السلفه تتخصم من آخر مرتب». Whatever is still owed on a paid-out advance becomes due, whole, in the month of the last working day, so
+ * the leaver's final payroll takes it (the run includes someone who left in its month: routes/hr/payroll.js). An instalment plan that ran past that month would
+ * otherwise never be recovered, since nobody who has left is in a later run.
+ */
+async function dueInFinalMonth(db, { tenantId, staffId, year, month }) {
+  const [owing] = await db.query(
+    `SELECT id, deduct_year, deduct_month FROM salary_advances
+      WHERE tenant_id=? AND staff_id=? AND status='DISBURSED' AND amount > COALESCE(recovered_amount, 0) FOR UPDATE`, [tenantId, staffId]);
+  for (const advance of owing) {
+    const later = advance.deduct_year == null || advance.deduct_month == null || Number(advance.deduct_year) * 12 + Number(advance.deduct_month) > year * 12 + month;
+    await db.query('UPDATE salary_advances SET installments=1, deduct_year=?, deduct_month=? WHERE id=? AND tenant_id=?',
+      [later ? year : advance.deduct_year, later ? month : advance.deduct_month, advance.id, tenantId]);
+  }
+}
+
+module.exports = { requestAdvance, assertAdvanceStep, decideAdvance, markAdvanceDisbursed, removePendingAdvance, dueInFinalMonth, namesAnAdvance, advanceClash, dueAdvances, owedOf, dueBy, installmentOf, owedEgp, allocateAdvances, recoverAdvancesOfPaidRun, AdvancesChangedError };

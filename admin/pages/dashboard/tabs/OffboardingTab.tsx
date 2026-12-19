@@ -4,6 +4,7 @@ import { UserMinus, Plus, Check, RefreshCw } from 'lucide-react';
 import { mysqlAdmin } from '../../../lib/mysqlapi';
 import { roleLabel } from '../../../constants/permissions';
 import { confirmDialog } from '../../../../shared/ui/confirmDialog';
+import { LeaverSettlement } from './hr-sections/LeaverSettlement';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 
@@ -60,8 +61,8 @@ export default function OffboardingTab({ notify }: { notify: NotifyFn }) {
   };
 
   const patch = async (o: Offboarding, body: Record<string, unknown>) => {
-    try { await mysqlAdmin.adminPut(`/admin/hr/offboarding/${o.id}`, body); load(); }
-    catch { notify('error', 'تعذر التحديث'); }
+    try { const done = await mysqlAdmin.adminPut<{ settlement?: { monthClosed: boolean; month: number; year: number } }>(`/admin/hr/offboarding/${o.id}`, body); load(); return done; }
+    catch (error) { notify('error', error instanceof Error ? error.message : 'تعذر التحديث'); return null; }
   };
 
   const toggleItem = async (o: Offboarding, idx: number) => {
@@ -71,8 +72,11 @@ export default function OffboardingTab({ notify }: { notify: NotifyFn }) {
 
   const complete = async (o: Offboarding) => {
     if (!await confirmDialog('إتمام إنهاء الخدمة سيوقف حساب الموظف ويلغي صلاحياته. متابعة؟')) return;
-    patch(o, { status: 'completed', reassign_to: successorByCase[o.id] || null });
-    notify('info', 'سيتم إيقاف حساب الموظف عند الاكتمال');
+    const done = await patch(o, { status: 'completed', reassign_to: successorByCase[o.id] || null });
+    if (!done) return;
+    const period = done.settlement ? `${done.settlement.month}/${done.settlement.year}` : '';
+    if (done.settlement?.monthClosed) notify('error', `اتقفل حساب الموظف، بس مرتبات ${period} معتمدة من قبل — التصفية مش هتنزل في مسير، راجع كشف التصفية واصرفها من الخزنة`);
+    else notify('success', `اتقفل حساب الموظف، والتصفية هتنزل في مسير ${period}`);
   };
 
   if (loading && list.length === 0) {
@@ -134,6 +138,8 @@ export default function OffboardingTab({ notify }: { notify: NotifyFn }) {
                   </button>
                 ))}
               </div>
+
+              {o.status !== 'cancelled' && <LeaverSettlement caseId={o.id} />}
 
               <div className="flex items-center justify-between pt-2 border-t border-gray-50">
                 <span className="text-xs text-gray-400">{doneCount}/{o.checklist.length} مكتمل</span>

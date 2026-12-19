@@ -448,7 +448,7 @@ router.get('/api/community/library', publicLimiter, async (req, res) => {
   }
 });
 
-router.post('/api/admin/community/library', requireAuth, requireAdminOrStaff, requirePermission('manage_community'), async (req, res) => {
+router.post('/api/admin/community/library', requireAuth, requireAdminOrStaff, requirePermission('manage_community_library'), async (req, res) => {
   try {
     const l = req.body || {};
     // Admin form (DashboardCommunityAdminPanel.tsx) sends downloadUrl and
@@ -469,7 +469,7 @@ router.post('/api/admin/community/library', requireAuth, requireAdminOrStaff, re
   }
 });
 
-router.delete('/api/admin/community/library/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_community'), async (req, res) => {
+router.delete('/api/admin/community/library/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_community_library'), async (req, res) => {
   try {
     const [result] = await pool.query('DELETE FROM community_library WHERE tenant_id=? AND id=?', [req.tenantId, req.params.id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Library item not found' });
@@ -515,7 +515,7 @@ router.get('/api/community/videos', publicLimiter, async (req, res) => {
   }
 });
 
-router.post('/api/admin/community/videos', requireAuth, requireAdminOrStaff, requirePermission('manage_community'), async (req, res) => {
+router.post('/api/admin/community/videos', requireAuth, requireAdminOrStaff, requirePermission('manage_community_library'), async (req, res) => {
   try {
     const v = req.body || {};
     // views_label (MKT-14) had no matching DB column — added.
@@ -533,7 +533,7 @@ router.post('/api/admin/community/videos', requireAuth, requireAdminOrStaff, req
   }
 });
 
-router.delete('/api/admin/community/videos/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_community'), async (req, res) => {
+router.delete('/api/admin/community/videos/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_community_library'), async (req, res) => {
   try {
     const [result] = await pool.query('DELETE FROM community_videos WHERE tenant_id=? AND id=?', [req.tenantId, req.params.id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Video not found' });
@@ -749,7 +749,7 @@ router.get('/api/admin/community/events/:id/registrations', requireAuth, require
   }
 });
 
-router.post('/api/admin/community/events', requireAuth, requireAdminOrStaff, requirePermission('manage_community'), async (req, res) => {
+router.post('/api/admin/community/events', requireAuth, requireAdminOrStaff, requirePermission('manage_community_events'), async (req, res) => {
   try {
     const ev = req.body || {};
     const title = String(ev.title || '').trim().slice(0, 500);
@@ -799,7 +799,7 @@ router.post('/api/admin/community/events', requireAuth, requireAdminOrStaff, req
   }
 });
 
-router.delete('/api/admin/community/events/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_community'), async (req, res) => {
+router.delete('/api/admin/community/events/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_community_events'), async (req, res) => {
   try {
     const [result] = await pool.query('DELETE FROM community_events WHERE tenant_id=? AND id=?', [req.tenantId, req.params.id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Event not found' });

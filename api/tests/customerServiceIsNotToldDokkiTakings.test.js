@@ -26,5 +26,5 @@ test('customer service reads the counts and no money', async () => {
 });
 
 test('the route wears it', () => {
-  assert.match(read('api/routes/dokkiReports.js'), /'\/api\/admin\/dokki\/reports', \.\.\.dokkiGuard, hideRevenueFromSupport\(\['expectedCollection\.amount'/);
+  assert.match(read('api/routes/dokkiReports.js'), /'\/api\/admin\/dokki\/reports', [^\n]*requirePermission\('view_branch_reports'\)[^\n]*, hideRevenueFromSupport\(\['expectedCollection\.amount'/);
 });

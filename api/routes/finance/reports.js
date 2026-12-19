@@ -28,7 +28,7 @@ const router = Router();
 // GET /api/admin/finance/statement?from=&to=&branch=
 // The period statement (lib/financeStatement.js): the period and the one
 // before it, where the money came from and went, and who still owes.
-router.get('/api/admin/finance/statement', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/finance/statement', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), async (req, res) => {
   try {
     const today = dateOnlyInTimeZone();
     const from = String(req.query.from || `${today.slice(0, 7)}-01`);
@@ -48,7 +48,7 @@ router.get('/api/admin/finance/statement', requireAuth, requireAdminOrStaff, req
 // ═══════════════════════════════════════════════════════════════════════════
 
 // GET /api/admin/financial/monthly-comparison — current vs previous month
-router.get('/api/admin/financial/monthly-comparison', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/financial/monthly-comparison', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
     const scopedParams = (...values) => scope.branchId ? [...values, scope.branchId] : values;
@@ -172,7 +172,7 @@ router.get('/api/admin/financial/monthly-comparison', requireAuth, requireAdminO
 
 // GET /api/admin/reports/pl?from=YYYY-MM-DD&to=YYYY-MM-DD
 // Returns Profit & Loss: Revenue (4xxx) - Expenses (5xxx) grouped by account, monthly breakdown
-router.get('/api/admin/reports/pl', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/reports/pl', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), async (req, res) => {
   try {
     const today = dateOnlyInTimeZone();
     const from = req.query.from || `${today.slice(0, 4)}-01-01`;
@@ -253,7 +253,7 @@ router.get('/api/admin/reports/pl', requireAuth, requireAdminOrStaff, requirePer
 
 // GET /api/admin/reports/trial-balance?from=&to=
 // Returns all accounts with running debit/credit totals
-router.get('/api/admin/reports/trial-balance', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/reports/trial-balance', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), async (req, res) => {
   try {
     const today = dateOnlyInTimeZone();
     const from = req.query.from || `${today.slice(0, 4)}-01-01`;
@@ -308,7 +308,7 @@ router.get('/api/admin/reports/trial-balance', requireAuth, requireAdminOrStaff,
 
 // GET /api/admin/reports/journal?from=&to=&account_code=&ref_type=&page=&limit=
 // Paginated journal entry ledger
-router.get('/api/admin/reports/journal', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/reports/journal', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), async (req, res) => {
   try {
     const today = dateOnlyInTimeZone();
     const from    = req.query.from    || `${today.slice(0, 4)}-01-01`;
@@ -385,7 +385,7 @@ router.get('/api/admin/reports/journal', requireAuth, requireAdminOrStaff, requi
 });
 
 // GET /api/admin/reports/pl/html?from=&to= — printable P&L HTML report
-router.get('/api/admin/reports/pl/html', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/reports/pl/html', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), async (req, res) => {
   try {
     const today = dateOnlyInTimeZone();
     const from = req.query.from || `${today.slice(0, 4)}-01-01`;

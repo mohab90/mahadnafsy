@@ -26,11 +26,11 @@ const BRANCH_HR = Object.freeze({
  * — ticking the HR boxes «to open the permissions» used to hand the Dokki
  * manager every employee of the institute.
  */
-function hrReach(req, level = 'view') {
+function hrReach(req, level = 'view', key = level === 'manage' ? 'manage_hr' : 'view_hr') {
   if (req.isSuperAdmin) return { all: true };
   const branch = BRANCH_HR[String(req.staffRecord?.role || '').toUpperCase()];
   if (branch) return { all: false, ...branch };
-  if (hasPermission(req.staffRecord, level === 'manage' ? 'manage_hr' : 'view_hr')) return { all: true };
+  if (hasPermission(req.staffRecord, key)) return { all: true };
   return null;
 }
 
@@ -38,15 +38,16 @@ function hrReach(req, level = 'view') {
  * The pay of the staff — salaries, bonuses, commissions, the payroll, advances, the lecturers' pay — and the HR settings are the administration's and the
  * HR manager's only (7 Dec 2026, the owner: «اي حد مفتوح له نظام الموارد البشرية بيشوف المرتبات واعدادات الموارد دي خاصه بالادارة فقط ومدير الموارد البشرية»).
  * manage_hr is that line: the administration holds every key, and the HR manager holds it; view_hr alone opens the people, their attendance days, their
- * requests and their appraisals, without a pound of anyone's pay.
+ * requests and their appraisals, without a pound of anyone's pay. Since 19 Dec 2026 the line is view_salaries, the part of manage_hr that reads pay: manage_hr
+ * brings it, and the owner can take it off an HR officer who should not see pay.
  */
-const HR_PAY_PERMISSION = 'manage_hr';
+const HR_PAY_PERMISSION = 'view_salaries';
 const seesHrPay = req => Boolean(req.isSuperAdmin || hasPermission(req.staffRecord, HR_PAY_PERMISSION));
 
-/** Guard for a route a branch manager may use too; sets req.hrReach. */
-const requireHr = level => (req, res, next) => {
-  const reach = hrReach(req, level);
-  if (!reach) return res.status(403).json({ error: 'Insufficient permissions', required: level === 'manage' ? 'manage_hr' : 'view_hr' });
+/** Guard for a route a branch manager may use too; sets req.hrReach. `key` is the part of HR the route belongs to (constants/finePermissions.js). */
+const requireHr = (level, key = level === 'manage' ? 'manage_hr' : 'view_hr') => (req, res, next) => {
+  const reach = hrReach(req, level, key);
+  if (!reach) return res.status(403).json({ error: 'Insufficient permissions', required: key });
   req.hrReach = reach;
   next();
 };

@@ -19,7 +19,7 @@ router.get('/api/admin/egyptian-pricing', requireAuth, requireAdminOrStaff, requ
   } catch (e) { logger.error('[egyptian-pricing get]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.put('/api/admin/egyptian-pricing', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.put('/api/admin/egyptian-pricing', requireAuth, requireAdminOrStaff, requirePermission('set_site_prices'), async (req, res) => {
   try {
     const body = req.body || {};
     if (typeof body.enabled !== 'boolean' || (body.offerActive !== undefined && typeof body.offerActive !== 'boolean')) {

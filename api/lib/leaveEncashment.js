@@ -6,6 +6,7 @@
 // for the month HR chooses. Running it again for the same year updates the rows still pending and never touches an approved or rejected one. The new year's balance is
 // the full entitlement whatever was paid: nothing here carries a day over (lib/leaveBalance.js counts a calendar year only).
 
+const { addAdjustment, removePendingAdjustment, updatePendingAdjustment } = require('./salaryAdjustments');
 const { getEffectiveHrPolicy } = require('./hrPolicy');
 const { leaveBalances } = require('./leaveBalance');
 const { dayPayEgp } = require('./payrollSalary');
@@ -29,13 +30,13 @@ function periodOf({ year, month, payYear }) {
 }
 
 /**
- * Every active employee with the year's balance and what it is worth. An employee with no basic salary is listed with no day rate and no amount.
+ * Every active employee (or the one named, leaving on `lastDay`: the share earned up to it) with the year's balance and what it is worth. An employee with no basic salary is listed with no day rate and no amount.
  * @returns {Promise<{ year, month, payYear, entitlement: number, rows: object[], total: number }>}
  */
-async function encashmentList(db, { tenantId, year, month, payYear }) {
+async function encashmentList(db, { tenantId, year, month, payYear, staffId = null, lastDay = null }) {
   const entitlement = Number((await getEffectiveHrPolicy(db, tenantId, `${year}-12-31`)).annual_leave_days) || 21;
   const [staff] = await db.query(
-    `SELECT id, name, role, hire_date, termination_date, is_active FROM staff WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL ORDER BY name`, [tenantId]);
+    `SELECT id, name, role, hire_date, termination_date, is_active FROM staff WHERE tenant_id=? AND ${staffId ? 'id=?' : 'is_active=1'} AND deleted_at IS NULL ORDER BY name`, staffId ? [tenantId, staffId] : [tenantId]);
   const balances = await leaveBalances(db, { tenantId, year, entitlement });
   const fx = await getFxToEgp(tenantId);
   const [existing] = await db.query(
@@ -46,7 +47,7 @@ async function encashmentList(db, { tenantId, year, month, payYear }) {
   for (const person of staff) {
     const balance = balances.get(person.id) || { used: 0 };
     // Someone who joined during the year earned the share of the entitlement for the months he belonged to, counted as payroll counts them.
-    const earned = round2(entitlement * monthsEmployedInYear({ hireDate: person.hire_date, terminationDate: person.termination_date, isActive: person.is_active, year }) / 12);
+    const earned = round2(entitlement * monthsEmployedInYear({ hireDate: person.hire_date, terminationDate: lastDay || person.termination_date, isActive: lastDay ? 0 : person.is_active, year }) / 12);
     const dayRate = await dayPayEgp(db, tenantId, person.id, payYear, month, fx);
     const remaining = Math.max(0, round2(earned - (Number(balance.used) || 0)));
     const amount = dayRate > 0 ? round2(remaining * dayRate) : 0;
@@ -68,8 +69,8 @@ async function encashmentList(db, { tenantId, year, month, payYear }) {
  * Writes the year's encashment as one PENDING bonus per employee, inside the caller's transaction. A row already APPROVED (or REJECTED) is kept and reported; a pending one is
  * updated (its amount, its month); an employee whose amount is now nothing has his pending row removed. `skipStaffIds`: people the caller may not write for (his own).
  */
-async function saveEncashment(db, { tenantId, year, month, payYear, actorId = null, skipStaffIds = [] }) {
-  const list = await encashmentList(db, { tenantId, year, month, payYear });
+async function saveEncashment(db, { tenantId, year, month, payYear, actorId = null, skipStaffIds = [], staffId = null, lastDay = null }) {
+  const list = await encashmentList(db, { tenantId, year, month, payYear, staffId, lastDay });
   const skip = new Set(skipStaffIds.map(String));
   const written = []; const updated = []; const kept = []; const cleared = []; const skipped = []; const noSalary = [];
   for (const row of list.rows) {
@@ -81,20 +82,16 @@ async function saveEncashment(db, { tenantId, year, month, payYear, actorId = nu
         ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [tenantId, row.staffId, SOURCE, String(year)]);
     if (current && current.status !== 'PENDING') { kept.push({ staffId: row.staffId, name: row.name, status: current.status, amount: Number(current.amount), now: row.amount }); continue; }
     if (!(row.amount > 0)) {
-      if (current) { await db.query('DELETE FROM employee_bonuses WHERE id=? AND tenant_id=?', [current.id, tenantId]); cleared.push(row.staffId); }
+      if (current) { await removePendingAdjustment(db, { tenantId, id: current.id }); cleared.push(row.staffId); }
       continue;
     }
     const reason = `بدل رصيد الإجازات سنة ${year}: باقي ${row.remaining} يوم × ${row.dayRate} ج.م (يوم المرتب)`;
-    const calc = JSON.stringify({ year, entitlement: row.entitlement, used: row.used, remaining: row.remaining, dayRate: row.dayRate });
+    const calc = { year, entitlement: row.entitlement, used: row.used, remaining: row.remaining, dayRate: row.dayRate };
     if (current) {
-      await db.query('UPDATE employee_bonuses SET amount=?, reason=?, calc_json=?, for_month=?, for_year=? WHERE id=? AND tenant_id=?',
-        [row.amount, reason, calc, month, payYear, current.id, tenantId]);
+      await updatePendingAdjustment(db, { tenantId, id: current.id, amount: row.amount, reason, calc, month, year: payYear });
       updated.push({ staffId: row.staffId, name: row.name, amount: row.amount });
     } else {
-      await db.query(
-        `INSERT INTO employee_bonuses (staff_id, type, amount, status, currency, reason, for_month, for_year, created_by, tenant_id, source, calc_json)
-         VALUES (?, 'bonus', ?, 'PENDING', 'EGP', ?, ?, ?, ?, ?, ?, ?)`,
-        [row.staffId, row.amount, reason, month, payYear, actorId, tenantId, SOURCE, calc]);
+      await addAdjustment(db, { tenantId, staffId: row.staffId, type: 'bonus', amount: row.amount, reason, month, year: payYear, createdBy: actorId, source: SOURCE, calc });
       written.push({ staffId: row.staffId, name: row.name, amount: row.amount });
     }
   }

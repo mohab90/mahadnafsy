@@ -2,10 +2,12 @@
 // operations behind it are not written here — they are read from the real mapping (permissionDetails.ts: TAB_PERMISSION_MAP, and the routes' own guards in
 // permissionRoutes.generated.ts), so they cannot go stale. A test fails for any key without a note.
 import type { StaffPermission } from '../types';
+import { FINE_NOTES } from './finePermissions';
 
 export type PermissionNote = { does: string; doesNot?: string };
 
 export const PERMISSION_NOTES: Record<StaffPermission, PermissionNote> = {
+  ...FINE_NOTES,
   view_dashboard: {
     does: 'الصفحة الرئيسية للموظف: مهامه وإشعاراته ومتابعاته.',
     doesNot: 'لا يفتح لوحة الإدارة ولا أي تقرير ولا بيانات العملاء.',

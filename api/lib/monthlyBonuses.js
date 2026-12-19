@@ -17,6 +17,7 @@
 //   COLLECTION            the collector's level on what they collected
 //   COLLECTION_BOOKINGS   the collector's level + each booking's desk bonus from its course page («المكافأة المسجلة داخل كل كورس»)
 
+const { addAdjustment, removePendingAdjustment, updatePendingAdjustment } = require('./salaryAdjustments');
 const { getTenantSetting } = require('./tenantSettings');
 const { agreedPrices } = require('./agreedPrice');
 const { normalizeBonuses } = require('./priceTiers');
@@ -348,20 +349,17 @@ async function saveMonthlyBonuses(db, { tenantId, year, month, actorId = null })
       [tenantId, employee.staffId, year, month, SOURCE]);
     if (existing && existing.status !== 'PENDING') { kept.push({ staffId: employee.staffId, name: employee.name, status: existing.status, amount: Number(existing.amount), now: employee.total }); continue; }
     const reason = `مكافأة شهر ${month}/${year} (${employee.schemeLabel}): ${employee.summary}${employee.override ? ` — السبب: ${employee.override.reason}` : ''}`;
-    const calc = JSON.stringify({ scheme: employee.scheme, computedTotal: employee.computedTotal, override: employee.override, adjustments: result.adjustments.filter(item => employee.adjustments.includes(item.id)).map(item => ({ kind: item.kind, paymentId: item.paymentId, staffId: item.staffId, toStaffId: item.toStaffId, weight: item.weight, amount: item.amount, splitDay: item.splitDay, reason: item.reason, by: item.by })), ladder: employee.ladder, collection: employee.collection && { ...employee.collection, levels: undefined }, deskBonus: employee.deskBonus, bookings: employee.bookings.map(b => ({ paymentId: b.paymentId, client: b.clientCode, item: b.item, priceEgp: b.priceEgp, weight: b.weight, deskBonus: b.deskBonus })),
-      clawbacks: employee.clawbacks.filter(item => item.taken > 0).map(item => ({ paymentId: item.paymentId, fromYear: item.fromYear, fromMonth: item.fromMonth, amount: item.amount, taken: item.taken })) });
+    const calc = { scheme: employee.scheme, computedTotal: employee.computedTotal, override: employee.override, adjustments: result.adjustments.filter(item => employee.adjustments.includes(item.id)).map(item => ({ kind: item.kind, paymentId: item.paymentId, staffId: item.staffId, toStaffId: item.toStaffId, weight: item.weight, amount: item.amount, splitDay: item.splitDay, reason: item.reason, by: item.by })), ladder: employee.ladder, collection: employee.collection && { ...employee.collection, levels: undefined }, deskBonus: employee.deskBonus, bookings: employee.bookings.map(b => ({ paymentId: b.paymentId, client: b.clientCode, item: b.item, priceEgp: b.priceEgp, weight: b.weight, deskBonus: b.deskBonus })),
+      clawbacks: employee.clawbacks.filter(item => item.taken > 0).map(item => ({ paymentId: item.paymentId, fromYear: item.fromYear, fromMonth: item.fromMonth, amount: item.amount, taken: item.taken })) };
     // A bonus the clawbacks ate whole is still written (at 0), so what it took is on record and not taken again.
     if (!(employee.total > 0) && !(employee.clawedBack > 0)) {
-      if (existing) { await db.query('DELETE FROM employee_bonuses WHERE id=? AND tenant_id=?', [existing.id, tenantId]); cleared.push(employee.staffId); }
+      if (existing) { await removePendingAdjustment(db, { tenantId, id: existing.id }); cleared.push(employee.staffId); }
       continue;
     }
     if (existing) {
-      await db.query('UPDATE employee_bonuses SET amount=?, reason=?, calc_json=? WHERE id=? AND tenant_id=?', [employee.total, reason, calc, existing.id, tenantId]);
+      await updatePendingAdjustment(db, { tenantId, id: existing.id, amount: employee.total, reason, calc });
     } else {
-      await db.query(
-        `INSERT INTO employee_bonuses (staff_id, type, amount, status, currency, reason, for_month, for_year, created_by, tenant_id, source, calc_json)
-         VALUES (?, 'bonus', ?, 'PENDING', 'EGP', ?, ?, ?, ?, ?, ?, ?)`,
-        [employee.staffId, employee.total, reason, month, year, actorId, tenantId, SOURCE, calc]);
+      await addAdjustment(db, { tenantId, staffId: employee.staffId, type: 'bonus', amount: employee.total, reason, month, year, createdBy: actorId, source: SOURCE, calc });
     }
     written.push({ staffId: employee.staffId, name: employee.name, amount: employee.total });
   }

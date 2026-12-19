@@ -34,6 +34,8 @@
 
 const { PERMISSIONS, RETIRED_PERMISSIONS, resolvePermissions, getEffectiveRoleDefaults } = require('../constants/permissions');
 
+const { expandGrid, isDenial, isKnownDenial } = require('../constants/finePermissions');
+
 const ALL_PERMISSIONS = new Set(Object.values(PERMISSIONS));
 
 /**
@@ -76,7 +78,7 @@ function assertGrantable(req, body = {}, { alreadyHeld = [] } = {}) {
 
   // A retired key (one the system once had) is dropped, not refused — see RETIRED_PERMISSIONS.
   const requested = asked.filter(permission => !RETIRED_PERMISSIONS.includes(permission));
-  const unknown = requested.filter(permission => !ALL_PERMISSIONS.has(permission));
+  const unknown = requested.filter(permission => !ALL_PERMISSIONS.has(permission) && !isKnownDenial(permission));
   if (unknown.length) {
     return {
       ok: false,
@@ -94,7 +96,8 @@ function assertGrantable(req, body = {}, { alreadyHeld = [] } = {}) {
     // with or without a list — refusing either would block an action that
     // hands out nothing new. Only additions beyond both are the caller's grant.
     const held = new Set(Array.isArray(alreadyHeld) ? alreadyHeld.map(String) : []);
-    const overreach = requested.filter(permission => !mine.has(permission) && !held.has(permission));
+    // A broad key is its parts: handing out manage_hr to someone while one's own account lacks a part of it hands out that part.
+    const overreach = expandGrid(requested).filter(permission => !isDenial(permission) && !mine.has(permission) && !held.has(permission));
     if (overreach.length) {
       return {
         ok: false,
@@ -128,7 +131,7 @@ function heldByTarget({ existingStaff = null, role = null, tenantId } = {}) {
   }
   if (role) {
     const defaults = getEffectiveRoleDefaults(String(role).toLowerCase(), tenantId);
-    if (Array.isArray(defaults)) defaults.forEach(p => held.add(String(p)));
+    if (Array.isArray(defaults)) expandGrid(defaults).forEach(p => held.add(String(p)));
   }
   return [...held];
 }

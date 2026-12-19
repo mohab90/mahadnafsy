@@ -9,13 +9,15 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { toNumbers } = require('../../lib/mappers');
 const { cairoToday, cairoYearMonth } = require('../../lib/dates');
 const { notifyBranchManagers } = require('../../lib/branchHr');
-const { dayPayEgp } = require('../../lib/payrollSalary');
+const { createDeduction } = require('../../lib/hrDeductions');
+const { appraisalPayPlan, gradeOf, payForAppraisal, saveAppraisalPayPlan } = require('../../lib/appraisalPay');
+const { addAdjustment, removePendingAdjustment, reviewAdjustment } = require('../../lib/salaryAdjustments');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { holdsOwnerPowers } = require('../../middleware/auth');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
 const { lecturerMonth } = require('../../lib/lecturerMonth');
 
-router.get('/api/admin/hr/compensation/pending', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/compensation/pending', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const [salaries, adjustments, fees, rates] = await Promise.all([
       pool.query(
@@ -65,7 +67,7 @@ router.get('/api/admin/hr/compensation/pending', requireAuth, requireAdminOrStaf
   }
 });
 
-router.get('/api/admin/hr/instructors/:staffId/rates', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/instructors/:staffId/rates', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const [[row]] = await pool.query(
       `SELECT id, staff_id, consultation_rate_type, consultation_rate_value, lecture_rate_per_hour,
@@ -77,7 +79,7 @@ router.get('/api/admin/hr/instructors/:staffId/rates', requireAuth, requireAdmin
   } catch (e) { hrError(res, e); }
 });
 
-router.put('/api/admin/hr/instructors/:staffId/rates', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/instructors/:staffId/rates', requireAuth, requireAdminOrStaff, requirePermission('manage_instructor_pay'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -170,7 +172,7 @@ function instructorPayFields(body = {}) {
  * «المحاضرين» — every lecturer's month: the lectures, the consultations, the rotation bonuses («التدوير»), the share of payments and the amounts typed by hand,
  * the total and where it stands, with every fee behind each figure (lib/lecturerMonth.js — the instructor_fees rows payroll and the lecturer payout read).
  */
-router.get('/api/admin/hr/instructor-pay', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/instructor-pay', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const month = Number(req.query.month);
     const year = Number(req.query.year);
@@ -179,7 +181,7 @@ router.get('/api/admin/hr/instructor-pay', requireAuth, requireAdminOrStaff, req
   } catch (e) { hrError(res, e); }
 });
 
-router.put('/api/admin/hr/instructor-rate-proposals/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/instructor-rate-proposals/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_instructor_pay'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -251,7 +253,7 @@ router.put('/api/admin/hr/instructor-rate-proposals/:id/status', requireAuth, re
 // HR v16 — Employee Bonuses & Deductions
 // ══════════════════════════════════════════════════════════════
 
-router.get('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const [rows] = await pool.query(
       `SELECT b.*, c.name AS created_by_name
@@ -263,7 +265,7 @@ router.get('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdmin
   } catch (e) { hrError(res, e); }
 });
 
-router.post('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdminOrStaff, requirePermission('manage_bonuses'), async (req, res) => {
   try {
     const { type, amount, currency, reason, for_month, for_year } = req.body;
     if (!amount) return res.status(400).json({ error: 'amount required' });
@@ -286,16 +288,12 @@ router.post('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdmi
     const now = cairoYearMonth();
     const forMonth = hasMonth ? Number(for_month) : now.month;
     const forYear = hasYear ? Number(for_year) : now.year;
-    const id = uuidv4();
-    const [created] = await pool.query(
-      `INSERT INTO employee_bonuses
-        (id,tenant_id,staff_id,type,amount,currency,reason,for_month,for_year,created_by,status)
-       SELECT ?,?,?,?,?,?,?,?,?,?,'PENDING'
-       FROM staff WHERE tenant_id=? AND id=? AND deleted_at IS NULL`,
-      [id, req.tenantId, req.params.staffId, type||'bonus', amount, String(currency || 'EGP').toUpperCase(), reason||null, forMonth, forYear, req.staffRecord?.id||null,
-       req.tenantId, req.params.staffId]
-    );
-    if (!created.affectedRows) return res.status(404).json({ error: 'Staff record not found' });
+    const [[staff]] = await pool.query('SELECT id FROM staff WHERE tenant_id=? AND id=? AND deleted_at IS NULL LIMIT 1', [req.tenantId, req.params.staffId]);
+    if (!staff) return res.status(404).json({ error: 'Staff record not found' });
+    const { id } = await addAdjustment(pool, {
+      tenantId: req.tenantId, staffId: staff.id, type: type || 'bonus', amount, currency: String(currency || 'EGP').toUpperCase(), reason: reason || null,
+      month: forMonth, year: forYear, createdBy: req.staffRecord?.id || null, notAdvance: req.body.notAdvance === true,
+    });
     const [[row]] = await pool.query(
       `SELECT id,staff_id,type,amount,status,currency,reason,for_month,for_year,created_by,created_at
        FROM employee_bonuses WHERE tenant_id=? AND id=?`, [req.tenantId, id]
@@ -314,46 +312,32 @@ const sheetMonth = query => {
 // «ضيف زر فوق اضيف فيه خصم جزاء من المدير»: a penalty the manager orders for an employee's month — an amount, or a number of days at the day's pay (a thirtieth of
 // the basic salary) — with the reason written. It is an employee_bonuses 'deduction' row (source='MANAGER_PENALTY'), so payroll takes it like any deduction. The
 // owner's order is final the moment it is given; anyone else's waits for a second person's approval, as every adjustment does.
-router.post('/api/admin/hr/month-penalties', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/month-penalties', requireAuth, requireAdminOrStaff, requirePermission('manage_bonuses'), async (req, res) => {
   try {
     const period = sheetMonth(req.body || {});
     const staffId = String(req.body?.staffId || '');
     const reason = String(req.body?.reason ?? '').trim().slice(0, 500);
-    const days = req.body?.days === '' || req.body?.days == null ? null : Number(req.body.days);
-    const given = req.body?.amount === '' || req.body?.amount == null ? null : Number(req.body.amount);
     if (!period || !staffId) return res.status(400).json({ error: 'اختار الشهر والموظف' });
     if (!reason) return res.status(400).json({ error: 'اكتب سبب الجزاء' });
-    if ((given === null) === (days === null)) return res.status(400).json({ error: 'اكتب مبلغ أو عدد أيام، مش الاتنين' });
-    if (given !== null && !(Number.isFinite(given) && given > 0 && given <= 10_000_000)) return res.status(400).json({ error: 'المبلغ لازم يكون رقم أكبر من صفر' });
-    if (days !== null && !(Number.isFinite(days) && days > 0 && days <= 31)) return res.status(400).json({ error: 'عدد الأيام لازم يكون من ربع يوم لحد 31' });
     if (isSelfMutation(req, staffId)) return res.status(409).json({ error: 'لا يجوز إضافة مكافأة أو خصم لنفسك', code: 'HR_SELF_MUTATION' });
-    const [[staff]] = await pool.query(
-      'SELECT id, name FROM staff WHERE tenant_id=? AND id=? AND is_active=1 AND deleted_at IS NULL LIMIT 1', [req.tenantId, staffId]);
-    if (!staff) return res.status(404).json({ error: 'الموظف مش موجود' });
-    // The day is priced at the salary the payroll run will use for that month (lib/payrollSalary.js): the approved structure's basic when one covers it, else the file's.
-    const dayPay = days !== null ? await dayPayEgp(pool, req.tenantId, staffId, period.year, period.month, await getFxToEgp(req.tenantId)) : null;
-    if (days !== null && !(dayPay > 0)) return res.status(409).json({ error: `الراتب الأساسي لـ ${staff.name} فاضي — اكتب مبلغ بدل الأيام` });
-    const amount = given ?? Math.round(dayPay * days * 100) / 100;
-    const actor = req.staffRecord?.id || req.user?.uid || null;
     const approved = holdsOwnerPowers(req);
-    const id = uuidv4();
-    await pool.query(
-      `INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, currency, reason, for_month, for_year, created_by, status, approved_by, approved_at, source)
-       VALUES (?,?,?,'deduction',?,'EGP',?,?,?,?,?,?,?,?)`,
-      [id, req.tenantId, staffId, amount, days !== null ? `${reason} (${days} يوم)` : reason, period.month, period.year, req.staffRecord?.id || null,
-        approved ? 'APPROVED' : 'PENDING', approved ? actor : null, approved ? new Date() : null, 'MANAGER_PENALTY']);
+    const written = await createDeduction(pool, {
+      tenantId: req.tenantId, staffId, ...period, amount: req.body?.amount, days: req.body?.days, reason, source: 'MANAGER_PENALTY',
+      createdBy: req.staffRecord?.id || null, actor: req.staffRecord?.id || req.user?.uid || null, approved, notAdvance: req.body?.notAdvance === true,
+    });
+    const { id, amount } = written;
     await writeAuditEvent({
       action: 'hr.manager_penalty.created', entityType: 'employee_bonus', entityId: id, severity: 'warning',
-      metadata: { staff_id: staffId, amount, days, month: period.month, year: period.year, approved }, req,
+      metadata: { staff_id: staffId, amount, days: req.body?.days ?? null, month: written.month, year: written.year, approved }, req,
     });
-    res.json({ ok: true, id, amount, status: approved ? 'APPROVED' : 'PENDING' });
+    res.json({ ok: true, id, amount, status: written.status, ...(written.movedTo ? { movedTo: written.movedTo } : {}) });
   } catch (error) {
     logger.error('[hr/month-penalties]', error.message);
     hrError(res, error);
   }
 });
 
-router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_bonuses'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -362,7 +346,7 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
     await conn.beginTransaction();
     transactionStarted = true;
     const [[bonus]] = await conn.query(
-      `SELECT id,staff_id,status,created_by,for_month,for_year FROM employee_bonuses
+      `SELECT id,staff_id,status,created_by,for_month,for_year,type,amount,reason,source FROM employee_bonuses
         WHERE tenant_id=? AND id=? LIMIT 1 FOR UPDATE`,
       [req.tenantId, req.params.id]
     );
@@ -379,10 +363,9 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'فصل المهام يمنع صاحب البند أو منشئه من اعتماده', code: 'BONUS_SOD' });
     }
-    await conn.query(
-      'UPDATE employee_bonuses SET status=?,approved_by=?,approved_at=NOW() WHERE tenant_id=? AND id=?',
-      [status, actor, req.tenantId, bonus.id]
-    );
+    // The advance, the appeal and the open month are the writer's to check (lib/salaryAdjustments.js). A month whose run is already approved or paid will not
+    // pick this up (15 Nov 2026), and it waited for good (QA 43): it moves to the first open month, and the answer says which.
+    const { movedTo } = await reviewAdjustment(conn, { tenantId: req.tenantId, row: bonus, status, actor });
     await writeAuditEvent({
       action: `hr.compensation_adjustment.${status.toLowerCase()}`,
       entityType: 'employee_bonus',
@@ -392,21 +375,6 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
       req,
       db: conn,
     });
-    // A month whose run is already approved or paid will not pick this up (15 Nov 2026), and it waited for good (QA 43): it moves to the first month after it
-    // whose run is not closed yet, and the answer says which.
-    let movedTo = null;
-    if (status === 'APPROVED') {
-      let month = Number(bonus.for_month); let year = Number(bonus.for_year);
-      for (let step = 0; step < 24; step += 1) {
-        const [[closed]] = await conn.query("SELECT status FROM payroll_runs WHERE tenant_id=? AND month=? AND year=? AND status IN ('APPROVED','PAID') LIMIT 1", [req.tenantId, month, year]);
-        if (!closed) break;
-        month += 1; if (month > 12) { month = 1; year += 1; }
-      }
-      if (month !== Number(bonus.for_month) || year !== Number(bonus.for_year)) {
-        await conn.query('UPDATE employee_bonuses SET for_month=?, for_year=? WHERE tenant_id=? AND id=?', [month, year, req.tenantId, bonus.id]);
-        movedTo = { month, year };
-      }
-    }
     await conn.commit();
     transactionStarted = false;
     res.json({ ok: true, status, ...(movedTo ? { movedTo, warning: `مسير شهر ${bonus.for_month}/${bonus.for_year} اتعتمد قبل كده، فالبند ده اتنقل لمسير ${movedTo.month}/${movedTo.year}`, code: 'PAYROLL_ALREADY_CLOSED' } : {}) });
@@ -417,13 +385,10 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
   } finally { conn.release(); }
 });
 
-router.delete('/api/admin/hr/bonuses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/hr/bonuses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_bonuses'), async (req, res) => {
   try {
-    const [deleted] = await pool.query(
-      "DELETE FROM employee_bonuses WHERE tenant_id=? AND id=? AND staff_id<>? AND status='PENDING'",
-      [req.tenantId, req.params.id, req.staffRecord?.id || '']
-    );
-    if (!deleted.affectedRows) return res.status(404).json({ error: 'Bonus record not found' });
+    const removed = await removePendingAdjustment(pool, { tenantId: req.tenantId, id: req.params.id, exceptStaffId: req.staffRecord?.id || null });
+    if (!removed) return res.status(404).json({ error: 'Bonus record not found' });
     res.json({ ok: true });
   } catch (e) { hrError(res, e); }
 });
@@ -433,7 +398,7 @@ router.delete('/api/admin/hr/bonuses/:id', requireAuth, requireAdminOrStaff, req
 // ══════════════════════════════════════════════════════════════
 
 // GET /api/admin/hr/instructor-fees?staffId=&month=&year=&status=
-router.get('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const { staffId, month, year, status } = req.query;
     let sql = `SELECT f.*, s.name AS staff_name, c.title AS course_title
@@ -458,7 +423,7 @@ router.get('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, re
 });
 
 // POST /api/admin/hr/instructor-fees — create a fee record
-router.post('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, requirePermission('manage_instructor_pay'), async (req, res) => {
   try {
     const { staff_id, course_id, daqqi_round_id, fee_type, hours, rate_per_hour, fixed_amount, currency, note } = req.body;
     let { period_month, period_year } = req.body;
@@ -513,7 +478,7 @@ router.post('/api/admin/hr/instructor-fees', requireAuth, requireAdminOrStaff, r
 });
 
 // PATCH /api/admin/hr/instructor-fees/:id — update status (approve/mark paid)
-router.patch('/api/admin/hr/instructor-fees/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.patch('/api/admin/hr/instructor-fees/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_instructor_pay'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const { status, note } = req.body;
@@ -576,7 +541,7 @@ router.patch('/api/admin/hr/instructor-fees/:id', requireAuth, requireAdminOrSta
 });
 
 // DELETE /api/admin/hr/instructor-fees/:id
-router.delete('/api/admin/hr/instructor-fees/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/hr/instructor-fees/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_instructor_pay'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -830,7 +795,19 @@ router.get('/api/admin/hr/appraisals', requireAuth, requireAdminOrStaff, require
   }
 });
 
-router.post('/api/admin/hr/appraisals', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+// GET|PUT /api/admin/hr/appraisals/pay-plan — the share of the basic salary each grade adds once its appraisal is approved (lib/appraisalPay.js)
+router.get('/api/admin/hr/appraisals/pay-plan', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+  try { res.json(await appraisalPayPlan(pool, req.tenantId)); } catch (error) { hrError(res, error); }
+});
+router.put('/api/admin/hr/appraisals/pay-plan', requireAuth, requireAdminOrStaff, requirePermission('manage_payroll'), async (req, res) => {
+  try {
+    const plan = await saveAppraisalPayPlan(pool, { tenantId: req.tenantId, plan: req.body?.plan, actorId: req.staffRecord?.id || null });
+    await writeAuditEvent({ action: 'hr.appraisal_pay.updated', entityType: 'tenant_setting', entityId: 'hr_appraisal_pay', severity: 'critical', metadata: plan, req });
+    res.json(plan);
+  } catch (error) { hrError(res, error); }
+});
+
+router.post('/api/admin/hr/appraisals', requireAuth, requireAdminOrStaff, requirePermission('manage_appraisals'), async (req, res) => {
   try {
     const { staff_id, period_month, period_year, kpi_scores, evidence_json, notes } = req.body;
     const scores = Array.isArray(kpi_scores) ? kpi_scores.slice(0, 20) : [];
@@ -857,7 +834,7 @@ router.post('/api/admin/hr/appraisals', requireAuth, requireAdminOrStaff, requir
       source_id: String(item?.source_id || '').slice(0, 120),
     })).filter(item => item.label && (item.url || item.source_id));
     const overall = normalizedScores.reduce((total, item) => total + item.score, 0) / normalizedScores.length;
-    const grade = overall >= 90 ? 'A' : overall >= 80 ? 'B' : overall >= 70 ? 'C' : overall >= 60 ? 'D' : 'F';
+    const grade = gradeOf(overall);
     const [[staff]] = await pool.query(
       'SELECT id FROM staff WHERE tenant_id=? AND id=? AND is_active=1 AND deleted_at IS NULL LIMIT 1',
       [req.tenantId, staff_id]
@@ -885,7 +862,7 @@ router.post('/api/admin/hr/appraisals', requireAuth, requireAdminOrStaff, requir
   }
 });
 
-router.put('/api/admin/hr/appraisals/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/appraisals/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_appraisals'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -894,7 +871,7 @@ router.put('/api/admin/hr/appraisals/:id/status', requireAuth, requireAdminOrSta
     await conn.beginTransaction();
     transactionStarted = true;
     const [[appraisal]] = await conn.query(
-      `SELECT id,staff_id,reviewer_id,status,evidence_json FROM performance_appraisals
+      `SELECT id,staff_id,reviewer_id,status,evidence_json,grade,period_month,period_year FROM performance_appraisals
         WHERE tenant_id=? AND id=? LIMIT 1 FOR UPDATE`,
       [req.tenantId, req.params.id]
     );
@@ -926,18 +903,20 @@ router.put('/api/admin/hr/appraisals/:id/status', requireAuth, requireAdminOrSta
     await conn.query(sql, status === 'submitted'
       ? [req.tenantId, appraisal.id]
       : [actor, req.tenantId, appraisal.id]);
+    // Its grade may be worth money (lib/appraisalPay.js): raised in the reviewer's name, so whoever approved the appraisal may approve it too.
+    const bonus = status === 'approved' ? await payForAppraisal(conn, { tenantId: req.tenantId, appraisal, createdBy: appraisal.reviewer_id || null }) : null;
     await writeAuditEvent({
       action: `hr.appraisal.${status}`,
       entityType: 'performance_appraisal',
       entityId: appraisal.id,
       severity: 'warning',
-      metadata: { staff_id: appraisal.staff_id },
+      metadata: { staff_id: appraisal.staff_id, ...(bonus ? { bonus: bonus.amount, percent: bonus.percent } : {}) },
       req,
       db: conn,
     });
     await conn.commit();
     transactionStarted = false;
-    res.json({ ok: true, status });
+    res.json({ ok: true, status, ...(bonus ? { bonus } : {}) });
   } catch (error) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[hr/appraisals/status]', error.message);

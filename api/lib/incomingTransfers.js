@@ -15,6 +15,7 @@
 const { uuidv4 } = require('./id');
 const { sanitize } = require('./helpers');
 const { cairoToday } = require('./dates');
+const { moneyDateAhead } = require('./paymentDateWindow');
 const { isTill } = require('./paymentChannels');
 const { referenceKeyOf, zeroStrippedKeyOf } = require('./transferReferenceKey');
 const { assertRegisteredBox, listedName } = require('./boxCatalog');
@@ -31,6 +32,8 @@ function cleanTransfer(input = {}) {
   if (!Number.isFinite(amount) || amount <= 0 || amount > 10000000) throw refused('مبلغ التحويل غير صحيح', 400);
   if (!['EGP', 'SAR', 'USD'].includes(currency)) throw refused('عملة التحويل غير مدعومة', 400);
   if (!method) throw refused('حدد الحساب اللي التحويل وصل عليه', 400);
+  const ahead = moneyDateAhead(receivedOn, cairoToday(), 'تحويل وارد');
+  if (ahead) throw Object.assign(refused(ahead.error, 400), { code: ahead.code });
   return {
     amount, currency, method, reference, receivedOn,
     senderName: sanitize(input.senderName || '', 255) || null,

@@ -328,14 +328,14 @@ router.delete('/api/admin/tasks/:id', requireAuth, requireAdminOrStaff, requireP
 // ── FEATURE: Webhooks ──────────────────────────────────────────────────────
 // ═══════════════════════════════════════════════════════════════════════════
 
-router.get('/api/admin/webhooks', requireAuth, requireAdmin, requirePermission('manage_settings'), async (req, res) => {
+router.get('/api/admin/webhooks', requireAuth, requireAdmin, requirePermission('manage_webhooks'), async (req, res) => {
   try {
     const [rows] = await pool.query('SELECT id,name,url,events,is_active,last_triggered_at,last_status,created_at FROM webhooks WHERE tenant_id=? ORDER BY created_at DESC', [req.tenantId]);
     res.json(rows.map(r => ({ ...r, events: tryJson(r.events, []) })));
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.post('/api/admin/webhooks', requireAuth, requireAdmin, requirePermission('manage_settings'), async (req, res) => {
+router.post('/api/admin/webhooks', requireAuth, requireAdmin, requirePermission('manage_webhooks'), async (req, res) => {
   try {
     const { name, url, secret, events } = req.body;
     const validationError = validateWebhookInput({ name, url, secret, events });
@@ -350,7 +350,7 @@ router.post('/api/admin/webhooks', requireAuth, requireAdmin, requirePermission(
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.put('/api/admin/webhooks/:id', requireAuth, requireAdmin, requirePermission('manage_settings'), async (req, res) => {
+router.put('/api/admin/webhooks/:id', requireAuth, requireAdmin, requirePermission('manage_webhooks'), async (req, res) => {
   try {
     const { name, url, secret, events, is_active } = req.body;
     const validationError = validateWebhookInput({ name, url, secret, events });
@@ -365,7 +365,7 @@ router.put('/api/admin/webhooks/:id', requireAuth, requireAdmin, requirePermissi
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.delete('/api/admin/webhooks/:id', requireAuth, requireAdmin, requirePermission('manage_settings'), async (req, res) => {
+router.delete('/api/admin/webhooks/:id', requireAuth, requireAdmin, requirePermission('manage_webhooks'), async (req, res) => {
   try {
     const [result] = await pool.query('DELETE FROM webhooks WHERE id=? AND tenant_id=?', [req.params.id, req.tenantId]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Webhook not found' });
@@ -374,7 +374,7 @@ router.delete('/api/admin/webhooks/:id', requireAuth, requireAdmin, requirePermi
 });
 
 // POST /api/admin/webhooks/:id/test — send a test payload
-router.post('/api/admin/webhooks/:id/test', requireAuth, requireAdmin, requirePermission('manage_settings'), async (req, res) => {
+router.post('/api/admin/webhooks/:id/test', requireAuth, requireAdmin, requirePermission('manage_webhooks'), async (req, res) => {
   try {
     const [[wh]] = await pool.query(
       `SELECT id, name, url, secret, events, is_active, last_triggered_at, last_status, created_at

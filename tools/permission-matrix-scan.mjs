@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { PERMISSIONS } = require(join(ROOT, 'api/constants/permissions.js'));
+const { CONTENT_PERMISSIONS } = require(join(ROOT, 'api/lib/contentKeys.js'));
 const validPermissions = new Set(Object.values(PERMISSIONS));
 
 function walk(dir) {
@@ -20,7 +21,7 @@ function walk(dir) {
 // collection roles (api/constants/permissions.js canUseChannel).
 // requireCertificateDataWriter: a client's certificate data — manage_certificates / manage_financial, or the sales and collection jobs on their own or nobody's
 // clients (api/lib/certificateDataAccess.js).
-const GUARD_PATTERN = /requireSelfScope|requirePermission|requireAnyPermission|requireChannel|requireCertificateDataWriter|requireAdmin\b|requireSuperAdmin|requirePlatformAdmin|requireAdminOrOnlineManager|requireAdministration|administrationOr\(/;
+const GUARD_PATTERN = /requireSelfScope|requireContentChange|requirePermission|requireAnyPermission|requireChannel|requireCertificateDataWriter|requireAdmin\b|requireSuperAdmin|requirePlatformAdmin|requireAdminOrOnlineManager|requireAdministration|administrationOr\(/;
 
 // Guard lists are frequently hoisted into a shared array and spread into the
 // route (`const view = [requireAuth, requireAdminOrStaff, requirePermission(..)]`
@@ -152,11 +153,12 @@ export function routePermissionTable() {
       let call = source.slice(routePattern.lastIndex, at);
       const handlerAt = call.search(/(?:async\s*)?(?:function\b|\([^()]*\)\s*=>)/);
       if (handlerAt >= 0) call = call.slice(0, handlerAt);
-      const middleware = expandGuards(call, arrays);
+      // PATCH /api/admin/content asks key by key (api/lib/contentKeys.js): any of the page permissions opens it for its own keys.
+      const middleware = expandGuards(call, arrays).replace(/\brequireContentChange\b/g, `requireAnyPermission(${CONTENT_PERMISSIONS.map(key => `'${key}'`).join(', ')})`);
       if (!/requireAdminOrStaff/.test(middleware)) continue;
       const needs = [];
       // administrationOr('key') (api/lib/administration.js): the administration, or whoever holds the key — the key opens it.
-      for (const match of middleware.replace(/administrationOr\(/g, 'requirePermission(').matchAll(/require(Any)?Permission\(([^)]*)\)/g)) {
+      for (const match of middleware.replace(/administrationOr\(|requirePermissionOrSelf\(/g, 'requirePermission(').matchAll(/require(Any)?Permission\(([^)]*)\)/g)) {
         const keys = [...match[2].matchAll(/['"]([a-z_]+)['"]/g)].map(token => token[1]);
         if (keys.length) needs.push(match[1] ? keys : [keys[0]]);
       }

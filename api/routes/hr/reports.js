@@ -14,7 +14,7 @@ const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { sqlCairoToday, cairoToday, cairoYearMonth, cairoDayStartUtc } = require('../../lib/dates');
 const { leadsByRep, conversionOf } = require('../../lib/leadFunnel');
 
-router.get('/api/admin/hr/reports/summary', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/reports/summary', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const m = Number(req.query.month) || cairoYearMonth().month;
     const y = Number(req.query.year)  || cairoYearMonth().year;
@@ -77,7 +77,7 @@ router.get('/api/admin/hr/reports/summary', requireAuth, requireAdminOrStaff, re
   } catch (e) { hrError(res, e); }
 });
 
-router.get('/api/admin/hr/reports/payroll-trend', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/reports/payroll-trend', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const [rows] = await pool.query(`
       SELECT year, month, SUM(net_salary) AS total_net, SUM(total_allowances) AS total_allowances,

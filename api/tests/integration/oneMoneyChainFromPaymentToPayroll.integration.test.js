@@ -135,6 +135,12 @@ test('the seller\'s target card, the KPI board and the month\'s bonus count the 
   const { buildStaffTargetBoard } = require('../../lib/staffTargetBoard');
   const board = await buildStaffTargetBoard(T, { month, onlyStaffId: 'st-mc-sales' }, pool);
   assert.equal(board.rows?.[0]?.extras?.revenue, 1000, 'the KPI board\'s revenue is his «مدفوعاتي» money');
+  // 19 Dec 2026: the HR board measures him as his bonus does — the same bookings, the plan's first target each round, and what the plan pays.
+  const row = board.rows[0];
+  assert.equal(row.metric.key, 'plan_bookings');
+  assert.equal(row.actual, rep.ladder.bookings);
+  assert.equal(row.target, rep.ladder.firstTarget * rep.ladder.rounds.length);
+  assert.equal(row.bonus, Math.round(rep.total));
 });
 
 test('the collection desk: the instalment is on its page, its KPI revenue, its target and its bonus', { skip }, async () => {
@@ -153,6 +159,8 @@ test('the collection desk: the instalment is on its page, its KPI revenue, its t
   const { buildStaffTargetBoard } = require('../../lib/staffTargetBoard');
   const board = await buildStaffTargetBoard(T, { month, onlyStaffId: 'st-mc-coll' }, pool);
   assert.equal(board.rows?.[0]?.extras?.revenue, 1000);
+  // The HR board reads the money it recorded against its first level, and pays what the bonus pays (19 Dec 2026).
+  assert.deepEqual([board.rows[0].metric.key, board.rows[0].actual, board.rows[0].target, board.rows[0].bonus], ['plan_collected', 1000, 500, Math.round(desk.total)]);
 });
 
 test('the client\'s money and the instalment plan agree: 6,000 − 1,500 − 1,000 + 500 refunded = 4,000 left, all of it on the plan', { skip }, async () => {

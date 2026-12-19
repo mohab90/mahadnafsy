@@ -20,6 +20,7 @@ const CHECK_IN_WORDS = Object.freeze({
   converted_leads_without_subscriber: 'ليدز اتحولت لعملاء من غير ملف عميل مربوط',
   full_access_below_price: 'وصول كامل لكورس أكتر من اللي العميل دفعه',
   paid_course_no_access_at_all: 'دفعة كورس مدفوعة والعميل مش قادر يفتح أي حاجة',
+  test_account_active: 'حسابات تجربة لسه تقدر تدخل على السيستم الحقيقي',
   payment_course_differs_from_enrollment: 'دفعة على كورس غير الكورس اللي العميل مشترك فيه',
   agreed_price_two_copies: 'السعر المتفق عليه مختلف بين الدفعات',
   client_money_readings_differ: 'اللي على العميل بيظهر برقمين مختلفين في الشاشات',

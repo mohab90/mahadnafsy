@@ -1,6 +1,7 @@
+import { useAccess } from '../../../hooks/useAccess';
 import React, { useCallback, useRef, useState } from 'react';
 import { cairoDateOnly, cairoMonthOnly, cairoMonthStart } from '../../../../shared/cairoDate';
-import { FINANCIAL_SCREENS, FinancialSubTabs } from './financial/FinancialSubTabs';
+import { FINANCIAL_SCREEN_KEYS, FINANCIAL_SCREENS, FinancialSubTabs } from './financial/FinancialSubTabs';
 import FinancialHeader from './financial/FinancialHeader';
 import { useFinancialRoute } from './financial/useFinancialRoute';
 import { useFxRates } from './financial/useFxRates';
@@ -69,18 +70,15 @@ export default function FinancialTab({ notify, branchFilter }: {
   } = useSiteData();
   // The payments waiting for review, counted by the server.
 
-  // POST /api/admin/fx-rates/refresh is requirePermission('manage_financial'),
+  // POST /api/admin/fx-rates/refresh is requirePermission('set_site_prices'),
   // and محاسبة الدقي opens on manage_daqqi — so reception_daqqi was shown a
   // refresh button that answered 403 every time.
   // From the context: staffMembers is empty for the ten roles that cannot read
   // the staff list, and this used to search it alone.
-  const canManageFinancial = isAdmin || hasPermission(
-    currentStaff ? {
-      role: currentStaff.role as RoleKey,
-      permissions: currentStaff.permissions as PermissionKey[] | undefined,
-    } : null,
-    'manage_financial',
-  );
+  const { can } = useAccess();
+  const canManageFinancial = can('set_site_prices');
+  // A branch manager's books (branch_books) are the branch's own screens; everyone else opens the screens whose part they hold.
+  const mayOpen = (screen: string) => can('branch_books') || (FINANCIAL_SCREEN_KEYS[screen] || []).every(key => can(key));
   // This screen does not load the subscriber table, so counting the array here
   // reported the first page — 500 against a real 1,361.
   const subscriberStats = useSubscriberStats();
@@ -190,7 +188,7 @@ export default function FinancialTab({ notify, branchFilter }: {
       />
       <FinancialSubTabs
         activeTab={financialSubTab}
-        allowed={aggregate ? (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS.filter(screen => screen !== 'overview')) : (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS).filter(screen => screen !== 'cockpit' && screen !== 'boxes')}
+        allowed={(aggregate ? (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS.filter(screen => screen !== 'overview')) : (branchFilter ? BRANCH_SUB_TABS : FINANCIAL_SCREENS).filter(screen => screen !== 'cockpit' && screen !== 'boxes')).filter(mayOpen)}
         pendingProofsCount={pendingProofsCount}
         onChange={setFinancialSubTab}
         onOpenProofs={() => { if (!allProofs) loadAllProofs(); }}

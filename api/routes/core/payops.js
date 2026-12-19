@@ -1,7 +1,7 @@
 'use strict';
 
+const { insertPayment } = require('../../lib/paymentRows');
 const express = require('express');
-const { stampPaymentNumber } = require('../../lib/receiptNumbers');
 const { assertReferenceFree } = require('../../lib/transactionReference');
 const router = express.Router();
 const logger = require('../../lib/logger');
@@ -66,18 +66,25 @@ router.post('/api/admin/backfill-payments', requireAuth, requireAdmin, async (re
         const date = cairoDayOf(item.at || item.date) || cairoToday();
         await assertWritable(date, conn, tenantId);
         await assertReferenceFree(conn, { tenantId, reference: item.transactionId });
-        await conn.query(
-          `INSERT INTO payments
-             (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type,
-              payment_method, transaction_id, is_installment, date, note, status,
-              tenant_id, branch, branch_id, source, created_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'paid',?,?,?,?,NOW())`,
-          [item.id, subscriber.id, item.courseId || null, item.bundleId || null, amount,
-           item.currency || 'EGP', paymentType, item.paymentMethod || 'historical',
-           item.transactionId || null, item.isInstallment ? 1 : 0, date, item.note || null,
-           tenantId, subscriber.branch || 'ONLINE_EGYPT', subscriber.branch_id || 'branch-other', 'crm_backfill']
-        );
-        await stampPaymentNumber(conn, { tenantId, paymentId: item.id, amount: amount });
+        await insertPayment(conn, {
+          id: item.id,
+          subscriber_id: subscriber.id,
+          course_id: item.courseId || null,
+          bundle_id: item.bundleId || null,
+          amount,
+          currency: item.currency || 'EGP',
+          payment_type: paymentType,
+          payment_method: item.paymentMethod || 'historical',
+          transaction_id: item.transactionId || null,
+          is_installment: item.isInstallment ? 1 : 0,
+          date,
+          note: item.note || null,
+          status: 'paid',
+          tenant_id: tenantId,
+          branch: subscriber.branch || 'ONLINE_EGYPT',
+          branch_id: subscriber.branch_id || 'branch-other',
+          source: 'crm_backfill',
+        });
         const journalId = await postPaymentJournal({
           paymentId: item.id, amount, currency: item.currency || 'EGP', payType: paymentType,
           date, actor: req.user?.email || 'backfill', tenantId,
@@ -454,7 +461,7 @@ router.get('/api/admin/finance-outbox', requireAuth, requireAdminOrStaff, requir
   }
 });
 
-router.post('/api/admin/finance-outbox/:id/retry', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/finance-outbox/:id/retry', requireAuth, requireAdminOrStaff, requirePermission('reconcile_accounts'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req);
     if (scope.branchId || scope.kind !== 'all') {

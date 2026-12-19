@@ -41,12 +41,14 @@ before(async () => {
 });
 after(async () => { if (pool) await pool.end().catch(() => {}); });
 
-test('the fingerprint import passes by an employee who does not punch in; one on the device with no punch is still absent', { skip }, async () => {
+test('the fingerprint import passes by an employee who does not punch in; one on the device with no punch at all is listed for HR, not written absent', { skip }, async () => {
   const { importAttendanceMonth } = require('../../lib/attendanceImport');
   const result = await importAttendanceMonth(pool, { tenantId: T, month: '2026-09', punches: [], dryRun: true, today: '2026-10-05' });
   const ids = (result.employees || []).map(row => row.staffId);
   assert.ok(!ids.includes('nf-hazem'), `the exempt employee was judged: ${ids}`);
-  assert.ok(ids.includes('nf-mona'), `the employee on the device was not judged: ${ids}`);
+  // 19 Dec 2026: not one punch in the sheet is not 25 absences (it set two managers\' salaries at 0): listed for HR to decide.
+  assert.ok(!ids.includes('nf-mona'), `the employee with no punch at all was judged: ${ids}`);
+  assert.ok(!(result.noPunchAllMonth || []).some(row => row.staffId === 'nf-hazem'), 'the exempt employee is not listed either');
 });
 
 test('the payroll run charges an exempt employee no absence even where absence rows exist, and the month sheet says why', { skip }, async () => {

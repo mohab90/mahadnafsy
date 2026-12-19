@@ -75,12 +75,12 @@ async function afterUpload(req, res, uploadError) {
   }
 }
 
-router.put('/api/admin/courses/:id/documents/:tier', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), uploadLimiter, (req, res) => {
+router.put('/api/admin/courses/:id/documents/:tier', requireAuth, requireAdminOrStaff, requirePermission('manage_course_files'), uploadLimiter, (req, res) => {
   if (!docs.normalizeTier(req.params.tier)) return res.status(400).json({ error: 'نوع الملف غير معروف' });
   upload.single('pdf')(req, res, uploadError => { void afterUpload(req, res, uploadError); });
 });
 
-router.delete('/api/admin/courses/:id/documents/:tier', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.delete('/api/admin/courses/:id/documents/:tier', requireAuth, requireAdminOrStaff, requirePermission('manage_course_files'), async (req, res) => {
   try {
     const tier = docs.normalizeTier(req.params.tier);
     if (!tier) return res.status(400).json({ error: 'نوع الملف غير معروف' });

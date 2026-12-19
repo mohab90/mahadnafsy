@@ -326,6 +326,8 @@ export interface LeadItem {
 export type StaffRole = 'instructor' | 'trainer' | 'expert' | 'sales' | 'sales_collection' | 'manager' | 'admin' | 'support' | 'reception_daqqi' | 'daqqi_manager' | 'reception_tagamoa' | 'tagamoa_manager' | 'collection' | 'accountant' | 'consultant' | 'sales_collection_manager' | 'hr' | 'marketing_manager' | 'online_manager' | 'other';
 
 export type StaffPermission =
+  // The parts of the broad permissions (api/constants/finePermissions.js)
+  | import('./constants/permissionModel.generated').FinePermissionKey
   // Dashboard overview
   | 'view_dashboard'
   // Leads — potential clients

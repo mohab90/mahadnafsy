@@ -263,7 +263,7 @@ test('installment writes stay behind their gate and permission, and legacy finan
   // anyone tried to make was refused. INSTALLMENT_WRITES_ENABLED=false still
   // stops them, and each write still needs manage_financial.
   
-  mutatingRoutes.forEach(route => assert.match(route, /requirePermission\('manage_financial'\)/));
+  mutatingRoutes.forEach(route => assert.match(route, /requirePermission\('manage_installments'\)/));
   
   
   

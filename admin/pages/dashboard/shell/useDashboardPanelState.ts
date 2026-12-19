@@ -69,7 +69,7 @@ export function useDashboardPanelState({ content }: { content: Record<string, st
   } = useOrdersFinanceState();
 
   // Community sub-tab
-  const [communityAdminTab, setCommunityAdminTab] = useState<'pending' | 'posts' | 'library' | 'videos' | 'events' | 'comments'>('pending');
+  const [communityAdminTab, setCommunityAdminTab] = useState<'pending' | 'posts' | 'library' | 'videos' | 'events' | 'quizzes' | 'comments'>('pending');
 
   const filteredContent = Object.entries(content).filter(([key, value]) => `${key} ${value}`.toLowerCase().includes(searchText.toLowerCase()));
 

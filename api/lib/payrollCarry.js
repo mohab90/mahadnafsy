@@ -7,12 +7,12 @@
 // either. The run owns its carry: recalculating or cancelling it takes the carry back first. Once the next month's run that took it is approved or paid, the carry is
 // part of a closed payslip and is not taken back: recalculating or cancelling the earlier run is refused instead (PAYROLL_CARRY_USED).
 
-const CARRY_SOURCE = 'PAYROLL_CARRY';
+const { CARRY_SOURCE, addAdjustment, removeCarriedDeductions } = require('./salaryAdjustments');
 
 const nextMonthOf = (month, year) => (Number(month) === 12 ? { month: 1, year: Number(year) + 1 } : { month: Number(month) + 1, year: Number(year) });
 
 function carryUsedError() {
-  const error = new Error('الخصم اللي اترحّل من الشهر ده دخل في مسير الشهر اللي بعده واتعتمد — رجّع مسير الشهر اللي بعده لـ«محسوب» الأول');
+  const error = new Error('الخصم اللي اترحّل من الشهر ده دخل في مسير الشهر اللي بعده واتعتمد — لو مسير الشهر اللي بعده لسه ماتصرفش الغيه الأول، ولو اتصرف سجّل الفرق على شهر مفتوح');
   error.statusCode = 409;
   error.status = 409;
   error.code = 'PAYROLL_CARRY_USED';
@@ -39,7 +39,7 @@ async function clearCarry(conn, { tenantId, runId, staffId = null }) {
       [tenantId, row.staff_id, row.for_month, row.for_year]);
     if (Number(closed?.n) > 0) throw carryUsedError();
   }
-  await conn.query('DELETE FROM employee_bonuses WHERE tenant_id=? AND id IN (?)', [tenantId, rows.map(row => row.id)]);
+  await removeCarriedDeductions(conn, { tenantId, ids: rows.map(row => row.id) });
   return rows.length;
 }
 
@@ -48,12 +48,11 @@ async function writeCarry(conn, { tenantId, runId, month, year, staffId, amount,
   const value = Math.round((Number(amount) || 0) * 100) / 100;
   if (!(value >= 0.01)) return null;
   const next = nextMonthOf(month, year);
-  const [result] = await conn.query(
-    `INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, currency, reason, for_month, for_year, created_by, status, approved_by, approved_at, source, calc_json)
-     VALUES (UUID(), ?, ?, 'deduction', ?, 'EGP', ?, ?, ?, ?, 'APPROVED', ?, NOW(), ?, ?)`,
-    [tenantId, staffId, value, `خصم مترحّل من مرتب شهر ${Number(month)}/${Number(year)} (الخصومات كانت أكبر من المرتب)`, next.month, next.year, actorId, actorId || 'system',
-      CARRY_SOURCE, JSON.stringify({ fromRunId: runId, fromMonth: Number(month), fromYear: Number(year) })]);
-  return result;
+  return addAdjustment(conn, {
+    tenantId, staffId, type: 'deduction', amount: value, ...next, createdBy: actorId, approved: true, actor: actorId || 'system', source: CARRY_SOURCE,
+    reason: `خصم مترحّل من مرتب شهر ${Number(month)}/${Number(year)} (الخصومات كانت أكبر من المرتب)`,
+    calc: { fromRunId: runId, fromMonth: Number(month), fromYear: Number(year) },
+  });
 }
 
 module.exports = { CARRY_SOURCE, nextMonthOf, clearCarry, writeCarry, carriesOfRun };

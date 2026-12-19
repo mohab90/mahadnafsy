@@ -24,7 +24,7 @@ const TYPE_LABEL: Record<string, string> = {
   // Every kind the server writes (api/lib/notificationAudience.js): a kind with no name here was printed as its code.
   delivery_failed: 'فشل إرسال', community: 'مجتمع', inbox: 'صندوق الرسائل', consultation: 'استشارة', refund: 'استرداد', payroll: 'مرتبات', management: 'الإدارة',
   ticket_client_message: 'رسالة عميل', sales: 'مبيعات', whatsapp: 'واتساب', messenger: 'ماسنجر', dokki_late: 'تأخر الدقي', installment_late: 'أقساط متأخرة', followup_team: 'متابعة الفريق',
-  escalation_critical: 'تصعيد مهم', escalation_repeated: 'تصعيد متكرر',
+  document_expiry: 'مستندات بتنتهي', escalation_critical: 'تصعيد مهم', escalation_repeated: 'تصعيد متكرر',
   // 26 Nov 2026 (logic sweep): three kinds were printed as their code — the follow-up digest (lib/followUpDigest.js) and the two the client gets (lib/liveStreams.js, ticket replies).
   followup: 'متابعات النهارده', client_live: 'لايف (للعميل)', client_ticket_reply: 'رد على تذكرة (للعميل)',
 };

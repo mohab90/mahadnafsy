@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);
 const { ROLE_PERMS, DATA_SCOPE, FULL_ACCESS_ROLES } = require_(path.join(ROOT, 'api/constants/permissions.js'));
+const { expandGrid } = require_(path.join(ROOT, 'api/constants/finePermissions.js'));
 
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const codeOnly = source => source
@@ -76,7 +77,7 @@ for (const [role, perms] of Object.entries(ROLE_PERMS)) {
     rows.push({ role, nav: 'sidebar', count: 'all', scope: DATA_SCOPE[role], tabs: [] });
     continue;
   }
-  const held = new Set(perms);
+  const held = new Set(expandGrid(perms));
   const usesBar = Boolean(barTabs[role]);
   const tabs = usesBar
     ? barTabs[role]

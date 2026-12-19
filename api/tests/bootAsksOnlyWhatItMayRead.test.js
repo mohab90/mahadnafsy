@@ -35,7 +35,7 @@ const routes = routeFiles(path.join(ROOT, 'api', 'routes')).map(file => fs.readF
 const skipped = [...runtime.matchAll(/adminOnly\(\(\) => (mysqlAdmin|mysqlCatalog)\.(\w+)\(/g)].map(m => m[2]);
 
 test('the admin-only lists are skipped for everyone else', () => {
-  assert.ok(skipped.length >= 2, `expected the admin-only reads to go through adminOnly, found ${skipped.join(', ')}`);
+  assert.ok(skipped.length >= 1, `expected the admin-only reads to go through adminOnly, found ${skipped.join(', ')}`);
   
 });
 

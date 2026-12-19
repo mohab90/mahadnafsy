@@ -18,6 +18,7 @@
  * The server still refuses every request on its own; this decides what is offered.
  */
 import { FULL_ACCESS_ROLES, ROLE_DATA_SCOPE, resolvePermissions, type PermissionKey, type RoleKey } from '../constants/permissions';
+import { broadKey } from '../constants/finePermissions';
 import { TAB_PERMISSION_MAP } from '../pages/dashboard/dashboardShared';
 import type { TabKey } from '../pages/dashboard/navigation';
 import { branchOfRole } from './physicalBranch';
@@ -68,14 +69,16 @@ export function can(viewer: Viewer, permission: string): boolean {
   if (permission.startsWith('delete_') && !viewer.canDelete) return false;
   if (viewer.isAdmin) return true;
   // The activity log is the administration's only (3 Dec 2026, api/constants/permissions.js ADMINISTRATION_ONLY_KEYS).
-  if (permission === 'view_activity') return ADMINISTRATION_JOBS.has(viewer.role);
+  if (permission === 'view_activity' || permission === 'correct_payments') return ADMINISTRATION_JOBS.has(viewer.role);
+  if ((permission === 'manage_ai_settings' || permission === 'delete_leads') && !ADMINISTRATION_JOBS.has(viewer.role)) return false;
   if (FULL_ACCESS_ROLES.includes(viewer.role as RoleKey) && viewer.permissions === '*') return true;
-  // A branch manager runs their branch's HR whatever their grid says, and only their branch's.
+  // A branch's own HR and books are a branch manager's whatever their grid says, and nobody else's (api/constants/permissions.js BRANCH_ONLY_KEYS).
+  if (permission === 'branch_hr' || permission === 'branch_books') return BRANCH_HR_ROLES.includes(viewer.role);
   if (BRANCH_HR_ROLES.includes(viewer.role)) {
-    if (permission === 'branch_hr' || permission === 'branch_books') return true;
-    if (permission === 'view_hr' || permission === 'manage_hr') return false;
+    const broad = broadKey(permission);
+    if (broad === 'view_hr' || broad === 'manage_hr') return false;
     // The accounts and the approval of transfers are not a branch manager's (22 Nov 2026); his branch's books are (branch_books).
-    if (permission === 'view_financial' || permission === 'confirm_transfers') return false;
+    if (broad === 'view_financial' || permission === 'confirm_transfers') return false;
   }
   return viewer.permissions === '*' || viewer.permissions.includes(permission);
 }

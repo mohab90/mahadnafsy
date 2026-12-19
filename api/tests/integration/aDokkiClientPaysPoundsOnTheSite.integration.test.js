@@ -84,7 +84,8 @@ test('money a card already took is recorded whatever its currency, and the accou
   const done = await finalisePaymobOrder('o-sar', 'txn-dp-1', { amountCents: 10000, currency: 'SAR' }, T);
   assert.equal(done.found, true);
   assert.equal((await one("SELECT status FROM payments WHERE id='paymob-o-sar'")).status, 'paid');
-  await settle();
+  // The notice is written after the answer: waited for, not timed (a busy machine took 2.7 s).
+  for (let i = 0; i < 100 && !(await notes()).length; i += 1) await settle();
   assert.match((await notes()).join('\n'), /عميل الدقي دفع بالكارت بـSAR/);
 });
 

@@ -22,7 +22,7 @@ const { handBackWork } = require('../lib/followUpPool');
 // middleware/auth.js — the delete guard below has to know what an owner is in
 // order to refuse removing the last one.
 const SUPER_ADMIN_ROLES = ['admin', 'manager'];
-const { hasPermission, normalizeDataScope, resolveDataScope, resolvePermissions, DATA_SCOPE, PERMISSIONS } = require('../constants/permissions');
+const { hasPermission, isSalesJob, normalizeDataScope, resolveDataScope, resolvePermissions, DATA_SCOPE, PERMISSIONS } = require('../constants/permissions');
 const { mapTherapist } = require('../lib/mappers');
 const { consultationClock } = require('../lib/consultationRequests');
 const { onConsultationCompleted } = require('../lib/consultationCompletion');
@@ -363,7 +363,8 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
     // April and collection since, still held 1,433 of them, in no list the desk
     // distributes from. They go back to «محلي جديد» — «اي ليد غير بتوع السيلز
     // خليه في محلي جديد».
-    if (String(existingStaff?.role || '').toUpperCase() === 'SALES' && role !== 'SALES') {
+    // The combined job still sells, so a rep moved to it keeps them (19 Dec 2026).
+    if (isSalesJob(existingStaff?.role) && !isSalesJob(role)) {
       await pool.query(
         'UPDATE leads SET assigned_sales_id=NULL, assigned_sales_name=NULL WHERE tenant_id=? AND assigned_sales_id=?',
         [req.tenantId, id]);

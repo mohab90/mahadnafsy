@@ -6,7 +6,7 @@
  *
  *   employee A (device 9101): punches Thu 1st, Sat 3rd, Mon 5th, Fri 23rd. The 4th was entered by hand (from the leave balance) and stays;
  *                             the 5th had an automatic absence and becomes present.
- *   employee B (device 9102): no punch all month — absent on every working day, Saturdays included.
+ *   employee B (device 9102): one punch on the 1st, none after — absent on every other working day, Saturdays included.
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -25,6 +25,8 @@ const punch = (bioNo, date, time) => ({ bioNo, date, time });
 const PUNCHES = [
   ...['2026-10-01', '2026-10-03', '2026-10-05'].flatMap(date => [punch('9101', date, '10:58'), punch('9101', date, '18:33')]),
   punch('9101', '2026-10-23', '12:10'), punch('9101', '2026-10-23', '17:05'),
+  // B punched once in the month, so the sheet judges her (a device number with no punch at all is listed for HR, not written absent — 19 Dec 2026).
+  punch('9102', '2026-10-01', '10:50'), punch('9102', '2026-10-01', '18:31'),
 ];
 const rowOf = async (staffId, date) => (await pool.query(
   "SELECT status, source, permit_used, overtime_days FROM attendance_logs WHERE tenant_id=? AND staff_id=? AND date=?", [T, staffId, date]))[0][0] || null;

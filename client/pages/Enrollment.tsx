@@ -14,6 +14,7 @@ import { amountDueNow, enrollmentRates, installmentTotal, percentLabel } from '.
 import { enrollmentChoices } from '../lib/enrollmentOptions';
 import { useSeo } from '../lib/useSeo';
 import { trackCompleteRegistration, trackLead } from '../lib/tracking';
+import { goToRegistrationThankYou } from '../lib/thankYou';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
 import { CUSTOMER_BRANCH_CHOICES } from '../../shared/branchLabels';
 import { emailProblem, phoneProblem } from '../../shared/contactCheck';
@@ -236,13 +237,15 @@ const Enrollment: React.FC = () => {
       // Straight to payment for what they chose. The confirmation screen is
       // still there for anyone the gateway cannot serve — it is just no
       // longer a stop on the way for everyone else.
+      // Through the registration's thank-you page first (lib/thankYou.ts, 18 Dec 2026): its own address, for the ad accounts; it carries on to the
+      // checkout by itself when there is one to go to.
       if (onlinePayEnabled && chosenCourses.length === 1) {
         const item = chosenCourses[0];
         const itemId = item.key.replace(/^(course|bundle):/, '');
-        window.location.assign(
-          `/checkout?type=${item.kind}&id=${encodeURIComponent(itemId)}&payMode=${payType}`);
+        goToRegistrationThankYou({ source: 'صفحة التسجيل في البرامج', next: `/checkout?type=${item.kind}&id=${encodeURIComponent(itemId)}&payMode=${payType}`, whatsapp: encodeURIComponent(waMsg) });
         return;
       }
+      goToRegistrationThankYou({ source: 'صفحة التسجيل في البرامج', whatsapp: encodeURIComponent(waMsg) });
       setSubmitted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'حدث خطأ، حاول مرة أخرى.');

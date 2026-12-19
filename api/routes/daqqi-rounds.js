@@ -43,7 +43,8 @@ function roundsFilter(req, alias = '') {
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { getDaqqiAttendees, presentBySession } = require('../lib/daqqiAttendees');
 const { attachAttendeeMoney } = require('../lib/daqqiAttendeeMoney');
-const { assignToRoundReception, seatSubscriberInRound } = require('../lib/daqqiHousing');
+const { assignToRoundReception, seatSubscriberInRound, seatRefusal } = require('../lib/daqqiHousing');
+const { leaveRound } = require('../lib/daqqiDeparture');
 const { ymd } = require('../lib/helpers');
 const { attendanceAgainstHeld, lectureToday, nextSessionDate, roundHeldLectures, roundFigures } = require('../lib/daqqiLecture');
 const { markRoundAttendance, unmarkRoundAttendance } = require('../lib/daqqiAttendanceMark');
@@ -278,7 +279,7 @@ router.get('/api/admin/daqqi-rounds/for-booking', requireAuth, requireAdminOrSta
 // first or second lecture. From the third lecture a round leaves the list (8
 // Oct 2026: «اول ما يوصل الكورس للمحاضرة التالته تختفي من عند السيلز»). The
 // schedule alone: no attendee, no money.
-router.get('/api/admin/daqqi-rounds/sales-schedule', requireAuth, requireAdminOrStaff, requirePermission('view_leads'), async (req, res) => {
+router.get('/api/admin/daqqi-rounds/sales-schedule', requireAuth, requireAdminOrStaff, requirePermission('view_sales_schedule'), async (req, res) => {
   try {
     // A branch's own desk (its reception and manager hold view_leads too) sees its own branch's schedule.
     const own = roundsScopeSql(req, 'r');
@@ -402,7 +403,7 @@ router.get('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requireP
   }
 });
 
-router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), async (req, res) => {
+router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requirePermission('manage_rounds'), async (req, res) => {
   const role = (req.staffRecord?.role || '').toUpperCase();
   const allowedRoles = new Set(['MANAGER', 'ADMIN', ...BRANCH_ROLES]);
   if (req.staffRecord && !req.isSuperAdmin && !allowedRoles.has(role)) {
@@ -688,7 +689,8 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
         Number(attendee.attended_lectures || 0) > 0 && !attendeeIds.includes(String(attendee.subscriber_id))
       );
       if (removedWithHistory) {
-        const error = new Error('An attendee with attendance history cannot be removed from a round');
+        // A client who sat lectures leaves through «شيل من الروند» (with a reason, their record kept), never by a whole-round save dropping them.
+        const error = new Error('في عميل حضر محاضرات في الروند ده واتشال من القائمة — شيله من زرار «شيل من الروند» واكتب السبب');
         error.statusCode = 409;
         throw error;
       }
@@ -796,6 +798,34 @@ router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, require
 // GET /api/admin/daqqi-rounds/:roundId/collected — the money the round's clients paid, by day, for «المحاضرات» to put under the lecture it was taken at (5 Dec 2026, the
 // owner: «كل محاضره اشتغلت فيها عدد اللي حضر وايضا كام فلوس اتحصلت في كل محاضره»). Confirmed money only, in pounds (lib/paymentEgp.js), the round's course or the track
 // that holds it apart from everything else they paid (certificates, books…). The screen hides it from whoever is not shown revenue.
+// GET /api/admin/daqqi-rounds/:roundId/continue-check?courseId=…
+//
+// «تكملة» to the next course of a track (18 Dec 2026, the owner: «كل العملاء بتروح فى الجزء الجديد بدون تاكيد مننا … ناكد مين العميل اللى اتنقل للكورس الجديد
+// من المسار ومين لاء»): every client of the round put on the new course at once, ticked in advance. For each client, whether they hold the next course — paid
+// or waiting for review on it or on a track holding it, paid before the system, or open — and, when not, why, in the words the seat itself would refuse in
+// (lib/daqqiHousing.js#seatRefusal). The desk picks from this; nothing is ticked for them.
+router.get('/api/admin/daqqi-rounds/:roundId/continue-check', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
+  const courseId = String(req.query.courseId || '').trim();
+  if (!courseId) return res.status(400).json({ error: 'اختار الكورس اللي بعده' });
+  try {
+    const [[round]] = await pool.query('SELECT id, branch FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [req.params.roundId, req.tenantId]);
+    if (!round) return res.status(404).json({ error: 'Round not found' });
+    const [seats] = await pool.query('SELECT subscriber_id FROM daqqi_attendees WHERE tenant_id=? AND round_id=?', [req.tenantId, round.id]);
+    const conn = await pool.getConnection();
+    try {
+      const clients = {};
+      for (const seat of seats) {
+        const refusal = await seatRefusal(conn, { tenantId: req.tenantId, round: { course_id: courseId, branch: round.branch }, subscriberId: seat.subscriber_id });
+        clients[seat.subscriber_id] = { holds: !refusal, why: refusal };
+      }
+      res.json({ courseId, clients });
+    } finally { conn.release(); }
+  } catch (error) {
+    logger.error('[daqqi-continue-check]', error.message);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.get('/api/admin/daqqi-rounds/:roundId/collected', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), hideRevenueFromSupport(['days.*.course', 'days.*.other']), async (req, res) => {
   try {
     const [[round]] = await pool.query('SELECT course_id, start_date FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1', [req.params.roundId, req.tenantId]);
@@ -839,7 +869,7 @@ router.get('/api/admin/daqqi-rounds/:roundId/attendance', requireAuth, requireAd
   }
 });
 
-router.post('/api/admin/daqqi-rounds/:roundId/attendance', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
+router.post('/api/admin/daqqi-rounds/:roundId/attendance', requireAuth, requireAdminOrStaff, requirePermission('take_attendance'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
   const subscriberId = String(req.body?.subscriberId || '').trim();
   if (!subscriberId) return res.status(400).json({ error: 'subscriberId is required' });
   const conn = await pool.getConnection();
@@ -870,7 +900,7 @@ router.post('/api/admin/daqqi-rounds/:roundId/attendance', requireAuth, requireA
 // corrections were to remove the person from the round or to edit the database,
 // so a wrong tap stayed in the attendance report, the statistics and anything
 // that reads attended_lectures.
-router.delete('/api/admin/daqqi-rounds/:roundId/attendance/:subscriberId/:sessionNumber', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
+router.delete('/api/admin/daqqi-rounds/:roundId/attendance/:subscriberId/:sessionNumber', requireAuth, requireAdminOrStaff, requirePermission('take_attendance'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
   const sessionNumber = Number(req.params.sessionNumber);
   const conn = await pool.getConnection();
   try {
@@ -889,7 +919,7 @@ router.delete('/api/admin/daqqi-rounds/:roundId/attendance/:subscriberId/:sessio
 });
 
 
-router.post('/api/admin/daqqi-rounds/transfer-attendee', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(req => req.body?.fromRoundId, req => req.body?.toRoundId), async (req, res) => {
+router.post('/api/admin/daqqi-rounds/transfer-attendee', requireAuth, requireAdminOrStaff, requirePermission('manage_rounds'), requireDaqqiAccess, roundInReach(req => req.body?.fromRoundId, req => req.body?.toRoundId), async (req, res) => {
   const { subscriberId, fromRoundId, toRoundId } = req.body || {};
   if (!subscriberId || !fromRoundId || !toRoundId || fromRoundId === toRoundId) {
     return res.status(400).json({ error: 'Valid subscriberId, fromRoundId and toRoundId are required' });
@@ -915,10 +945,9 @@ router.post('/api/admin/daqqi-rounds/transfer-attendee', requireAuth, requireAdm
       await conn.rollback();
       return res.status(404).json({ error: 'Attendee not found in source round' });
     }
-    if (Number(source.attended_lectures || 0) > 0) {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Cannot transfer an attendee after attendance has started; preserve round history' });
-    }
+    // 18 Dec 2026 (أميرة ماهر، رحاب كمال: one lecture in the wrong round, and no way to move them): a client who sat lectures moves too. The lectures they
+    // sat stay on the old round with its marks and its record of their seat (lib/daqqiDeparture.js); the new round counts from its own marks.
+    const sat = Number(source.attended_lectures || 0);
     const [[duplicate]] = await conn.query(
       `SELECT subscriber_id FROM daqqi_attendees
         WHERE tenant_id=? AND round_id=? AND subscriber_id=? LIMIT 1 FOR UPDATE`,
@@ -928,20 +957,24 @@ router.post('/api/admin/daqqi-rounds/transfer-attendee', requireAuth, requireAdm
       await conn.rollback();
       return res.status(409).json({ error: 'Attendee already exists in target round' });
     }
-    await conn.query(
-      'DELETE FROM daqqi_attendees WHERE tenant_id=? AND round_id=? AND subscriber_id=?',
-      [req.tenantId, fromRoundId, subscriberId],
-    );
+    if (sat > 0) {
+      await leaveRound(conn, { tenantId: req.tenantId, roundId: fromRoundId, subscriberId, kind: 'MOVED', toRoundId,
+        reason: String(req.body?.reason || '').trim() || null });
+    } else {
+      await conn.query(
+        'DELETE FROM daqqi_attendees WHERE tenant_id=? AND round_id=? AND subscriber_id=?',
+        [req.tenantId, fromRoundId, subscriberId],
+      );
+    }
     await conn.query(
       `INSERT INTO daqqi_attendees
         (round_id, subscriber_id, tenant_id, name, phone, booked_at, amount_paid, attended_lectures)
-       VALUES (?,?,?,?,?,?,?,?)`,
-      [toRoundId, subscriberId, req.tenantId, source.name, source.phone, new Date(),
-       source.amount_paid, source.attended_lectures],
+       VALUES (?,?,?,?,?,?,?,0)`,
+      [toRoundId, subscriberId, req.tenantId, source.name, source.phone, new Date(), source.amount_paid],
     );
     await assignToRoundReception(conn, { tenantId: req.tenantId, roundId: toRoundId, subscriberIds: [subscriberId] });
     await conn.commit();
-    res.json({ ok: true });
+    res.json({ ok: true, attended: sat });
   } catch (e) {
     await conn.rollback().catch(() => {});
     logger.error('[daqqi-transfer-attendee]', e.message);
@@ -958,7 +991,7 @@ router.post('/api/admin/daqqi-rounds/transfer-attendee', requireAuth, requireAdm
 // which rebuilds every attendee row from what that screen last loaded — so a
 // client another desk had seated a minute earlier, and not yet on this screen,
 // was deleted by the save. Seating the same client twice is a no-op, not an error.
-router.post('/api/admin/daqqi-rounds/:roundId/attendees', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
+router.post('/api/admin/daqqi-rounds/:roundId/attendees', requireAuth, requireAdminOrStaff, requirePermission('manage_rounds'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
   const subscriberId = String(req.body?.subscriberId || '').trim();
   if (!subscriberId) return res.status(400).json({ error: 'subscriberId is required' });
   const conn = await pool.getConnection();
@@ -990,12 +1023,12 @@ router.post('/api/admin/daqqi-rounds/:roundId/attendees', requireAuth, requireAd
 // and rounds saved before start_date was required could not pass, so removing
 // a client from one of them was refused for a reason that had nothing to do
 // with the client.
-router.delete('/api/admin/daqqi-rounds/:roundId/attendees/:subscriberId', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
+router.delete('/api/admin/daqqi-rounds/:roundId/attendees/:subscriberId', requireAuth, requireAdminOrStaff, requirePermission('manage_rounds'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
     const [[round]] = await conn.query(
-      'SELECT id FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE',
+      'SELECT id, code FROM daqqi_rounds WHERE id=? AND tenant_id=? LIMIT 1 FOR UPDATE',
       [req.params.roundId, req.tenantId]
     );
     if (!round) {
@@ -1011,19 +1044,18 @@ router.delete('/api/admin/daqqi-rounds/:roundId/attendees/:subscriberId', requir
       await conn.rollback();
       return res.status(404).json({ error: 'Client is not booked into this round' });
     }
-    // The round save refuses to drop a client who has attendance, and so does this: the
-    // button used to delete the seat and leave the attendance events behind it, so the
-    // report and the statistics lost a person who had sat lectures. Take the marks back first.
-    if (Number(seat.attended_lectures || 0) > 0) {
+    // 18 Dec 2026 («الفت ربيع»): a client who sat lectures was refused outright. They can leave now, with a reason: the seat is kept on record
+    // (lib/daqqiDeparture.js) and the attendance marks stay on the round, so its reports still count the lectures they sat.
+    const attended = Number(seat.attended_lectures || 0);
+    const reason = String(req.body?.reason ?? req.query?.reason ?? '').trim();
+    if (attended > 0 && !reason) {
       await conn.rollback();
-      return res.status(409).json({ error: 'An attendee with attendance history cannot be removed from a round' });
+      return res.status(400).json({ error: 'العميل ده حضر ' + attended + ' محاضرة في الروند — اكتب سبب شيله، وحضوره هيفضل متسجل في الروند', code: 'DEPARTURE_REASON_REQUIRED' });
     }
-    await conn.query(
-      'DELETE FROM daqqi_attendees WHERE tenant_id=? AND round_id=? AND subscriber_id=?',
-      [req.tenantId, req.params.roundId, req.params.subscriberId]
-    );
+    await leaveRound(conn, { tenantId: req.tenantId, roundId: req.params.roundId, subscriberId: req.params.subscriberId, kind: 'REMOVED', reason: reason || null });
     await conn.commit();
-    res.json({ ok: true });
+    // The history line (lib/clientActs.js) says how many lectures they had sat and why they left.
+    res.json({ ok: true, attended, reason: reason || null });
   } catch (error) {
     await conn.rollback().catch(() => {});
     logger.error('[daqqi]', error.message);
@@ -1078,7 +1110,7 @@ router.delete('/api/admin/daqqi-rounds/:id', requireAuth, requireSuperAdmin, req
 });
 
 // ── Attendance report: all rounds (or filtered by status) with per-attendee stats ──
-router.get('/api/admin/daqqi/attendance-report', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, async (req, res) => {
+router.get('/api/admin/daqqi/attendance-report', requireAuth, requireAdminOrStaff, requirePermission('view_attendance_reports'), requireDaqqiAccess, async (req, res) => {
   try {
     const { status } = req.query; // 'active' | 'finished' | '' (all)
     const statusFilter = status && ['NEW','ACTIVE','FINISHED'].includes(String(status).toUpperCase())
@@ -1142,7 +1174,7 @@ router.get('/api/admin/daqqi/attendance-report', requireAuth, requireAdminOrStaf
 });
 
 // ── Attendance CSV export ──
-router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, bulkOperationLimiter, async (req, res) => {
+router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaff, requirePermission('view_attendance_reports'), requireDaqqiAccess, bulkOperationLimiter, async (req, res) => {
   try {
     const { status } = req.query;
     const statusFilter = status && ['NEW','ACTIVE','FINISHED'].includes(String(status).toUpperCase())
@@ -1200,7 +1232,7 @@ router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaf
 });
 
 // ── Monthly attendance report — aggregate rounds by month ──
-router.get('/api/admin/daqqi/attendance-monthly', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, hideRevenueFromSupport(['months.*.revenue', 'totals.revenue']), async (req, res) => {
+router.get('/api/admin/daqqi/attendance-monthly', requireAuth, requireAdminOrStaff, requirePermission('view_attendance_reports'), requireDaqqiAccess, hideRevenueFromSupport(['months.*.revenue', 'totals.revenue']), async (req, res) => {
   try {
     const months = Math.min(24, Math.max(1, Number(req.query.months) || 12));
 

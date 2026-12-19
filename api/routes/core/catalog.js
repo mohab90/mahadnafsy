@@ -323,7 +323,7 @@ async function customerUserIds(tenantId, subscriberId) {
   return users.map(user => user.id);
 }
 
-router.get('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), requireClientInScope, async (req, res) => {
+router.get('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_client_devices'), requireClientInScope, async (req, res) => {
   try {
     const userIds = await customerUserIds(req.tenantId, req.params.id);
     if (!userIds) return res.status(404).json({ error: 'العميل غير موجود' });
@@ -332,7 +332,7 @@ router.get('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaf
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.delete('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), requireClientInScope, async (req, res) => {
+router.delete('/api/admin/subscribers/:id/devices', requireAuth, requireAdminOrStaff, requirePermission('manage_client_devices'), requireClientInScope, async (req, res) => {
   try {
     const userIds = await customerUserIds(req.tenantId, req.params.id);
     if (!userIds) return res.status(404).json({ error: 'العميل غير موجود' });
@@ -526,7 +526,7 @@ router.get('/api/admin/quizzes', requireAuth, requireAdminOrStaff, requirePermis
     res.json(rows.map(r => mapQuiz(r, { includeAnswers: true })));
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
-router.post('/api/admin/quizzes', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/quizzes', requireAuth, requireAdminOrStaff, requirePermission('manage_quizzes'), async (req, res) => {
   try {
     const q = req.body;
     const id = q.id || uuidv4();
@@ -560,7 +560,7 @@ router.post('/api/admin/quizzes', requireAuth, requireAdminOrStaff, requirePermi
     res.status(e.statusCode || 500).json({ error: e.statusCode ? e.message : 'Internal server error' });
   }
 });
-router.delete('/api/admin/quizzes/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.delete('/api/admin/quizzes/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_quizzes'), async (req, res) => {
   try {
     const [r] = await pool.query('DELETE FROM course_quizzes WHERE id = ? AND tenant_id = ?', [req.params.id, req.tenantId]);
     if (!r.affectedRows) return res.status(404).json({ error: 'Quiz not found' });
@@ -842,7 +842,7 @@ router.patch('/api/admin/consultations/:id', requireAuth, requireAdminOrStaff, r
     res.json({ ok: true });
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
-router.delete('/api/admin/consultations/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_consultations'), async (req, res) => {
+router.delete('/api/admin/consultations/:id', requireAuth, requireAdminOrStaff, requirePermission('remove_consultations'), async (req, res) => {
   try {
     // «لما بحاول أمسح استشارة بيعمل الايرور Consultation not found»: the list also shows a request that exists only as an
     // unpaid order (id «order:<id>», no consultations row yet) with the same delete button. Deleting it removes that order

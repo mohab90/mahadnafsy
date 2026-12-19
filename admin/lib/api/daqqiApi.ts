@@ -27,8 +27,12 @@ export const daqqiApi = {
   /** «تسكين»: seats one client in a round — one row, not the whole round posted back. */
   addDaqqiAttendee: (roundId: string, subscriberId: string) =>
     post(`/admin/daqqi-rounds/${encodeURIComponent(roundId)}/attendees`, { subscriberId }),
-  removeDaqqiAttendee: (roundId: string, subscriberId: string) =>
-    del(`/admin/daqqi-rounds/${encodeURIComponent(roundId)}/attendees/${encodeURIComponent(subscriberId)}`),
+  /** A client who sat lectures leaves with a reason; their seat is kept on record and their attendance stays on the round (18 Dec 2026). */
+  removeDaqqiAttendee: (roundId: string, subscriberId: string, reason = '') =>
+    del(`/admin/daqqi-rounds/${encodeURIComponent(roundId)}/attendees/${encodeURIComponent(subscriberId)}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`),
+  /** «تكملة»: for each client of the round, whether they hold the next course (paid, waiting for review, before the system, or open), and why not. */
+  daqqiContinueCheck: (roundId: string, courseId: string) =>
+    apiFetch<{ courseId: string; clients: Record<string, { holds: boolean; why: string | null }> }>(`/admin/daqqi-rounds/${encodeURIComponent(roundId)}/continue-check?courseId=${encodeURIComponent(courseId)}`, {}, A),
   transferDaqqiAttendee: (data: { subscriberId: string; fromRoundId: string; toRoundId: string }) =>
     post('/admin/daqqi-rounds/transfer-attendee', data),
 };

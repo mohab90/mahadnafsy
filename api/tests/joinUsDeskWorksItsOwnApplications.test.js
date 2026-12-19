@@ -30,5 +30,5 @@ test('the call, the decision and the first call on an application go through the
   for (const action of ['contact', 'evaluate', 'first-call']) {
     assert.match(source, new RegExp(`router\\.post\\('/api/admin/join-us/:id/${action}', \\.\\.\\.workJoinUs,`), action);
   }
-  assert.match(source, /requireAnyPermission\('manage_join_us', 'manage_hr', 'branch_hr'\)/);
+  assert.match(source, /requireAnyPermission\('manage_join_us', 'manage_recruitment', 'branch_hr'\)/);
 });

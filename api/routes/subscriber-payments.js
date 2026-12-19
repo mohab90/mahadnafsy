@@ -1,4 +1,5 @@
 'use strict';
+const { insertPayment } = require('../lib/paymentRows');
 const { isCollectionJob } = require('../constants/permissions');
 const { followClientIdentity } = require('../lib/clientIdentityCopies');
 const { signerName } = require('../lib/staffNames');
@@ -26,7 +27,7 @@ const { logClientEvent } = require('../lib/clientHistory');
 const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
 const { cleanDriveLink, cleanPhotoLinks } = require('../lib/googleDrive');
-const { nextReceiptNo, receiptSeriesOf, stampPaymentNumber } = require('../lib/receiptNumbers');
+const { nextReceiptNo, receiptSeriesOf } = require('../lib/receiptNumbers');
 const { requireAuth, requireAdminOrStaff, requirePermission, requireAnyPermission, requireSelfScope, holdsOwnerPowers } = require('../middleware/auth');
 const { cairoDayOf, cairoToday } = require('../lib/dates');
 const { branchIdForBranch, branchForId, normalizeBranch } = require('../lib/branches');
@@ -1092,44 +1093,39 @@ async function recordPayment(req, input = {}) {
     // A transfer's operation number is written once: refused here with the payment it is already on (lib/transactionReference.js).
     await assertReferenceFree(conn, { tenantId: paymentTenantId, reference: payment.transactionId || payment.transaction_id });
     receiptNo = await nextReceiptNo(conn, { tenantId: paymentTenantId, branch: paymentBranch });
-    await conn.query(
-      `INSERT INTO payments
-         (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
-          transaction_id, is_installment, course_expected, date, note, status, staff_id, staff_name,
-           from_account, sender_name, proof_url, source, item_title, cert_type, certificate_request_id, tenant_id, branch, branch_id, receipt_no, discount)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [
-        id, subscriber_id,
-        courseId, bundleId,
-        paymentAmount,
-        paymentCurrency,
-        safeType,
-        resolvedMethod,
-        cleanReference(sanitize(payment.transactionId || payment.transaction_id || '', 191)),
-        payment.isInstallment ? 1 : 0,
-        resolvedExpected,
-        resolvedDate,
-        sanitize(payment.note || payment.notes || '', 2000) || null,
-        storedStatus,
-        resolvedStaffId,
-        resolvedStaffName,
-        sanitize(payment.fromAccountNumber || payment.from_account || '', 100) || null,
-        sanitize(payment.senderName || payment.sender_name || '', 255) || null,
-        // The transfer's screenshot the desk attached (9 Dec 2026): the accountant opens it from the payment instead of asking «ابعتيلي صورة التحويل»
-        // — a quarter of November's refusals. Only a Drive link this system made (lib/googleDrive.js); anything else is dropped.
-        cleanDriveLink(payment.proofUrl || payment.proof_url || payment.photos?.transfer),
-        resolvedSource,
-        sanitize(payment.itemTitle || payment.item_title || '', 255) || null,
-        certType,
-        certificateRequestId,
-        paymentTenantId,
-        paymentBranch,
-        paymentBranchId,
-        receiptNo,
-        discountAmount,
-      ]
-    );
-    incomeNo = await stampPaymentNumber(conn, { tenantId: paymentTenantId, paymentId: id, amount: paymentAmount });
+    const written = await insertPayment(conn, {
+      id,
+      subscriber_id,
+      course_id: courseId,
+      bundle_id: bundleId,
+      amount: paymentAmount,
+      currency: paymentCurrency,
+      payment_type: safeType,
+      payment_method: resolvedMethod,
+      transaction_id: cleanReference(sanitize(payment.transactionId || payment.transaction_id || '', 191)),
+      is_installment: payment.isInstallment ? 1 : 0,
+      course_expected: resolvedExpected,
+      date: resolvedDate,
+      note: sanitize(payment.note || payment.notes || '', 2000) || null,
+      status: storedStatus,
+      staff_id: resolvedStaffId,
+      staff_name: resolvedStaffName,
+      from_account: sanitize(payment.fromAccountNumber || payment.from_account || '', 100) || null,
+      sender_name: sanitize(payment.senderName || payment.sender_name || '', 255) || null,
+      // The transfer's screenshot the desk attached (9 Dec 2026): the accountant opens it from the payment instead of asking «ابعتيلي صورة التحويل»
+      // — a quarter of November's refusals. Only a Drive link this system made (lib/googleDrive.js); anything else is dropped.
+      proof_url: cleanDriveLink(payment.proofUrl || payment.proof_url || payment.photos?.transfer),
+      source: resolvedSource,
+      item_title: sanitize(payment.itemTitle || payment.item_title || '', 255) || null,
+      cert_type: certType,
+      certificate_request_id: certificateRequestId,
+      tenant_id: paymentTenantId,
+      branch: paymentBranch,
+      branch_id: paymentBranchId,
+      receipt_no: receiptNo,
+      discount: discountAmount,
+    });
+    incomeNo = written.number;
     // Paid above the item's price: the price is kept, so the extra shows as the client's credit. Not on a correction: its original still counts until it is voided below.
     if (paysForItem && !correction) await keepPriceWhenOverpaid(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id, courseId: bundleId ? null : courseId, bundleId, currency: paymentCurrency, paymentId: id, amount: paymentAmount, expected: resolvedExpected });
 

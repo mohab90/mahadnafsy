@@ -1,5 +1,6 @@
 'use strict';
 
+const { insertPayment } = require('./paymentRows');
 const { pool } = require('./db');
 const { uuidv4 } = require('./id');
 const logger = require('./logger').child({ lib: 'subscription-billing' });
@@ -69,24 +70,24 @@ async function billOneSubscription(subscriptionId, today) {
     const dueDate = String(subscription.next_billing_date).slice(0, 10);
     const transactionId = `subscription:${subscription.tenant_id}:${subscription.id}:${dueDate}`;
     const paymentId = uuidv4();
-    const [insert] = await conn.query(
-      `INSERT IGNORE INTO payments
-         (id, tenant_id, subscriber_id, branch, branch_id, amount, currency,
-          payment_type, payment_method, transaction_id, date, status, note, source, item_title)
-       VALUES (?, ?, ?, ?, ?, ?, 'EGP', 'OTHER', 'subscription', ?, NOW(), 'pending', ?, 'subscription', ?)`,
-      [
-        paymentId,
-        subscription.tenant_id,
-        subscription.subscriber_id,
-        subscription.branch || null,
-        subscription.branch_id || null,
-        amount,
-        transactionId,
-        `Auto-billing subscription ${subscription.id} due ${dueDate}`,
-        subscription.plan_name || `Subscription plan ${subscription.plan_id}`,
-      ]
-    );
-    if (insert.affectedRows !== 1) {
+    const created = await insertPayment(conn, {
+      id: paymentId,
+      tenant_id: subscription.tenant_id,
+      subscriber_id: subscription.subscriber_id,
+      branch: subscription.branch || null,
+      branch_id: subscription.branch_id || null,
+      amount,
+      currency: 'EGP',
+      payment_type: 'OTHER',
+      payment_method: 'subscription',
+      transaction_id: transactionId,
+      date: cairoToday(),
+      status: 'pending',
+      note: `Auto-billing subscription ${subscription.id} due ${dueDate}`,
+      source: 'subscription',
+      item_title: subscription.plan_name || `Subscription plan ${subscription.plan_id}`,
+    }, { onceByReference: true });
+    if (!created) {
       const [[existingPayment]] = await conn.query(
         `SELECT id FROM payments
          WHERE tenant_id=? AND transaction_id=? AND deleted_at IS NULL
@@ -104,7 +105,7 @@ async function billOneSubscription(subscriptionId, today) {
       [nextDate, subscription.id, subscription.tenant_id, dueDate]
     );
     await conn.commit();
-    return { created: insert.affectedRows === 1, tenantId: subscription.tenant_id };
+    return { created: !!created, tenantId: subscription.tenant_id };
   } catch (error) {
     await conn.rollback().catch(() => {});
     logger.warn('subscription billing failed', { subscriptionId, error: error.message });

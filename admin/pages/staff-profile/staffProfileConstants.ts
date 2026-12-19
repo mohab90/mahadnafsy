@@ -5,6 +5,7 @@
 // default permission set in the same change.
 
 import type { StaffMember, StaffPermission } from '../../types';
+import { expandGrid, FINE_LABELS, withPartsAfter } from '../../constants/finePermissions';
 import {
   ROLE_DEFAULT_PERMISSIONS as MASTER_ROLE_PERMS,
   getDefaultPermsArray,
@@ -20,6 +21,7 @@ export const ROLE_LABELS: Record<string, string> = {
 };
 
 export const PERMISSION_LABELS: Record<StaffPermission, string> = {
+  ...FINE_LABELS,
   view_dashboard: 'عرض اللوحة الرئيسية',
   view_leads: 'عرض العملاء المحتملين (قراءة فقط)',
   manage_leads: 'إدارة العملاء المحتملين (تعديل)',
@@ -124,7 +126,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, StaffPermission[]> = {
 // inbox away from whoever had it (6 Dec 2026 report, U15).
 export const PERSONAL_PERMISSIONS: readonly StaffPermission[] = ['use_team_inbox' as StaffPermission];
 export const presetKeepingPersonal = (preset: readonly StaffPermission[], current: readonly StaffPermission[]): StaffPermission[] =>
-  [...new Set([...preset, ...current.filter(key => PERSONAL_PERMISSIONS.includes(key))])];
+  // A broad permission with its parts: the screen saves what is ticked, so a preset without them would deny every one.
+  [...new Set([...expandGrid(preset), ...current.filter(key => PERSONAL_PERMISSIONS.includes(key))])];
 
 export const ROLE_PRESETS = [
   { role:'sales',                    icon:'🏷️', label:'مسئول مبيعات',            desc:'ليدات + عملاء أونلاين + طلبات' },
@@ -147,7 +150,7 @@ export const ROLE_PRESETS = [
   { role:'other',                    icon:'⚙️', label:'أخرى',                     desc:'صلاحيات أساسية' },
 ];
 
-export const PERM_CATEGORIES = [
+const BROAD_CATEGORIES = [
   { key:'dashboard',   label:'اللوحة الرئيسية والتقارير',             icon:'📊', bg:'bg-slate-50',   border:'border-slate-200',   text:'text-slate-700',   perms:['view_dashboard','view_management','view_reports','view_activity','view_presence'] as StaffPermission[] },
   // Each of these opens one department's team screen and nothing else in that
   // department — the performance of a team without its clients, its money or
@@ -158,8 +161,10 @@ export const PERM_CATEGORIES = [
   { key:'courses',     label:'الكورسات والمحتوى التعليمي',             icon:'📚', bg:'bg-orange-50',  border:'border-orange-200',  text:'text-orange-700',  perms:['view_courses','manage_courses','manage_lectures','manage_instructors','manage_bundles','manage_discounts','manage_testimonials'] as StaffPermission[] },
   { key:'financial',   label:'الطلبات والنظام المالي',                 icon:'💰', bg:'bg-green-50',   border:'border-green-200',   text:'text-green-700',   perms:['view_orders','manage_orders','manage_payments','set_client_price','confirm_transfers','approve_refunds','correct_payments','view_financial','manage_financial','branch_books'] as StaffPermission[] },
   { key:'consult',     label:'الاستشارات والمواعيد',                   icon:'🤝', bg:'bg-teal-50',    border:'border-teal-200',    text:'text-teal-700',    perms:['view_consultations','manage_consultations','use_lecturer_portal'] as StaffPermission[] },
-  { key:'comm',        label:'التواصل والمجتمع والرسائل',              icon:'💬', bg:'bg-purple-50',  border:'border-purple-200',  text:'text-purple-700',  perms:['view_community','manage_community','use_team_inbox','manage_inbox','manage_notifications','manage_channel_settings','bulk_whatsapp','view_join_us','manage_join_us','view_contacts','manage_contacts','manage_certificates','manage_lives'] as StaffPermission[] },
-  { key:'team',        label:'إدارة الفريق والموارد البشرية والدقي',                 icon:'👔', bg:'bg-indigo-50',  border:'border-indigo-200',  text:'text-indigo-700',  perms:['view_staff','manage_staff','view_hr','manage_hr','branch_hr','manage_daqqi'] as StaffPermission[] },
+  { key:'comm',        label:'التواصل والمجتمع والرسائل',              icon:'💬', bg:'bg-purple-50',  border:'border-purple-200',  text:'text-purple-700',  perms:['view_community','manage_community','use_team_inbox','manage_inbox','manage_notifications','manage_channel_settings','bulk_whatsapp','view_contacts','manage_contacts','manage_certificates','manage_lives'] as StaffPermission[] },
+  { key:'team',        label:'إدارة الفريق والموارد البشرية والدقي',                 icon:'👔', bg:'bg-indigo-50',  border:'border-indigo-200',  text:'text-indigo-700',  perms:['view_staff','manage_staff','view_hr','manage_hr','view_join_us','manage_join_us','branch_hr','manage_daqqi'] as StaffPermission[] },
   { key:'system',      label:'الإعدادات والتطوير والذكاء الاصطناعي',  icon:'⚙️', bg:'bg-gray-50',    border:'border-gray-200',    text:'text-gray-700',    perms:['manage_content','manage_automation','ask_ai','manage_ai_settings','view_security','manage_security','view_settings','manage_settings'] as StaffPermission[] },
 ];
+/** Every broad permission is followed by its parts. */
+export const PERM_CATEGORIES = BROAD_CATEGORIES.map(category => ({ ...category, perms: withPartsAfter(category.perms) as StaffPermission[] }));
 

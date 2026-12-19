@@ -127,7 +127,7 @@ router.get('/api/admin/hr/jobs', requireAuth, requireAdminOrStaff, requirePermis
 });
 
 // Create job posting
-router.post('/api/admin/hr/jobs', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/jobs', requireAuth, requireAdminOrStaff, requirePermission('manage_recruitment'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -165,7 +165,7 @@ router.post('/api/admin/hr/jobs', requireAuth, requireAdminOrStaff, requirePermi
 });
 
 // Update job posting
-router.put('/api/admin/hr/jobs/:jobId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/jobs/:jobId', requireAuth, requireAdminOrStaff, requirePermission('manage_recruitment'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -232,7 +232,7 @@ router.put('/api/admin/hr/jobs/:jobId', requireAuth, requireAdminOrStaff, requir
 });
 
 // Delete job posting
-router.delete('/api/admin/hr/jobs/:jobId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/hr/jobs/:jobId', requireAuth, requireAdminOrStaff, requirePermission('manage_recruitment'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -470,7 +470,7 @@ router.get('/api/admin/hr/jobs/:jobId/applicants', requireAuth, requireAdminOrSt
 });
 
 // Add applicant
-router.post('/api/admin/hr/jobs/:jobId/applicants', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/jobs/:jobId/applicants', requireAuth, requireAdminOrStaff, requirePermission('manage_recruitment'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   let lock = null;
@@ -550,7 +550,7 @@ router.post('/api/admin/hr/jobs/:jobId/applicants', requireAuth, requireAdminOrS
 });
 
 // Update applicant (stage, notes, etc.)
-router.put('/api/admin/hr/applicants/:appId', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireRecruiting('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/applicants/:appId', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_recruitment', 'branch_hr'), requireRecruiting('manage_recruitment'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -684,7 +684,7 @@ router.get('/api/admin/hr/applicants/unheld', requireAuth, requireAdminOrStaff, 
 
 // Delete applicant. A website candidate is part of the HR trail and stays — unless it is still at «applied» and its application is gone
 // (nothing to keep: the «لسه متقدّم — من غير طلب» list above).
-router.delete('/api/admin/hr/applicants/:appId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/hr/applicants/:appId', requireAuth, requireAdminOrStaff, requirePermission('manage_recruitment'), async (req, res) => {
   try {
     const [deleted] = await pool.query(
       `DELETE a FROM job_applicants a
@@ -722,7 +722,7 @@ router.get('/api/admin/hr/onboarding/templates', requireAuth, requireAdminOrStaf
 });
 
 // Create template
-router.post('/api/admin/hr/onboarding/templates', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/onboarding/templates', requireAuth, requireAdminOrStaff, requirePermission('manage_onboarding'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -748,7 +748,7 @@ router.post('/api/admin/hr/onboarding/templates', requireAuth, requireAdminOrSta
 });
 
 // Update template
-router.put('/api/admin/hr/onboarding/templates/:tplId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/onboarding/templates/:tplId', requireAuth, requireAdminOrStaff, requirePermission('manage_onboarding'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -778,7 +778,7 @@ router.put('/api/admin/hr/onboarding/templates/:tplId', requireAuth, requireAdmi
 });
 
 // Delete template
-router.delete('/api/admin/hr/onboarding/templates/:tplId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/hr/onboarding/templates/:tplId', requireAuth, requireAdminOrStaff, requirePermission('manage_onboarding'), async (req, res) => {
   try {
     const conn = await pool.getConnection();
     try {
@@ -825,7 +825,7 @@ router.get('/api/admin/hr/onboarding/templates/:tplId/tasks', requireAuth, requi
 });
 
 // Add task to template
-router.post('/api/admin/hr/onboarding/templates/:tplId/tasks', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/onboarding/templates/:tplId/tasks', requireAuth, requireAdminOrStaff, requirePermission('manage_onboarding'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -861,7 +861,7 @@ router.post('/api/admin/hr/onboarding/templates/:tplId/tasks', requireAuth, requ
 });
 
 // Update / delete task
-router.put('/api/admin/hr/onboarding/tasks/:taskId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/onboarding/tasks/:taskId', requireAuth, requireAdminOrStaff, requirePermission('manage_onboarding'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -892,7 +892,7 @@ router.put('/api/admin/hr/onboarding/tasks/:taskId', requireAuth, requireAdminOr
   } finally { conn.release(); }
 });
 
-router.delete('/api/admin/hr/onboarding/tasks/:taskId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/hr/onboarding/tasks/:taskId', requireAuth, requireAdminOrStaff, requirePermission('manage_onboarding'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -956,7 +956,7 @@ router.get('/api/admin/hr/onboarding/:onboardingId/items', requireAuth, requireA
 });
 
 // Start onboarding for employee (from template or custom)
-router.post('/api/admin/hr/onboarding/start', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/onboarding/start', requireAuth, requireAdminOrStaff, requirePermission('manage_onboarding'), async (req, res) => {
   try {
     const { staff_id, template_id, tasks } = req.body; // tasks: [{title,category,due_days}]
     if (!staff_id) return res.status(400).json({ error: 'staff_id required' });
@@ -1062,7 +1062,7 @@ router.post('/api/admin/hr/onboarding/start', requireAuth, requireAdminOrStaff, 
 });
 
 // Toggle onboarding item complete/incomplete
-router.put('/api/admin/hr/onboarding/items/:itemId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/onboarding/items/:itemId', requireAuth, requireAdminOrStaff, requirePermission('manage_onboarding'), async (req, res) => {
   try {
     const { done, notes } = req.body;
     const now = done ? new Date().toISOString().slice(0,19).replace('T',' ') : null;

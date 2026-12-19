@@ -11,6 +11,7 @@ const router = Router();
 const { hrError, requirePermission, requireAnyPermission, logger, pool, getStaffIdByEmail, tryJson, requireAuth, requireAdmin, requireAdminOrStaff, createNotification, uuidv4, postJournalEntry, toEgp, getFxToEgp, logFinancialAudit, _resolveStaffByUser } = require('./_shared');
 const { getEffectiveHrPolicy } = require('../../lib/hrPolicy');
 const { PERMISSIONS, RETIRED_PERMISSIONS, ROLES, normalizeDataScope } = require('../../constants/permissions');
+const { isKnownDenial } = require('../../constants/finePermissions');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { requireHr, staffReachSql, seesHrPay } = require('../../lib/branchHr');
 const { sqlCairoToday, cairoYearMonth } = require('../../lib/dates');
@@ -209,7 +210,7 @@ router.get('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
 });
 
 // PUT /api/admin/hr/employees/:id — update employee HR info
-router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requirePermission('edit_staff_file'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -322,7 +323,7 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
         // A key the system no longer has (retired) is dropped, not refused: the grid sends back everything stored, and one stale name blocked every save.
         const retired = new Set(RETIRED_PERMISSIONS);
         const kept = list.map(String).filter(p => !retired.has(p));
-        const unknown = kept.filter(p => !known.has(p));
+        const unknown = kept.filter(p => !known.has(p) && !isKnownDenial(p));
         if (unknown.length) {
           await conn.rollback(); transactionStarted = false;
           return res.status(400).json({ error: `صلاحيات غير معروفة: ${unknown.join(', ')}`, code: 'PERMISSIONS_UNKNOWN' });

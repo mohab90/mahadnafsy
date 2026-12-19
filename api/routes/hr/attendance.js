@@ -12,6 +12,7 @@ const { toNumbers } = require('../../lib/mappers');
 const { readOtherAllowances } = require('../../lib/payrollCalc');
 const { sqlCairoToday, cairoToday, cairoYearMonth, cairoDayOf } = require('../../lib/dates');
 const { normalizePolicy, tierDays, toMinutes, monthDates, manualDayDeduction } = require('../../lib/attendancePolicy');
+const { attendanceWriter } = require('../../lib/attendanceDays');
 const { leaveBalanceOf, leaveDaysInYear } = require('../../lib/leaveBalance');
 const { repMoneySql } = require('../../lib/repRevenue');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
@@ -53,8 +54,10 @@ async function attendanceStart(db, tenantId, staffId, date) {
       start: timeMinutes(schedule.start_time) + Number(schedule.grace_minutes || 0),
     };
   }
+  // No schedule of their own: the company's working day, as the fingerprint sheet judges it (lib/attendancePolicy.js normalizePolicy — 11:00 here). It read 9:00
+  // written in this file (19 Dec 2026): a day typed in at 10:55, on time, was kept as 100 minutes late, and the employee's month page counted every such day late.
   const policy = await getEffectiveHrPolicy(db, tenantId, dateOnly(date));
-  return { isOffDay: false, start: 9 * 60 + Number(policy.grace_minutes || 0) };
+  return { isOffDay: false, start: normalizePolicy(policy).start };
 }
 
 // Automatic absence: off unless HR switches it on (lib/autoAbsence.js).
@@ -65,7 +68,7 @@ router.get('/api/admin/hr/auto-absence', requireAuth, requireAdminOrStaff, requi
     res.json({ enabled: setting.enabled === true });
   } catch (error) { logger.error('[hr/auto-absence]', error.message); hrError(res, error); }
 });
-router.put('/api/admin/hr/auto-absence', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/auto-absence', requireAuth, requireAdminOrStaff, requirePermission('manage_attendance'), async (req, res) => {
   try {
     const { setTenantSetting } = require('../../lib/tenantSettings');
     const enabled = req.body?.enabled === true;
@@ -84,7 +87,7 @@ router.get('/api/admin/hr/official-holidays', requireAuth, requireAdminOrStaff, 
     res.json({ year, kinds: Object.entries(HOLIDAY_KINDS).map(([key, kind]) => ({ key, ...kind })), holidays: await listHolidays(pool, { tenantId: req.tenantId, year }) });
   } catch (error) { logger.error('[hr/official-holidays]', error.message); hrError(res, error); }
 });
-router.post('/api/admin/hr/official-holidays', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/official-holidays', requireAuth, requireAdminOrStaff, requirePermission('manage_hr_policies'), async (req, res) => {
   try {
     const holiday = await addHoliday(pool, { tenantId: req.tenantId, kind: String(req.body?.kind || ''), firstDay: String(req.body?.firstDay || ''), actor: req.staffRecord?.name || req.user?.email || null });
     await writeAuditEvent({ action: 'hr.official_holiday.added', entityType: 'HR_POLICY', entityId: holiday.id, req, metadata: { kind: holiday.kind, firstDay: holiday.first_day, absencesCleared: holiday.absencesCleared } });
@@ -94,7 +97,7 @@ router.post('/api/admin/hr/official-holidays', requireAuth, requireAdminOrStaff,
     logger.error('[hr/official-holidays]', error.message); hrError(res, error);
   }
 });
-router.delete('/api/admin/hr/official-holidays/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/hr/official-holidays/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr_policies'), async (req, res) => {
   try {
     if (!(await removeHoliday(pool, { tenantId: req.tenantId, id: req.params.id }))) return res.status(404).json({ error: 'الإجازة مش موجودة', code: 'HOLIDAY_NOT_FOUND' });
     await writeAuditEvent({ action: 'hr.official_holiday.removed', entityType: 'HR_POLICY', entityId: req.params.id, req });
@@ -102,7 +105,7 @@ router.delete('/api/admin/hr/official-holidays/:id', requireAuth, requireAdminOr
   } catch (error) { logger.error('[hr/official-holidays]', error.message); hrError(res, error); }
 });
 
-router.get('/api/admin/hr/policies', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/policies', requireAuth, requireAdminOrStaff, requirePermission('manage_hr_policies'), async (req, res) => {
   try {
     const [rows] = await pool.query(
       `SELECT id,version,annual_leave_days,sick_leave_days,work_days_per_month,
@@ -126,7 +129,7 @@ router.get('/api/admin/hr/policies', requireAuth, requireAdminOrStaff, requirePe
   }
 });
 
-router.post('/api/admin/hr/policies', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/policies', requireAuth, requireAdminOrStaff, requirePermission('manage_hr_policies'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -273,7 +276,7 @@ router.get('/api/admin/hr/requests-count', requireAuth, requireAdminOrStaff, req
   } catch (e) { hrError(res, e); }
 });
 
-router.post('/api/admin/hr/leaves', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireHr('manage'), async (req, res) => {
+router.post('/api/admin/hr/leaves', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_leaves', 'branch_hr'), requireHr('manage', 'manage_leaves'), async (req, res) => {
   try {
     const { staff_id, type, start_date, end_date, start_time, end_time, reason } = req.body;
     if (!staff_id || !type || !start_date || !end_date) {
@@ -309,7 +312,7 @@ router.post('/api/admin/hr/leaves', requireAuth, requireAdminOrStaff, requireAny
 });
 
 // PUT /api/admin/hr/leaves/:id/status — approve or reject leave
-router.put('/api/admin/hr/leaves/:id/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireHr('manage'), async (req, res) => {
+router.put('/api/admin/hr/leaves/:id/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_leaves', 'branch_hr'), requireHr('manage', 'manage_leaves'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -339,6 +342,10 @@ router.put('/api/admin/hr/leaves/:id/status', requireAuth, requireAdminOrStaff, 
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'لا يجوز للموظف اعتماد إجازته بنفسه', code: 'LEAVE_SELF_APPROVAL' });
     }
+    // Approving a leave writes its days into attendance, cancelling one takes them out: neither in a month whose payroll is closed. Asked here too because a
+    // morning or evening permission writes no day, yet payroll reads it.
+    const attendance = attendanceWriter(conn, req.tenantId);
+    if (status !== 'REJECTED') await attendance.assertOpenBetween(leave.start_date, leave.end_date);
 
     // Set below for an annual leave that will go past the year's balance: HR is told, the approval is not refused (11 Nov 2026).
     let balanceWarning = null;
@@ -409,23 +416,10 @@ router.put('/api/admin/hr/leaves/:id/status', requireAuth, requireAdminOrStaff, 
       for (const date = start; date <= end; date.setUTCDate(date.getUTCDate() + 1)) {
         if (leave.type !== 'MATERNITY' && weekends.has(date.getUTCDay())) continue;
         const attendanceStatus = leave.type === 'PERMISSION' ? 'HALF_DAY' : 'LEAVE';
-        await conn.query(
-          "DELETE FROM attendance_logs WHERE tenant_id=? AND staff_id=? AND date=? AND status='ABSENT' AND leave_id IS NULL AND check_in IS NULL AND check_out IS NULL",
-          [req.tenantId, leave.staff_id, date.toISOString().slice(0, 10)]
-        );
-        await conn.query(
-          `INSERT INTO attendance_logs
-            (id,tenant_id,staff_id,date,status,notes,source,leave_id)
-           VALUES (UUID(),?,?,?,?,?,'MANUAL_ENTRY',?)`,
-          [req.tenantId, leave.staff_id, date.toISOString().slice(0, 10), attendanceStatus,
-            `إجازة معتمدة: ${leave.type}`, leave.id]
-        );
+        await attendance.saveLeaveDay({ staffId: leave.staff_id, date: date.toISOString(), leaveId: leave.id, status: attendanceStatus, notes: `إجازة معتمدة: ${leave.type}` });
       }
     } else if (status === 'CANCELLED') {
-      await conn.query(
-        'DELETE FROM attendance_logs WHERE tenant_id=? AND leave_id=?',
-        [req.tenantId, leave.id]
-      );
+      await attendance.removeLeaveDays(leave.id);
     }
     await conn.query(
       `UPDATE leaves SET status=?,approved_by=?,approved_at=NOW(),admin_note=?
@@ -458,7 +452,7 @@ router.put('/api/admin/hr/leaves/:id/status', requireAuth, requireAdminOrStaff, 
 // PUT /api/admin/hr/leaves/:id/type — an approved day off counted as one kind is changed to another (10 Dec 2026, the owner: «محتاج اقدر اعدل يوم محسوب انه مرضي
 // او الغيه»; cancelling is PUT …/status CANCELLED, which takes its days off the attendance sheet). The days stay; payroll reads the kind from the leave.
 const DAY_LEAVE_TYPES = new Set(['ANNUAL', 'SICK', 'UNPAID', 'MATERNITY', 'EMERGENCY', 'OTHER']);
-router.put('/api/admin/hr/leaves/:id/type', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireHr('manage'), async (req, res) => {
+router.put('/api/admin/hr/leaves/:id/type', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_leaves', 'branch_hr'), requireHr('manage', 'manage_leaves'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -473,7 +467,7 @@ router.put('/api/admin/hr/leaves/:id/type', requireAuth, requireAdminOrStaff, re
       return res.status(409).json({ error: 'النوع بيتغير لإجازة يوم كامل معلقة أو موافق عليها بس' });
     }
     await conn.query('UPDATE leaves SET type=? WHERE id=? AND tenant_id=?', [type, leave.id, req.tenantId]);
-    await conn.query('UPDATE attendance_logs SET notes=? WHERE tenant_id=? AND leave_id=?', [`إجازة معتمدة: ${type}`, req.tenantId, leave.id]);
+    await attendanceWriter(conn, req.tenantId).relabelLeaveDays(leave.id, `إجازة معتمدة: ${type}`);
     await writeAuditEvent({ action: 'hr.leave.type_changed', entityType: 'leave', entityId: leave.id, severity: 'warning', metadata: { from: leave.type, to: type, staff_id: leave.staff_id }, req, db: conn });
     await conn.commit();
     transactionStarted = false;
@@ -485,7 +479,7 @@ router.put('/api/admin/hr/leaves/:id/type', requireAuth, requireAdminOrStaff, re
 });
 
 // POST /api/admin/hr/salary — save/update salary structure
-router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePermission('manage_payroll'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const { staff_id, base_salary, housing_allowance, transport_allowance, food_allowance, other_fixed,
@@ -592,7 +586,7 @@ router.post('/api/admin/hr/salary', requireAuth, requireAdminOrStaff, requirePer
 });
 
 // GET /api/admin/hr/attendance/:staffId — attendance logs for a staff member
-router.put('/api/admin/hr/salary/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/salary/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_payroll'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -685,14 +679,13 @@ router.get('/api/admin/hr/attendance/:staffId', requireAuth, requireAdminOrStaff
 });
 
 // POST /api/admin/hr/attendance — manual attendance entry
-router.post('/api/admin/hr/attendance', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireHr('manage'), async (req, res) => {
+router.post('/api/admin/hr/attendance', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_attendance', 'branch_hr'), requireHr('manage', 'manage_attendance'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
     const { staff_id, date, check_in, check_out, status, notes } = req.body;
     if (!staff_id || !validDateOnly(date)) return res.status(400).json({ error: 'staff_id and valid date are required' });
-    // 2 Dec 2026 live test: attendance was typed for a day still to come. A day is recorded once it has come.
-    if (date > cairoToday()) return res.status(400).json({ error: 'مينفعش تسجّل حضور ليوم لسه ماجاش.', code: 'ATTENDANCE_DATE_IN_FUTURE' });
+    // A closed month, a day still to come and a day of an approved leave are the writer's to refuse (lib/attendanceDays.js).
     // Nobody edits their own attendance: a day typed here is charged or excused by payroll.
     if (isSelfMutation(req, staff_id)) return res.status(409).json({ error: 'لا يجوز تعديل حضورك بنفسك', code: 'HR_SELF_MUTATION' });
     if (!(await staffInReach(conn, req, staff_id))) return outOfReach(res);
@@ -757,7 +750,7 @@ router.post('/api/admin/hr/attendance', requireAuth, requireAdminOrStaff, requir
       return res.status(404).json({ error: 'Staff record not found' });
     }
     const [[existing]] = await conn.query(
-      'SELECT leave_id, permit_used FROM attendance_logs WHERE tenant_id=? AND staff_id=? AND date=? LIMIT 1 FOR UPDATE',
+      'SELECT permit_used FROM attendance_logs WHERE tenant_id=? AND staff_id=? AND date=? LIMIT 1 FOR UPDATE',
       [req.tenantId, staff_id, date]
     );
     if (fromBalance) {
@@ -771,23 +764,11 @@ router.post('/api/admin/hr/attendance', requireAuth, requireAdminOrStaff, requir
         return res.status(409).json({ error: `رصيد الإجازات خلص: استُخدم ${balance.used} من ${balance.entitlement} يوم السنة دي`, code: 'LEAVE_BALANCE_EMPTY' });
       }
     }
-    if (existing?.leave_id) {
-      await conn.rollback();
-      transactionStarted = false;
-      return res.status(409).json({
-        error: 'لا يمكن تعديل يوم مرتبط بإجازة معتمدة؛ ألغِ الإجازة من مسار الإجازات أولًا',
-        code: 'LEAVE_ATTENDANCE_LOCKED',
-      });
-    }
-    await conn.query(
-      `INSERT INTO attendance_logs (id, tenant_id, staff_id, date, check_in, check_out, total_hours, late_minutes, early_leave_minutes, deduction_days, permit_used, review_flag, status, notes, source, overtime_days)
-       VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 'MANUAL_ENTRY', ?)
-       ON DUPLICATE KEY UPDATE check_in=VALUES(check_in), check_out=VALUES(check_out),
-         total_hours=VALUES(total_hours), late_minutes=VALUES(late_minutes), early_leave_minutes=VALUES(early_leave_minutes),
-         deduction_days=VALUES(deduction_days), permit_used=VALUES(permit_used), review_flag=NULL,
-         status=VALUES(status), notes=VALUES(notes), source='MANUAL_ENTRY', overtime_days=VALUES(overtime_days)`,
-      [req.tenantId, staff_id, date, check_in||null, check_out||null, totalHours, overtime ? 0 : lateMin, earlyMin, deductionDays, permit, safeStatus, notes||null, overtimeDays]
-    );
+    await attendanceWriter(conn, req.tenantId).saveDay({
+      staffId: staff_id, date, check_in: check_in || null, check_out: check_out || null, total_hours: totalHours, late_minutes: overtime ? 0 : lateMin,
+      early_leave_minutes: earlyMin, deduction_days: deductionDays, permit_used: permit, review_flag: null, status: safeStatus, notes: notes || null,
+      source: 'MANUAL_ENTRY', overtime_days: overtimeDays,
+    });
     await conn.commit();
     transactionStarted = false;
     res.json({ ok: true });

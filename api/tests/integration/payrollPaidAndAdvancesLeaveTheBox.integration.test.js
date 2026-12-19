@@ -37,7 +37,7 @@ async function call(router, method, path, { actor = 'pb-accountant', params = {}
   }, res);
   return res;
 }
-const status = (runId, state, body = {}, actor = 'pb-payer') => call(payroll, 'put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status: state, ...body } });
+const status = (runId, state, body = {}, actor = 'pb-payer') => call(payroll, 'put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status: state, checksSeen: true, ...body } });
 const boxBalance = async () => (await currentBalances(pool, { tenantId: T })).get(`${BOX}|EGP`)?.balance ?? 0;
 const cashCredits = async refType => {
   const [[row]] = await pool.query(

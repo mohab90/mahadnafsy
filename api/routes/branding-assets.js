@@ -14,7 +14,7 @@ router.post(
   '/api/admin/sys-config/general/logo',
   requireAuth,
   requireAdminOrStaff,
-  requirePermission('manage_settings'),
+  requirePermission('edit_system_config'),
   assetUploadLimiter,
   async (req, res) => {
     const kind = String(req.body?.kind || '');

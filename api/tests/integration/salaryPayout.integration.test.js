@@ -79,7 +79,7 @@ test('an approved slip is paid out of the chosen box: the box goes down, one ent
   assert.equal(run.statusCode, 200, JSON.stringify(run.body));
   const sara = run.body.items.find(item => item.staff_id === 'sp-sara');
   assert.equal(sara.net_salary, 6000);
-  assert.equal((await call(payroll, 'put', '/api/admin/hr/payroll/:runId/status', { actor: 'pay-approver', params: { runId: run.body.run.id }, body: { status: 'APPROVED' } })).statusCode, 200);
+  assert.equal((await call(payroll, 'put', '/api/admin/hr/payroll/:runId/status', { actor: 'pay-approver', params: { runId: run.body.run.id }, body: { status: 'APPROVED', checksSeen: true } })).statusCode, 200);
 
   const due = await call(payouts, 'get', '/api/admin/hr/payouts/due', { query: { payee: 'employee', staffId: 'sp-sara', month: String(MONTH), year: String(YEAR) } });
   assert.equal(due.body.due.remaining, 6000);

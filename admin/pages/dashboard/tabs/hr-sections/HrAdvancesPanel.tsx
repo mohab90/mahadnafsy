@@ -25,6 +25,10 @@ type Advance = {
   created_at: string;
 };
 
+/** What was paid out, what came back, what is still owed — one currency (GET …advances?paged=1, routes/hr/records.js#advanceFigures). */
+type AdvanceFigure = { currency: string; count: number; amount: number; paid: number; remaining: number };
+type OwedByStaff = AdvanceFigure & { staffId: string; staffName: string };
+
 const LABELS: Record<Advance['status'], string> = {
   PENDING: 'بانتظار HR',
   APPROVED: 'بانتظار الصرف',
@@ -47,6 +51,9 @@ export default function HrAdvancesPanel({
   const [rows, setRows] = useState<Advance[]>([]);
   // A page at a time with the total from the database (GET /admin/hr/advances and /admin/finance/salary-advances with ?paged=1).
   const [total, setTotal] = useState(0);
+  // 18 Dec 2026, the owner: «اجمالى السلفة و المبلغ الى اندفع منها و المتبقى منها دا مهم جدا في الحسابات». Over every advance, not the page on screen.
+  const [figures, setFigures] = useState<{ summary: AdvanceFigure[]; owedByStaff: OwedByStaff[] }>({ summary: [], owedByStaff: [] });
+  const [showOwed, setShowOwed] = useState(false);
   const listPath = financeMode ? '/api/admin/finance/salary-advances' : '/api/admin/hr/advances';
   const [busy, setBusy] = useState('');
   const [payBox, setPayBox] = useState('');
@@ -65,6 +72,7 @@ export default function HrAdvancesPanel({
         const response = await fetch(`${listPath}?paged=1&limit=${limit}&offset=${offset}`, { credentials: 'include', headers: adminAuthHeaders() });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.error || 'تعذر تحميل السلف');
+        if (offset === 0) setFigures({ summary: Array.isArray(payload.summary) ? payload.summary : [], owedByStaff: Array.isArray(payload.owedByStaff) ? payload.owedByStaff : [] });
         return { rows: Array.isArray(payload.rows) ? payload.rows as Advance[] : [], total: Number(payload.total) || 0 };
       }, shownRef.current, 50);
       setRows(read.rows);
@@ -168,6 +176,49 @@ export default function HrAdvancesPanel({
             className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">+ سلفة لموظف</button>
         </div>}
       </div>
+      {figures.summary.length > 0 && (
+        <div className="mb-4 space-y-2">
+          {figures.summary.map(figure => (
+            <div key={figure.currency} className="grid gap-2 sm:grid-cols-3">
+              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                <div className="text-[11px] font-bold text-slate-500">إجمالي السلف اللي اتصرفت ({figure.count})</div>
+                <div className="text-lg font-black text-slate-800">{money(figure.amount)} {figure.currency}</div>
+              </div>
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3">
+                <div className="text-[11px] font-bold text-emerald-700">اللي اتسدد منها</div>
+                <div className="text-lg font-black text-emerald-800">{money(figure.paid)} {figure.currency}</div>
+              </div>
+              <div className="rounded-xl border border-amber-100 bg-amber-50 p-3">
+                <div className="text-[11px] font-bold text-amber-700">المتبقي على الموظفين</div>
+                <div className="text-lg font-black text-amber-800">{money(figure.remaining)} {figure.currency}</div>
+              </div>
+            </div>
+          ))}
+          {figures.owedByStaff.length > 0 && (
+            <div className="rounded-xl border border-gray-100">
+              <button type="button" onClick={() => setShowOwed(open => !open)} className="flex w-full items-center justify-between px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">
+                <span>المتبقي على كل موظف ({figures.owedByStaff.length})</span><span>{showOwed ? 'إخفاء' : 'عرض'}</span>
+              </button>
+              {showOwed && (
+                <table className="w-full text-xs">
+                  <thead className="bg-gray-50 text-gray-500"><tr><th className="p-2 text-right">الموظف</th><th className="p-2 text-right">إجمالي السلف</th><th className="p-2 text-right">اتسدد</th><th className="p-2 text-right">باقي</th><th className="p-2 text-right">نسبة السداد</th></tr></thead>
+                  <tbody>
+                    {figures.owedByStaff.map(row => (
+                      <tr key={`${row.staffId}-${row.currency}`} className="border-t border-gray-100">
+                        <td className="p-2 font-bold text-gray-800">{row.staffName}{row.count > 1 ? ` (${row.count} سلف)` : ''}</td>
+                        <td className="p-2">{money(row.amount)} {row.currency}</td>
+                        <td className="p-2 text-emerald-700">{money(row.paid)}</td>
+                        <td className="p-2 font-black text-amber-700">{money(row.remaining)}</td>
+                        <td className="p-2"><div className="h-1.5 w-24 rounded-full bg-gray-100"><div className="h-1.5 rounded-full bg-emerald-500" style={{ width: `${row.amount > 0 ? Math.min(100, Math.round(row.paid / row.amount * 100)) : 0}%` }} /></div></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {!financeMode && draft && (
         <div className="mb-4 grid gap-2 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 text-sm sm:grid-cols-[2fr_1fr_auto_auto_2fr_auto]">
           <select aria-label="الموظف" value={draft.staffId} onChange={event => setDraft({ ...draft, staffId: event.target.value })} className="rounded-lg border border-gray-200 px-2 py-1.5">

@@ -41,7 +41,7 @@ async function call(method, route, { actor, params = {}, body = {} }) {
   return res;
 }
 const calculate = month => call('post', '/api/admin/hr/payroll/calculate', { actor: 'hr-calc', body: { month, year: YEAR } });
-const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true, forceReason: 'اختبار' } : {}) } });
+const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status, checksSeen: true, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true, forceReason: 'اختبار' } : {}) } });
 const item = (res, staffId) => res.body.items.find(i => i.staff_id === staffId);
 const details = row => (typeof row.calculation_details === 'string' ? JSON.parse(row.calculation_details) : row.calculation_details);
 const advance = async id => { const [[row]] = await pool.query('SELECT status, amount, recovered_amount, deducted_payroll_run_id FROM salary_advances WHERE tenant_id=? AND id=?', [T, id]); return { status: row.status, recovered: Number(row.recovered_amount), run: row.deducted_payroll_run_id }; };
@@ -192,7 +192,7 @@ test('a deduction typed onto a payslip leaves the advance only what the pay stil
   assert.equal(Number(row.advance_deductions), 500);
   assert.equal(Number(row.net_salary), 0);
   assert.deepEqual(details(row).advances.map(a => [a.id, a.applied]), [['adv-m', 500]]);
-  const approved = await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'fin-approve', params: { runId: sept.body.run.id }, body: { status: 'APPROVED', overridesSeen: true } });
+  const approved = await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'fin-approve', params: { runId: sept.body.run.id }, body: { status: 'APPROVED', checksSeen: true, overridesSeen: true } });
   assert.equal(approved.statusCode, 200, JSON.stringify(approved.body));
   assert.equal((await setStatus('fin-pay', sept.body.run.id, 'PAID')).statusCode, 200);
   assert.deepEqual(await advance('adv-m'), { status: 'DISBURSED', recovered: 500, run: null }, 'the 1,500 the pay could not carry is still owed');

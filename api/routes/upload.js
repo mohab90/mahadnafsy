@@ -44,7 +44,7 @@ router.post(
   '/api/admin/upload/video',
   requireAuth,
   requireAdminOrStaff,
-  requirePermission('manage_lectures'),
+  requirePermission('upload_videos'),
   uploadLimiter,
   (req, res) => {
     upload.single('video')(req, res, async (uploadError) => {

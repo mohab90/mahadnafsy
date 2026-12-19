@@ -1,3 +1,4 @@
+import { isCollectionJob } from '../../constants/permissions';
 import type { StaffMember } from '../../types';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../constants/permissions';
 import { useCanDelete } from '../../hooks/useCanDelete';
@@ -21,7 +22,7 @@ export function useUnifiedClientPermissions(params: {
   // edit tab. Deleting stays with the owner's list (canDelete below), and so do the corrections of a recorded payment.
   const isCustomerService = String(currentStaff?.role || '').toLowerCase() === 'support';
   const isOnlineManager = currentStaff?.role === 'online_manager' || isCustomerService;
-  const isCollectionManager = currentStaff?.role === 'collection' || currentStaff?.role === 'manager';
+  const isCollectionManager = isCollectionJob(currentStaff?.role) || currentStaff?.role === 'manager';
 
   // Read the permission the server checks, not a list of role names. This was
   // three hardcoded roles against a route requiring manage_courses, so the

@@ -158,7 +158,7 @@ test('importing: each row alone, an operation number already on the box counted,
 test('the route and the screen', () => {
   const route = read('api/routes/core/financepay.js');
   const handler = route.slice(route.indexOf("router.post('/api/admin/incoming-transfers/import'"));
-  assert.match(handler, /requirePermission\('manage_financial'\)/);
+  assert.match(handler, /requirePermission\('import_transfers'\)/);
   assert.match(handler, /isCollectionJob\(req\.staffRecord\?\.role\)\) \{\s+return res\.status\(403\)/, 'recording what arrived is the manager\'s, as for one transfer');
   
   const tab = ordersScreenSource();

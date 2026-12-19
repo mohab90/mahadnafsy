@@ -1,3 +1,4 @@
+import { isSalesJob } from '../constants/permissions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Clock, Loader2, Send, Sparkles, UserCheck, X, Megaphone } from 'lucide-react';
 import { Modal } from '../../shared/ui/Modal';
@@ -119,7 +120,7 @@ export function HandOverDialog({ jid, leadId, onClose, onDone, notify }: { jid: 
   const [saving, setSaving] = useState(false);
   useEffect(() => { mysqlAdmin.adminGet<{ staff: Array<{ id: string; name: string; role: string }> }>(`${API}/colleagues`).then(result => setStaff(result.staff), () => undefined); }, []);
   const picked = staff.find(member => member.id === target);
-  const salesTarget = String(picked?.role || '').toUpperCase() === 'SALES';
+  const salesTarget = isSalesJob(picked?.role);
   const save = async () => {
     setSaving(true);
     try {

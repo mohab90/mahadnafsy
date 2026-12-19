@@ -39,7 +39,7 @@ router.get('/api/admin/follow-up-pool', requireAuth, requireAdminOrStaff, requir
 });
 
 // Body: { items: [{ type: 'lead'|'client', id }], staffIds: [..] } — one person, or several taking turns.
-router.post('/api/admin/follow-up-pool/distribute', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), requireSalesManager, async (req, res) => {
+router.post('/api/admin/follow-up-pool/distribute', requireAuth, requireAdminOrStaff, requirePermission('assign_leads'), requireSalesManager, async (req, res) => {
   const conn = await pool.getConnection();
   let started = false;
   try {

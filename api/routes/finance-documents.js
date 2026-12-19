@@ -57,7 +57,7 @@ router.get('/api/admin/finance/documents', ...view, async (req, res) => {
 // reading «أرصدة مستحقة», «المتأخرين» and the daily report use. It read the instalment plans, whose days were all ahead, so it showed «0 متأخر» in every band while the
 // alert said 8.5 million were late, and it sent every instalment to the browser at once (5.5 million characters; the page stopped answering — 17 Dec 2026 live test).
 // The bands and the totals are over everybody; the rows are a page (?limit=&offset=, ?band= one band), the longest silent first.
-router.get('/api/admin/finance/ar-aging', ...view, async (req, res) => {
+router.get('/api/admin/finance/ar-aging', requireAuth, requireAdminOrStaff, requirePermission('view_receivables'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
     const { allOwingClients, agingBands, AGING_BANDS, LATE_DAYS, daysLateOf } = require('../lib/unpaidClients');
@@ -83,7 +83,7 @@ router.get('/api/admin/finance/ar-aging', ...view, async (req, res) => {
   }
 });
 
-router.get('/api/admin/finance/audit-package', ...view, bulkOperationLimiter, async (req, res) => {
+router.get('/api/admin/finance/audit-package', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), bulkOperationLimiter, async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
     const range = dateRange(req.query);

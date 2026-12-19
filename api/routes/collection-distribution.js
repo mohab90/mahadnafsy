@@ -47,7 +47,7 @@ router.get('/api/admin/collection-distribution', ...guard, async (req, res) => {
   } catch (error) { sendRouteError(res, error); }
 });
 
-router.put('/api/admin/collection-distribution', ...guard, async (req, res) => {
+router.put('/api/admin/collection-distribution', requireAuth, requireAdminOrStaff, requirePermission('assign_collection'), requireCollectionLead, async (req, res) => {
   try {
     const clean = sanitizeCollectionConfig(req.body || {});
     await setTenantSetting('collection_distribution', clean, { tenantId: req.tenantId, actorId: req.user?.uid });
@@ -59,7 +59,7 @@ router.put('/api/admin/collection-distribution', ...guard, async (req, res) => {
 // it reads an uploaded file. Fetched here because the browser cannot: Google's
 // export does not answer cross-origin requests. Only Google hosts are followed
 // (lib/sheets.js).
-router.get('/api/admin/collection-sheets/csv', ...guard, async (req, res) => {
+router.get('/api/admin/collection-sheets/csv', requireAuth, requireAdminOrStaff, requirePermission('import_clients'), requireCollectionLead, async (req, res) => {
   try {
     const sheetId = String(req.query.sheetId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
     const gid = String(req.query.gid || '').replace(/\D/g, '').slice(0, 20);
@@ -74,7 +74,7 @@ router.get('/api/admin/collection-sheets/csv', ...guard, async (req, res) => {
 });
 
 // «مزامنة الآن» on a linked sheet: its new rows come in under its officer.
-router.post('/api/admin/collection-sheets/:id/sync', ...guard, async (req, res) => {
+router.post('/api/admin/collection-sheets/:id/sync', requireAuth, requireAdminOrStaff, requirePermission('import_clients'), requireCollectionLead, async (req, res) => {
   try {
     const result = await syncCollectionSheet(req.tenantId, String(req.params.id || '').slice(0, 64), {
       actor: req.user?.email || req.staffRecord?.name || 'collection-sheet',
@@ -85,7 +85,7 @@ router.post('/api/admin/collection-sheets/:id/sync', ...guard, async (req, res) 
 
 // An uploaded file, parsed by the screen: the same import as a linked sheet,
 // so both dedupe and assign alike.
-router.post('/api/admin/collection-sheets/import', ...guard, async (req, res) => {
+router.post('/api/admin/collection-sheets/import', requireAuth, requireAdminOrStaff, requirePermission('import_clients'), requireCollectionLead, async (req, res) => {
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 5000) : [];
     if (!rows.length) return res.status(400).json({ error: 'مفيش صفوف' });
@@ -111,7 +111,7 @@ const ONLINE_IMPORT = {
   old_intl: { saudi: 'ONLINE_SAUDI', intl: 'ONLINE_ABROAD' },
 };
 
-router.post('/api/admin/online-clients/import', ...guard, async (req, res) => {
+router.post('/api/admin/online-clients/import', requireAuth, requireAdminOrStaff, requirePermission('import_clients'), requireCollectionLead, async (req, res) => {
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 5000) : [];
     if (!rows.length) return res.status(400).json({ error: 'مفيش صفوف' });
@@ -146,7 +146,7 @@ const OLD_DATA_IMPORT = {
   old_intl: { kind: 'old_intl', branch: 'ONLINE_SAUDI' },
 };
 
-router.post('/api/admin/old-data/import', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), async (req, res) => {
+router.post('/api/admin/old-data/import', requireAuth, requireAdminOrStaff, requirePermission('import_clients'), async (req, res) => {
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 5000) : [];
     if (!rows.length) return res.status(400).json({ error: 'مفيش صفوف' });

@@ -4,10 +4,10 @@ import { PERMISSION_LABELS, type PermissionKey } from '../../constants/permissio
 /** «Permission denied: manage_financial» is what the server says; the person reading it needs to know what it means and whom to ask. */
 export function arabicRefusal(message: unknown): string {
   const text = String(message || '');
-  const match = /^Permission denied: ([a-z_]+)/i.exec(text);
+  const match = /^Permission denied: (?:one of )?([a-z_]+(?:, [a-z_]+)*)/i.exec(text);
   if (!match) return text || 'مفيش صلاحية للإجراء ده';
-  const label = PERMISSION_LABELS[match[1] as PermissionKey];
-  return `مفيش عندك صلاحية${label ? ` «${label}»` : ''} — كلّم الإدارة تفعّلها لحسابك`;
+  const labels = match[1].split(', ').map(key => PERMISSION_LABELS[key as PermissionKey]).filter(Boolean).map(label => `«${label}»`);
+  return `مفيش عندك صلاحية${labels.length ? ` ${labels.join(' أو ')}` : ''} — كلّم الإدارة تفعّلها لحسابك`;
 }
 
 // Relative by default — always targets whatever origin actually served the page

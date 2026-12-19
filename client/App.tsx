@@ -23,6 +23,8 @@ const Bundles = React.lazy(() => import('./pages/Bundles'));
 const BundleDetails = React.lazy(() => import('./pages/BundleDetails'));
 const Consultations = React.lazy(() => import('./pages/Consultations'));
 const PaymentSuccess = React.lazy(() => import('./pages/PaymentSuccess'));
+const ThankYou = React.lazy(() => import('./pages/ThankYou'));
+const CommunityQuiz = React.lazy(() => import('./pages/CommunityQuiz'));
 const Instructors = React.lazy(() => import('./pages/Instructors'));
 const InstructorDetails = React.lazy(() => import('./pages/InstructorDetails'));
 const AboutUs = React.lazy(() => import('./pages/AboutUs'));
@@ -84,7 +86,7 @@ const HomeByDesign: React.FC = () => {
 const LocaleRoute: React.FC<{ locale: 'EGP' | 'SAR' | 'USD' }> = () => <Navigate to="/" replace />;
 
 /** Routes where a minimal 2-line footer is shown (no distraction during payment) */
-const MINI_FOOTER_ROUTES = ['/enroll', '/checkout', '/success'];
+const MINI_FOOTER_ROUTES = ['/enroll', '/checkout', '/success', '/thank-you'];
 
 const useMiniFooter = () => {
   const { pathname } = useLocation();
@@ -143,6 +145,8 @@ const AppShell: React.FC = () => {
               <Route path="/consultations" element={lazyPage(<Consultations />)} />
               <Route path="/community" element={lazyPage(<Community />)} />
               {/* Each section and each event has its own address, to link to and share. */}
+              {/* An interactive quiz, each at its own address (18 Dec 2026). */}
+              <Route path="/community/quiz/:slug" element={lazyPage(<CommunityQuiz />)} />
               <Route path="/community/events/:slug" element={lazyPage(<CommunityEvent />)} />
               <Route path="/community/:section" element={lazyPage(<Community />)} />
               <Route path="/institute-gallery" element={lazyPage(<InstituteGallery />)} />
@@ -166,6 +170,10 @@ const AppShell: React.FC = () => {
               <Route path="/payments" element={lazyPage(<StandalonePayment />)} />
               <Route path="/standalone-payment" element={lazyPage(<StandalonePayment />)} />
               <Route path="/success" element={lazyPage(<PaymentSuccess />)} />
+              {/* The thank-you pages, each its own address for the ad accounts (lib/thankYou.ts). /success stays Paymob's return and moves on to one of them. */}
+              <Route path="/thank-you" element={lazyPage(<ThankYou />)} />
+              <Route path="/thank-you/payment" element={lazyPage(<PaymentSuccess />)} />
+              <Route path="/thank-you/subscription" element={lazyPage(<PaymentSuccess />)} />
               <Route path="/policies" element={lazyPage(<Policies />)} />
               <Route path="/privacy" element={<Navigate to="/policies" replace />} />
               <Route path="/terms" element={<Navigate to="/policies" replace />} />

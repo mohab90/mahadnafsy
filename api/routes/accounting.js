@@ -55,7 +55,7 @@ router.get('/api/admin/accounting-periods', requireAuth, requireAdminOrStaff, re
   }
 });
 
-router.post('/api/admin/accounting-periods', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/accounting-periods', requireAuth, requireAdminOrStaff, requirePermission('close_periods'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -99,7 +99,7 @@ router.post('/api/admin/accounting-periods', requireAuth, requireAdminOrStaff, r
   } finally { conn.release(); }
 });
 
-router.post('/api/admin/accounting-periods/:id/close', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/accounting-periods/:id/close', requireAuth, requireAdminOrStaff, requirePermission('close_periods'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {

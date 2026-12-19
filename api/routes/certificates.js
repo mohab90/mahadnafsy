@@ -219,7 +219,7 @@ const likeOf = text => `%${text.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
 // «habiba» and «habiba hamad»), so the owner filter listed one person twice and found half their certificates under each (6 Dec 2026, R7).
 const OWNER_NAME_SQL = `COALESCE((SELECT ow.name FROM staff ow WHERE ow.id = COALESCE(NULLIF(s.assigned_cs_id, ''), s.assigned_sales_id) AND ow.tenant_id = s.tenant_id LIMIT 1), s.assigned_cs_name, s.assigned_sales_name)`;
 
-router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdminOrStaff, requirePermission('ship_certificates'), async (req, res) => {
   try {
     const states = SHIPPING_STATES[String(req.query.state || 'shipped')] || SHIPPING_STATES.shipped;
     const where = [`t.status IN (${states.map(() => '?').join(',')})`];
@@ -287,7 +287,7 @@ router.get('/api/admin/certificate-requests/shipping', requireAuth, requireAdmin
 });
 
 // The shipping runs, newest first, each with how many things went in it and the companies used so far (for the form's list).
-router.get('/api/admin/shipment-batches', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+router.get('/api/admin/shipment-batches', requireAuth, requireAdminOrStaff, requirePermission('ship_certificates'), async (req, res) => {
   try {
     const [rows] = await pool.query(
       `SELECT sb.id, sb.shipped_on, sb.company, sb.name, sb.batch_no, sb.note, sb.created_by, COUNT(bi.item_id) AS items
@@ -322,7 +322,7 @@ async function putInBatch(db, tenantId, batchId, items) {
   return onSheet.length;
 }
 
-router.post('/api/admin/shipment-batches', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+router.post('/api/admin/shipment-batches', requireAuth, requireAdminOrStaff, requirePermission('ship_certificates'), async (req, res) => {
   try {
     const fields = batchFields(req.body, dateOnlyInTimeZone());
     if (fields.error) return res.status(400).json(fields);
@@ -347,7 +347,7 @@ router.post('/api/admin/shipment-batches', requireAuth, requireAdminOrStaff, req
   } catch (e) { logger.error('[shipment-batches:create]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.patch('/api/admin/shipment-batches/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+router.patch('/api/admin/shipment-batches/:id', requireAuth, requireAdminOrStaff, requirePermission('ship_certificates'), async (req, res) => {
   try {
     const fields = batchFields(req.body, dateOnlyInTimeZone());
     if (fields.error) return res.status(400).json(fields);
@@ -358,7 +358,7 @@ router.patch('/api/admin/shipment-batches/:id', requireAuth, requireAdminOrStaff
 });
 
 // Add rows to a run, or (remove: true) take them out of whatever run holds them.
-router.post('/api/admin/shipment-batches/:id/items', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+router.post('/api/admin/shipment-batches/:id/items', requireAuth, requireAdminOrStaff, requirePermission('ship_certificates'), async (req, res) => {
   try {
     if (req.body?.remove) {
       const items = (Array.isArray(req.body.items) ? req.body.items : []).slice(0, 2000).filter(item => item?.kind && item?.id);
@@ -375,7 +375,7 @@ router.post('/api/admin/shipment-batches/:id/items', requireAuth, requireAdminOr
 
 // The waybill of a parcel in a run (9 Dec 2026): kept on its things, and each client in it told once on WhatsApp when the owner has «الشحن» switched on
 // (lib/shipmentWaybill.js). An empty number clears it and sends nothing.
-router.post('/api/admin/shipment-batches/:id/waybill', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+router.post('/api/admin/shipment-batches/:id/waybill', requireAuth, requireAdminOrStaff, requirePermission('ship_certificates'), async (req, res) => {
   try {
     res.json(await require('../lib/shipmentWaybill').setWaybill(pool, { tenantId: req.tenantId, batchId: req.params.id, items: req.body?.items, waybill: req.body?.waybill }));
   } catch (e) {
@@ -385,7 +385,7 @@ router.post('/api/admin/shipment-batches/:id/waybill', requireAuth, requireAdmin
 });
 
 // A row from the old shipping sheet: delivered / returned / back to shipping, and tied to its client («ربط بالعميل») — the client's history says so.
-router.patch('/api/admin/imported-shipments/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+router.patch('/api/admin/imported-shipments/:id', requireAuth, requireAdminOrStaff, requirePermission('ship_certificates'), async (req, res) => {
   try {
     const [[row]] = await pool.query('SELECT id, subscriber_id, item FROM imported_shipments WHERE tenant_id=? AND id=?', [req.tenantId, req.params.id]);
     if (!row) return res.status(404).json({ error: 'الشحنة مش موجودة' });
@@ -408,7 +408,7 @@ router.patch('/api/admin/imported-shipments/:id', requireAuth, requireAdminOrSta
 });
 
 // Who an old sheet's row is: the clients by name, phone (any spelling: the digits) or code.
-router.get('/api/admin/imported-shipments/clients', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+router.get('/api/admin/imported-shipments/clients', requireAuth, requireAdminOrStaff, requirePermission('ship_certificates'), async (req, res) => {
   try {
     const term = String(req.query.q || '').trim().slice(0, 100);
     if (term.length < 2) return res.json([]);
@@ -1350,7 +1350,7 @@ router.patch('/api/admin/certificate-requests/:id',
   }
 });
 
-router.delete('/api/admin/certificate-requests/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_certificates'), async (req, res) => {
+router.delete('/api/admin/certificate-requests/:id', requireAuth, requireAdminOrStaff, requirePermission('remove_certificate_requests'), async (req, res) => {
   if (!isCertManager(req)) return res.status(403).json({ error: 'مسح الشهادة للمديرين بس', code: 'MANAGERS_ONLY' });
   let conn;
   try {

@@ -36,10 +36,10 @@ export const INTEGRATION_SECTIONS: TabSection[] = [
   { id: 'sms', label: 'الرسائل النصية', icon: MessageSquareText, permission: 'manage_channel_settings', Component: SmsSettingsTab },
   // The bot that answers in صندوق الرسائل (lib/inboxBot.js). «agent» below is
   // the site's own assistant and the older per-channel switches.
-  { id: 'bot', label: 'بوت الرد على العملاء', icon: Bot, permission: 'manage_channel_settings', Component: InboxBotPanel },
+  { id: 'bot', label: 'بوت الرد على العملاء', icon: Bot, permission: 'manage_inbox_bot', Component: InboxBotPanel },
   { id: 'agent', label: 'مساعد الموقع AI', icon: Bot, permission: 'manage_channel_settings', Component: MessagingAgentTab },
   { id: 'ai', label: 'إعدادات AI', icon: Settings2, permission: 'manage_ai_settings', Component: AdminAiSettingsTab },
-  { id: 'webhooks', label: 'Webhooks', icon: Zap, permission: 'manage_settings', Component: WebhooksTab },
+  { id: 'webhooks', label: 'Webhooks', icon: Zap, permission: 'manage_webhooks', Component: WebhooksTab },
   // Admin-only like GET/PUT /api/admin/settings, where its token lives.
   { id: 'meta_capi', label: 'تتبّع إعلانات ميتا', icon: Target, permission: 'manage_settings', adminOnly: true, Component: MetaCapiSettingsTab },
   { id: 'google_ads', label: 'تتبّع إعلانات جوجل', icon: Target, permission: 'manage_settings', adminOnly: true, Component: GoogleAdsSettingsTab },

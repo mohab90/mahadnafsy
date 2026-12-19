@@ -33,7 +33,7 @@ router.get('/api/admin/catalog-pricing/:type/:id', requireAuth, requireAdminOrSt
   } catch (e) { logger.error('[catalog-pricing get]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.put('/api/admin/catalog-pricing/:type/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.put('/api/admin/catalog-pricing/:type/:id', requireAuth, requireAdminOrStaff, requirePermission('set_course_prices'), async (req, res) => {
   if (!TYPES.has(req.params.type)) return res.status(400).json({ error: 'type must be course or bundle' });
   const conn = await pool.getConnection();
   try {

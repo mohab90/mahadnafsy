@@ -1,10 +1,10 @@
 'use strict';
+const { insertPayment } = require('./paymentRows');
 const { optionalStep } = require('./optionalStep');
 // A Paymob payment that went through becomes a paid order: the payment row,
 // the entitlement, the journal, the receipt — once, however many times Paymob
 // calls. Reached from the callback and the webhook in routes/public-orders.js.
 const logger = require('./logger').child({ module: 'public-orders-route' });
-const { stampPaymentNumber } = require('./receiptNumbers');
 const crypto = require('crypto');
 const { pool } = require('./db');
 const { queuePaymentReceipt } = require('./paymentReceipt');
@@ -331,34 +331,30 @@ async function _finalisePaymobOrderInner(merchantOrderId, transactionId, capture
       tenantId, subscriberId: sub?.id || null, courseId: payCourseId, bundleId: payBundleId,
       paymentType: settledEntry ? settledEntry.payType : paymentType, settledEntry,
     });
-    await conn.query(
-      `INSERT INTO payments
-         (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
-          transaction_id, is_installment, course_expected, branch, branch_id, tenant_id, note, source, date, status, item_title, created_at)
-       VALUES (?,?,?,?,?,?,?,'online_paymob',?,?,?,?,?,?,?,'paymob',?,'paid',?,NOW())`,
-      [
-        payId,
-        sub?.id || null,
-        payCourseId,
-        payBundleId,
-        order.amount,
-        order.currency || 'EGP',
-        settledEntry ? settledEntry.payType : paymentType,
-        transactionId || null,
-        plan.installment || settledEntry ? 1 : 0,
-        // course_expected: the agreed price for a plan entry, the plan's total for
-        // a first instalment, else the order's amount
-        settledEntry ? settledEntry.courseExpected : plan.expected,
-        paymentBranch,
-        branchIdForBranch(paymentBranch),
-        tenantId,
-        `${settledEntry ? planEntryNote(settledEntry, planEntry.index) + ' — ' : ''}دفع إلكتروني Paymob — طلب ${merchantOrderId}${transactionId ? ' | معاملة ' + transactionId : ''}`,
-        paidDay,
-        // What it paid for, as the desk records it: a consultation paid by card had no title, and the client's extras ran every one of them together (QA 30).
-        String(order.item_title || '').trim().slice(0, 255) || null,
-      ]
-    );
-    await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: order.amount });
+    await insertPayment(conn, {
+      id: payId,
+      subscriber_id: sub?.id || null,
+      course_id: payCourseId,
+      bundle_id: payBundleId,
+      amount: order.amount,
+      currency: order.currency || 'EGP',
+      payment_type: settledEntry ? settledEntry.payType : paymentType,
+      payment_method: 'online_paymob',
+      transaction_id: transactionId || null,
+      is_installment: plan.installment || settledEntry ? 1 : 0,
+      // course_expected: the agreed price for a plan entry, the plan's total for
+      // a first instalment, else the order's amount
+      course_expected: settledEntry ? settledEntry.courseExpected : plan.expected,
+      branch: paymentBranch,
+      branch_id: branchIdForBranch(paymentBranch),
+      tenant_id: tenantId,
+      note: `${settledEntry ? planEntryNote(settledEntry, planEntry.index) + ' — ' : ''}دفع إلكتروني Paymob — طلب ${merchantOrderId}${transactionId ? ' | معاملة ' + transactionId : ''}`,
+      source: 'paymob',
+      date: paidDay,
+      status: 'paid',
+      // What it paid for, as the desk records it: a consultation paid by card had no title, and the client's extras ran every one of them together (QA 30).
+      item_title: String(order.item_title || '').trim().slice(0, 255) || null,
+    });
     await plansFollow({ id: payId, amount: Number(order.amount) || 0, currency: order.currency || 'EGP', day: paidDay });
     if (paymentType === 'CERTIFICATE' && sub?.id) {
       const tied = await payCertificateOrder(conn, {

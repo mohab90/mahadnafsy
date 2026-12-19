@@ -50,7 +50,7 @@ async function call(method, path, { actor, params = {}, body = {} }) {
   return res;
 }
 const calculate = (actor, body = {}) => call('post', '/api/admin/hr/payroll/calculate', { actor, body: { month: MONTH, year: YEAR, ...body } });
-const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true, forceReason: 'اختبار' } : {}) } });
+const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status, checksSeen: true, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true, forceReason: 'اختبار' } : {}) } });
 const item = (res, staffId) => res.body.items.find(i => i.staff_id === staffId);
 
 before(async () => {

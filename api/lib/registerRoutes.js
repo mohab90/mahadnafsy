@@ -35,6 +35,7 @@ const routeModules = [
   ['/', '../routes/branch-books'],
   ['/', '../routes/config'],
   ['/', '../routes/community'],
+  ['/', '../routes/communityQuizzes'],
   ['/', '../routes/inbox'],
   ['/', '../routes/daqqi-rounds'],
   ['/', '../routes/clientRatings'],

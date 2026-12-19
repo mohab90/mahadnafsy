@@ -196,10 +196,10 @@ const InterviewsTab: React.FC<Props> = ({ notify, group = 'staff', embedded = fa
   const [loadingMore, setLoadingMore] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const { isAdmin: isAdminAccount, currentStaff } = useSiteData();
-  // The form reads the jobs (view_hr) and saves an applicant (manage_hr).
+  // The form reads the jobs (view_hr) and saves an applicant (manage_recruitment).
   const { can } = useAccess();
-  const mayAdd = can('view_hr') && can('manage_hr');
-  const canRemoveApplicant = isAdminAccount || (currentStaff ? hasPermission(currentStaff as unknown as { role: RoleKey; permissions?: PermissionKey[] }, 'manage_hr') : false);
+  const mayAdd = can('view_hr') && can('manage_recruitment');
+  const canRemoveApplicant = isAdminAccount || can('manage_recruitment');
   const [showAddModal, setShowAddModal] = useState(false);
   const [filters, setFilters] = useState<InterviewFilterState>(emptyInterviewFilters);
   const [debouncedQuery, setDebouncedQuery] = useState('');

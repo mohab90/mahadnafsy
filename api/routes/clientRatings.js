@@ -37,7 +37,7 @@ async function reachableRound(req, roundId) {
 }
 
 // POST /api/admin/daqqi-rounds/:roundId/ratings — a housed client's rating.
-router.post('/api/admin/daqqi-rounds/:roundId/ratings', ...readers, async (req, res) => {
+router.post('/api/admin/daqqi-rounds/:roundId/ratings', requireAuth, requireAdminOrStaff, requirePermission('add_client_ratings'), requireDaqqiAccess, async (req, res) => {
   try {
     const round = await reachableRound(req, req.params.roundId);
     if (!round) return res.status(404).json({ error: 'الروند مش موجود' });
@@ -87,7 +87,7 @@ router.get('/api/admin/daqqi-rounds/:roundId/ratings', ...readers, async (req, r
 });
 
 // GET /api/admin/client-ratings — «التقييمات»: every rating in reach, newest first.
-router.get('/api/admin/client-ratings', ...readers, async (req, res) => {
+router.get('/api/admin/client-ratings', requireAuth, requireAdminOrStaff, requirePermission('view_client_ratings'), requireDaqqiAccess, async (req, res) => {
   try {
     const where = ['cr.tenant_id = ?', 'cr.deleted_at IS NULL'];
     const params = [req.tenantId];
@@ -190,7 +190,7 @@ router.post('/api/public/rate/:roundId', publicLimiter, scalarFields('note'), as
 });
 
 // «عملاء في خطر»: housed clients with two of a low rating, two lectures missed, money owed.
-router.get('/api/admin/clients-at-risk', ...readers, async (req, res) => {
+router.get('/api/admin/clients-at-risk', requireAuth, requireAdminOrStaff, requirePermission('view_client_ratings'), requireDaqqiAccess, async (req, res) => {
   try {
     res.json(await clientsAtRisk(pool, req));
   } catch (e) { logger.error('[clients-at-risk]', e.message); res.status(500).json({ error: 'Internal server error' }); }

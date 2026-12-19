@@ -1,6 +1,6 @@
 'use strict';
+const { insertPayment } = require('../lib/paymentRows');
 const logger = require('../lib/logger');
-const { stampPaymentNumber } = require('../lib/receiptNumbers');
 const express = require('express');
 const { refuseBranchManagers } = require('../lib/branchBooks');
 const router  = express.Router();
@@ -515,20 +515,30 @@ router.patch('/api/admin/payment-proofs/:id', requireAuth, requireAdminOrStaff, 
       const plansFollow = await plansFollowPayment(conn, {
         tenantId, subscriberId: proof.subscriber_id, courseId: proof.course_id || null, bundleId: proof.bundle_id || null, paymentType, settledEntry,
       });
-      await conn.query(
-        `INSERT INTO payments
-           (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
-            transaction_id, is_installment, course_expected, note, date, status, staff_id, staff_name,
-            source, item_title, branch, branch_id, tenant_id, proof_url, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'paid',?,?,?,?,?,?,?,?,NOW())`,
-        [payId, proof.subscriber_id, proof.course_id || null, proof.bundle_id || null,
-         proof.amount, proof.currency || 'EGP', paymentType, await require('../lib/boxCatalog').listedName(conn, tenantId, proof.payment_method || 'تحويل', proof.currency || 'EGP'), proof.id,
-         plan.installment || settledEntry ? 1 : 0, settledEntry ? settledEntry.courseExpected : plan.expected,
-         `${settledEntry ? planEntryNote(settledEntry, planEntry.index) + ' — ' : ''}تم اعتماد الإيصال${reviewer_note ? ' — ' + reviewer_note : ''}${proof.note ? ' | ملاحظة العميل: ' + proof.note : ''}`,
-         paidDay, reviewer?.id || null, reviewerName, 'manual_transfer', proof.item_title,
-         proof.branch || branchForId(proof.branch_id), proof.branch_id || 'branch-other', tenantId, proof.proof_url || null]
-      );
-      await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: proof.amount });
+      await insertPayment(conn, {
+        id: payId,
+        subscriber_id: proof.subscriber_id,
+        course_id: proof.course_id || null,
+        bundle_id: proof.bundle_id || null,
+        amount: proof.amount,
+        currency: proof.currency || 'EGP',
+        payment_type: paymentType,
+        payment_method: await require('../lib/boxCatalog').listedName(conn, tenantId, proof.payment_method || 'تحويل', proof.currency || 'EGP'),
+        transaction_id: proof.id,
+        is_installment: plan.installment || settledEntry ? 1 : 0,
+        course_expected: settledEntry ? settledEntry.courseExpected : plan.expected,
+        note: `${settledEntry ? planEntryNote(settledEntry, planEntry.index) + ' — ' : ''}تم اعتماد الإيصال${reviewer_note ? ' — ' + reviewer_note : ''}${proof.note ? ' | ملاحظة العميل: ' + proof.note : ''}`,
+        date: paidDay,
+        status: 'paid',
+        staff_id: reviewer?.id || null,
+        staff_name: reviewerName,
+        source: 'manual_transfer',
+        item_title: proof.item_title,
+        branch: proof.branch || branchForId(proof.branch_id),
+        branch_id: proof.branch_id || 'branch-other',
+        tenant_id: tenantId,
+        proof_url: proof.proof_url || null,
+      });
       await plansFollow({ id: payId, amount: Number(proof.amount) || 0, currency: proof.currency || 'EGP', day: paidDay });
       const journalId = await postPaymentJournal({
         paymentId: payId,

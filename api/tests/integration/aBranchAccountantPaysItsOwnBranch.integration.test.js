@@ -37,7 +37,7 @@ async function call(router, method, path, { who = MAIN, params = {}, body = {}, 
   }, res);
   return res;
 }
-const status = (runId, state, who, body = {}) => call(payroll, 'put', '/api/admin/hr/payroll/:runId/status', { who, params: { runId }, body: { status: state, ...body } });
+const status = (runId, state, who, body = {}) => call(payroll, 'put', '/api/admin/hr/payroll/:runId/status', { who, params: { runId }, body: { status: state, checksSeen: true, ...body } });
 const pay = (staffId, method, who = DOKKI) => call(payouts, 'post', '/api/admin/hr/payouts', { who, body: { payee: 'employee', staffId, month: MONTH, year: YEAR, method, currency: 'EGP' } });
 let dokkiRun; let tagamoaRun;
 

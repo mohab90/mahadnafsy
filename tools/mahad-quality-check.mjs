@@ -485,13 +485,15 @@ console.log('\n22. Payment ↔ journal guard');
 {
   // The reconciliation stub writes amount=0/status='pending' placeholder rows for
   // enrollments that never had a payment. They are deliberately not revenue.
-  const JOURNAL_EXEMPT = new Set(['api/routes/crm-tools.js']);
+  // A renewal is billed as a pending row and journaled when it is confirmed (routes/core/financepay.js).
+  // Payments are added in one place (api/lib/paymentRows.js), so the doors are the files that call it.
+  const JOURNAL_EXEMPT = new Set(['api/routes/crm-tools.js', 'api/lib/subscriptionBilling.js', 'api/lib/paymentRows.js']);
   const unjournaled = [];
   for (const file of walk(join(ROOT, 'api'), '.js')) {
     const rel = file.replace(/\\/g, '/').replace(ROOT.replace(/\\/g, '/'), '').replace(/^\//, '');
     if (rel.includes('/tests/') || JOURNAL_EXEMPT.has(rel)) continue;
     const src = readText(file);
-    if (!/INSERT INTO payments\b/i.test(src)) continue;
+    if (!/INSERT INTO payments\b|\binsertPayment\(/i.test(src)) continue;
     if (!/postPaymentJournal/.test(src)) unjournaled.push(rel);
   }
   if (unjournaled.length === 0) {
