@@ -19,6 +19,7 @@ const { assertWritable } = require('../lib/periodLock');
 const { writeAuditEvent } = require('../lib/auditTrail');
 const { toNumbers, getNextClientCode, lockClientCodeCounter, raiseClientCodeCounter, setClientCodeCounter } = require('../lib/mappers');
 const { addDaysToDateOnly, cairoDayStartUtc, safeDateOnly, cairoToday } = require('../lib/dates');
+const { moneyDateAhead } = require('../lib/paymentDateWindow');
 const { SYSTEM_ACTORS, departmentOf, describeLabel } = require('../lib/activityDescribe');
 const { listEnv } = require('../lib/envList');
 const { loadExpenseCategories, expenseCategory, expenseCategoryLabel } = require('../lib/expenseCategories');
@@ -240,6 +241,8 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
     const amount = Number(e2.amount);
     const currency = String(e2.currency || 'EGP').toUpperCase();
     if (!expDate) return res.status(400).json({ error: 'Invalid expense date' });
+    const expenseAhead = moneyDateAhead(expDate, cairoToday(), 'مصروف');
+    if (expenseAhead) return res.status(400).json(expenseAhead);
     if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) return res.status(400).json({ error: 'Expense amount must be positive' });
     if (!VALID_EXPENSE_CURRENCIES.has(currency)) return res.status(400).json({ error: 'Invalid expense currency' });
     const category = expenseCategory(e2.category, await loadExpenseCategories(tenantId));
@@ -335,6 +338,8 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
       await conn.rollback(); transactionStarted = false;
       return res.status(400).json({ error: 'Invalid expense date or currency' });
     }
+    const movedAhead = newDate !== String(oldExp.date).slice(0, 10) && moneyDateAhead(newDate, cairoToday(), 'مصروف');
+    if (movedAhead) { await conn.rollback(); transactionStarted = false; return res.status(400).json(movedAhead); }
     await assertWritable(oldExp.date, conn, tenantId);
     if (newDate !== String(oldExp.date).slice(0, 10)) await assertWritable(newDate, conn, tenantId);
     // `note` (singular) is the real column — `notes` does not exist.

@@ -23,9 +23,19 @@ function mayBackdateFar(req) {
   return role === 'ADMIN' || role === 'ACCOUNTANT';
 }
 
+/**
+ * Money is never dated on a day that has not come (12 Nov 2026 for payments; the 18 Dec 2026 accountant test found an expense, a box withdrawal and an
+ * incoming transfer dated 2027-12-30 taken as they were). One rule for every money row: { error, code } when `day` (YYYY-MM-DD) is after `today` (Cairo's).
+ */
+function moneyDateAhead(day, today, what = 'حجز أو دفعة') {
+  if (!day || !(String(day).slice(0, 10) > today)) return null;
+  return { error: `مينفعش تسجّل ${what} بتاريخ لسه ماجاش. اختار النهارده أو يوم قبله.`, code: what === 'حجز أو دفعة' ? 'PAYMENT_DATE_IN_FUTURE' : 'MONEY_DATE_IN_FUTURE' };
+}
+
 /** { error, code } when `day` (YYYY-MM-DD) is outside the window for this request, else null. `today` is Cairo's. `keeps` is the day a correction keeps. */
 function paymentDateRefusal(day, { req, today, keeps = null }) {
-  if (day > today) return { error: 'مينفعش تسجّل حجز أو دفعة بتاريخ لسه ماجاش. اختار النهارده أو يوم قبله.', code: 'PAYMENT_DATE_IN_FUTURE' };
+  const ahead = moneyDateAhead(day, today);
+  if (ahead) return ahead;
   if (keeps && day === keeps) return null;
   const back = daysBetween(day, today);
   if (back > MAX_DAYS_BACK) {
@@ -37,4 +47,4 @@ function paymentDateRefusal(day, { req, today, keeps = null }) {
   return null;
 }
 
-module.exports = { paymentDateRefusal, OPEN_DAYS_BACK, MAX_DAYS_BACK };
+module.exports = { paymentDateRefusal, moneyDateAhead, OPEN_DAYS_BACK, MAX_DAYS_BACK };
