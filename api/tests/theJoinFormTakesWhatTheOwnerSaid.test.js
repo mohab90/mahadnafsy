@@ -98,3 +98,10 @@ test('the branch rule compares any spelling of a branch', () => {
   assert.equal(joinApplication.branchFitsJob('', 'tanta_admin'), true);
   assert.equal(joinApplication.branchFitsJob('daqqi', null), true);
 });
+
+test('the page sends the value the server reads as the talent pool, and the option stays on the page', () => {
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'client', 'pages', 'JoinStaff.tsx'), 'utf8');
+  assert.match(page, new RegExp(`const GENERAL_POOL = '${joinApplication.GENERAL_POOL_CHOICE}';`));
+  assert.match(page, /<option value=\{GENERAL_POOL\}>— مش لاقي وظيفتي، سجّلني في قاعدة المتقدمين —<\/option>/);
+  assert.doesNotMatch(page, /<option value="">— مش لاقي وظيفتي/);
+});
