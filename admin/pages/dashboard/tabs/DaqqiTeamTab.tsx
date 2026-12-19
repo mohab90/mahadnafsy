@@ -6,6 +6,7 @@ import type { DaqqiPerformance, DaqqiRound } from '../../../types';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
 import { roleLabel } from '../../../constants/permissions';
 import { roundLecture } from './daqqi/daqqiScheduleUtils';
+import { isWorkingStaff } from '../../../lib/workingStaff';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
@@ -68,7 +69,7 @@ const DaqqiTeamTab: React.FC<Props> = () => {
       ...daqqiRounds.map(round => String(round.instructorId || '')),
       ...(perf?.byInstructor || []).filter(row => row.id && (row.rounds || 0) > 0).map(row => String(row.id)),
     ].filter(Boolean));
-    return staffMembers.filter(s => (s.role === 'instructor' || s.role === 'trainer') && s.status !== 'inactive' && !s.isTest
+    return staffMembers.filter(s => (s.role === 'instructor' || s.role === 'trainer') && isWorkingStaff(s)
       && (physicalBranch.key === 'DAQQI' || teachingHere.has(String(s.id))));
   }, [staffMembers, daqqiRounds, perf, physicalBranch.key]);
 

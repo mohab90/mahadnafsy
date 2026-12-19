@@ -5,6 +5,7 @@ import type { LeadItem, StaffMember, SubscriberItem } from '../../types';
 import type { UnifiedClientSubscriberDraft } from './UnifiedClientEditTab';
 import { isCollectionJob } from '../../constants/permissions';
 import { isSalesJob } from '../../constants/permissions';
+import { isWorkingStaff } from '../../lib/workingStaff';
 
 interface Params {
   lead?: LeadItem;
@@ -146,7 +147,7 @@ export function useUnifiedClientEditState(params: Params) {
     // report and distribution reads as collection. It offered customer-service
     // agents, so picking one made them the client's collector, and the officer's
     // name then showed under «خدمة العملاء».
-    csStaffList: staffMembers.filter(member => isCollectionJob(member.role) && member.status === 'active'),
+    csStaffList: staffMembers.filter(member => isCollectionJob(member.role) && isWorkingStaff(member)),
     handleSaveLeadEdit, handleSaveSubEdit,
   };
 }

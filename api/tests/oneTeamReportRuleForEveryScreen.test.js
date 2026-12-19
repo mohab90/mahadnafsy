@@ -66,5 +66,5 @@ test('«شهادات المعهد للدقي» is offered only where the page pa
 test('the trainers list of a branch page: Dokki all trainers, another branch only those teaching its rounds, never test or stopped accounts', () => {
   const tab = read('admin/pages/dashboard/tabs/DaqqiTeamTab.tsx');
   assert.match(tab, /physicalBranch\.key === 'DAQQI' \|\| teachingHere\.has/);
-  assert.match(tab, /s\.status !== 'inactive' && !s\.isTest/);
+  assert.match(tab, /\(s\.role === 'instructor' \|\| s\.role === 'trainer'\) && isWorkingStaff\(s\)/);
 });

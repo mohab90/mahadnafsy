@@ -7,6 +7,7 @@ import type { StaffMember, SubscriberItem } from '../../../../types';
 import OldDataImportPanel from '../online/OldDataImportPanel';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { isCollectionJob } from '../../../../constants/permissions';
+import { isWorkingStaff } from '../../../../lib/workingStaff';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type Market = 'local' | 'saudi' | 'intl';
@@ -56,7 +57,7 @@ export function CollectionSettingsModal({ staffMembers, subscribers, notify, onC
   onClose: () => void;
   onChanged: () => void | Promise<void>;
 }) {
-  const officers = useMemo(() => staffMembers.filter(member => isCollectionJob(member.role)), [staffMembers]);
+  const officers = useMemo(() => staffMembers.filter(member => isCollectionJob(member.role) && isWorkingStaff(member)), [staffMembers]);
   const [tab, setTab] = useState<'distribution' | 'sheets'>('distribution');
   const [config, setConfig] = useState<Config>({ members: [], sheets: [] });
   const [configured, setConfigured] = useState(false);
