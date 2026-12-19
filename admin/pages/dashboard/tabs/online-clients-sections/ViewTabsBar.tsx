@@ -7,6 +7,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { errorMessage, subscriberBalance } from '../onlineClientsUtils';
 import { moneyItemsOf } from '../../../../lib/agreedPrice';
 import { downloadCsv } from '../../../../../shared/csv';
+import { CountFigure } from '../../../../components/shared/CountFigure';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type ViewTabKey = 'active'|'no_subscription'|'real-local'|'real-saudi'|'real-intl'|'finished'|'paused'|'refunded'|'old_data'|'old_local'|'booked2024'|'booked2025';
@@ -25,6 +26,8 @@ interface Props {
   filtered: SubscriberItem[];
   /** The server's figures, when the screen holds one page of the clients rather than all of them. */
   tabCounts?: Record<string, number>;
+  /** The server's first page is still on its way: the chips read «…», not 0 (live test, 18 Dec 2026). */
+  countsLoading?: boolean;
   matchingCount?: number;
   /** How many clients have no collection officer, from the server (the page holds only some). */
   unassignedTotal?: number;
@@ -68,7 +71,7 @@ const pictureColumns = (s: SubscriberItem) => [s.nameEn || '', s.nationalId || '
 
 export function ViewTabsBar({
   isDaqqiClientsTab, allCombined, isIntlSub, marketOf, collOnlineViewTab, setCollOnlineViewTab,
-  setCollOnlinePage, filtered, tabCounts, matchingCount, unassignedTotal, loadForExport, isOnlineManager, isCollection = false, isDaqqiManager, isAdmin, setOmNewSubOpen, onOpenSectionTabs,
+  setCollOnlinePage, filtered, tabCounts, countsLoading = false, matchingCount, unassignedTotal, loadForExport, isOnlineManager, isCollection = false, isDaqqiManager, isAdmin, setOmNewSubOpen, onOpenSectionTabs,
   onOpenCollectionSettings, onOpenImport, customTabsSlot, customTabOpen = false,
   daqqiSettingsOpen, setDaqqiSettingsOpen, collOnlineSelected, courses, bundles, staffMembers, housingMap,
   subCsDistributing, setSubCsDistributing, actionSubscribers, reloadSubscribers, notify,
@@ -176,7 +179,7 @@ export function ViewTabsBar({
             return (
               <button key={vt.key} title={vt.title} onClick={() => { setCollOnlineViewTab(vt.key); setCollOnlinePage(1); }}
                 className={`shrink-0 border rounded-lg px-2 py-1 text-[11px] font-bold transition flex items-center gap-1 ${colorMap[vt.color]}`}>
-                {vt.label} <span className={`inline-flex items-center justify-center min-w-[1rem] h-4 px-1 rounded-full text-[9px] font-extrabold ${active?'bg-white/30':'bg-gray-200 text-gray-600'}`}>{cnt}</span>
+                {vt.label} <span className={`inline-flex items-center justify-center min-w-[1rem] h-4 px-1 rounded-full text-[9px] font-extrabold ${active?'bg-white/30':'bg-gray-200 text-gray-600'}`}><CountFigure value={cnt} loading={countsLoading} /></span>
               </button>
             );
           })}
@@ -185,7 +188,7 @@ export function ViewTabsBar({
           <span ref={customTabsSlot} className="contents" />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <span className="text-[10px] text-gray-400">{matchingCount ?? filtered.length} مطابق</span>
+          <span className="text-[10px] text-gray-400"><CountFigure value={matchingCount ?? filtered.length} loading={countsLoading} /> مطابق</span>
           {(isOnlineManager || isDaqqiManager || isAdmin || isCollection) && (
             <button onClick={() => setOmNewSubOpen(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition shadow-sm">

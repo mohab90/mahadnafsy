@@ -70,7 +70,7 @@ export default function ClientDbTab({ notify, onBook }: { notify: NotifyFn; onBo
 
   return (
     <div className="space-y-4 animate-fade-in" dir="rtl">
-      <ClientDbHeader stats={list.summary} summaryFailed={list.summaryFailed} onRetry={list.retry} />
+      <ClientDbHeader stats={list.summary} loading={!list.summaryLoaded} summaryFailed={list.summaryFailed} onRetry={list.retry} />
 
       {/* View switcher — the sign-in log is an authentication trail, not a CRM
           record, so it gets its own view instead of being mixed into the client

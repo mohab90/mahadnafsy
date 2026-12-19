@@ -181,6 +181,7 @@ export default function OnlineClientsTab({
         setCollOnlinePage={filters.setPage}
         filtered={NO_ROWS}
         tabCounts={paged ? serverData?.tabCounts ?? {} : undefined}
+        countsLoading={paged && !serverData}
         matchingCount={paged ? matchingCount : undefined}
         unassignedTotal={paged ? figures?.unassigned ?? 0 : undefined}
         loadForExport={paged ? () => server.loadMatching() : undefined}

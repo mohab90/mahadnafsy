@@ -1,4 +1,5 @@
 import { Users, UserCheck, UserPlus } from 'lucide-react';
+import { CountFigure } from '../../../../components/shared/CountFigure';
 
 interface Stats {
   total: number; subscribers: number; online: number; daqqi: number; leads: number; registrations: number;
@@ -7,7 +8,8 @@ interface Stats {
 }
 
 /** The green banner of «قاعدة العملاء»: the server's numbers, and what they leave out. */
-export function ClientDbHeader({ stats, summaryFailed, onRetry }: { stats: Stats; summaryFailed: boolean; onRetry: () => void }) {
+/** `loading`: no summary yet — the counters read «…», never 0. */
+export function ClientDbHeader({ stats, loading = false, summaryFailed, onRetry }: { stats: Stats; loading?: boolean; summaryFailed: boolean; onRetry: () => void }) {
   return (
     <div className="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-2xl p-5 text-white">
       <h2 className="text-xl font-extrabold flex items-center gap-2">
@@ -25,7 +27,7 @@ export function ClientDbHeader({ stats, summaryFailed, onRetry }: { stats: Stats
           ...(stats.seen?.registrations === false ? [] : [{ label: 'تسجيلات الموقع', value: stats.registrations }]),
         ].map(({ label, value }) => (
           <div key={label} className="bg-white/20 rounded-xl px-3 py-1.5 text-center">
-            <p className="text-lg font-black">{value.toLocaleString('ar-EG-u-nu-latn')}</p>
+            <p className="text-lg font-black">{loading && summaryFailed ? '—' : <CountFigure value={value} loading={loading} />}</p>
             <p className="text-xs opacity-90">{label}</p>
           </div>
         ))}
@@ -36,7 +38,7 @@ export function ClientDbHeader({ stats, summaryFailed, onRetry }: { stats: Stats
           <button type="button" onClick={onRetry} className="font-bold underline">إعادة المحاولة</button>
         </p>
       )}
-      {!summaryFailed && (stats.leftOut.hidden + stats.leftOut.archived + stats.leftOut.merged + stats.leftOut.converted) > 0 && (
+      {!summaryFailed && !loading && (stats.leftOut.hidden + stats.leftOut.archived + stats.leftOut.merged + stats.leftOut.converted) > 0 && (
         <p className="mt-2 text-[11px] text-emerald-100">
           مش محسوب في الإجمالي (موجود في «المحتملين» الأصلي): {stats.leftOut.hidden.toLocaleString('ar-EG-u-nu-latn')} مخفي · {stats.leftOut.archived.toLocaleString('ar-EG-u-nu-latn')} مؤرشف · {stats.leftOut.merged.toLocaleString('ar-EG-u-nu-latn')} اندمج في غيره · {stats.leftOut.converted.toLocaleString('ar-EG-u-nu-latn')} بقى مشترك
         </p>
