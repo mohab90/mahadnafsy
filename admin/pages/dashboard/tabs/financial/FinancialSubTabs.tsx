@@ -199,7 +199,7 @@ export function FinancialSubTabs({
                 <Icon size={13} />
                 {label}
                 {pending > 0 && (
-                  <span className="bg-amber-500 text-white text-[10px] font-extrabold rounded-full px-1.5 py-0.5 min-w-[18px] text-center">{pending}</span>
+                  <span title="إيصالات تحويل رفعها العملاء ومستنية مراجعة — مش الدفعات اللي مستنية تأكيد المحاسب (دي في «الطلبات والمدفوعات ← قيد المراجعة»)" className="bg-amber-500 text-white text-[10px] font-extrabold rounded-full px-1.5 py-0.5 min-w-[18px] text-center">{pending}</span>
                 )}
               </button>
             );

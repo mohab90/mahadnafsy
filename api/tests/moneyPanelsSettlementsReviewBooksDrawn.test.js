@@ -611,7 +611,7 @@ test('the audit log: a long log pages by 50, nothing found, loading and a failed
 const sections = {
   money: { range: { from: '2026-11-01', to: '2026-11-18', days: 18, prevFrom: '2026-10-14', prevTo: '2026-10-31' }, revenue: { total: 150000, course: 100000, certificates: 10000, previous: 120000, change: 25, payments: 60, average: 2500 }, expenses: { total: 50000, previous: 40000, change: 25 }, net: { total: 100000, previous: 80000, change: 25 }, bookings: 30, byDay: 'day', series: [{ key: '2026-11-01', revenue: 5000, expenses: 1000 }], byBranch: [{ branch: 'DAQQI', label: 'الدقي', egp: 90000, payments: 30 }], expensesByCategory: [{ label: 'رواتب', egp: 30000 }], topCourses: [{ title: 'دبلوم الإرشاد', bookings: 12, egp: 70000 }] },
   collection: { due: { count: 10, egp: 40000, paidEgp: 30000, paidCount: 8, rate: 75 }, overdue: { count: 6, clients: 4, egp: 18000 }, aging: [{ key: '1-30', label: '1-30 يوم', count: 3, egp: 8000 }], topLate: [] },
-  finance: { byMethod: [{ label: 'انستا باي', egp: 100000, payments: 40 }], byType: [{ label: 'كورسات', egp: 100000, payments: 40 }], waiting: { payments: { count: 3, egp: 4500 }, refunds: { count: 1, egp: 900 } }, books: { unposted: 2, unpostedEgp: 1500 }, boxes: { totalEgp: 70000, unplacedEgp: 2000, top: [{ method: 'خزنة الدقي', balance: 50000 }] } },
+  finance: { byMethod: [{ label: 'انستا باي', egp: 100000, payments: 40 }], byType: [{ label: 'كورسات', egp: 100000, payments: 40 }], waiting: { payments: { count: 3, egp: 4500 }, orders: 2, proofs: 4, refunds: { count: 1, egp: 900 } }, books: { unposted: 2, unpostedEgp: 1500 }, boxes: { totalEgp: 70000, unplacedEgp: 2000, top: [{ method: 'خزنة الدقي', balance: 50000 }] } },
 };
 const sectionHook = (overrides = {}) => section => ({ data: sections[section], error: '', loading: false, ...(overrides[section] || {}) });
 
@@ -628,6 +628,9 @@ test('the summary: the five headline cards from the server’s figures, the marg
   assert.match(text, /فلوس مستنية تحديد خزنة: 2,000 ج\.م/);
   assert.match(text, /متأخرين \(مدفعوش من 28 يوم\) 18,000 ج\.م 4 عميل عليهم فلوس — نفس رقم لوحة الإدارة وفريق الأونلاين/);
   assert.match(text, /3 دفعة مستنية تأكيد المحاسب \(4,500 ج\.م\)/);
+  // Two queues, each named: the desk payments for the accountant, and the receipts the clients sent (the «إيصالات التحويل» badge) — 17 Dec 2026 live test.
+  assert.match(text, /2 طلب من الموقع مستني المراجعة/);
+  assert.match(text, /4 إيصال تحويل من العملاء مستني المراجعة/);
   assert.match(text, /1 طلب استرداد مستني \(900 ج\.م\)/);
   assert.match(text, /2 دفعة في الفترة مش مترحّلة للدفاتر \(1,500 ج\.م\)/);
   assert.match(text, /أقساط مستحقة في الفترة 40,000 ج\.م/);

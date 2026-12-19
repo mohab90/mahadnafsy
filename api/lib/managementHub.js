@@ -1,6 +1,6 @@
 'use strict';
 
-const { WAITING_PAYMENT_SQL, waitingReview, waitingReviewText } = require('./waitingReview');
+const { WAITING_PAYMENT_SQL, WAITING_ORDER_SQL, waitingReview, waitingReviewText } = require('./waitingReview');
 
 /**
  * «صفحة الإدارة»: one page for the owner and the managers (16 Nov 2026) that replaces «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي».
@@ -314,7 +314,17 @@ async function finance(tenantId, r, branches) {
     byMethod: [...channels.values()].map(row => ({ ...row, egp: round(row.egp) })).sort((a, b) => b.egp - a.egp).slice(0, 8),
     byType: byType.map(row => ({ label: TYPE[row.type] || row.type, egp: round(row.egp), payments: num(row.n) })),
     // the new clients' bookings waiting beside the payments (6 Dec 2026, R4) — the whole company only: a request has no branch until it is approved
-    waiting: { payments: { count: num(waiting.n), egp: round(waiting.egp) }, requests: branches ? null : num((await pool.query("SELECT COUNT(*) AS n FROM subscriber_requests WHERE tenant_id = ? AND status = 'pending'", [tenantId]))[0]?.[0]?.n), refunds: { count: num(refunds.n), egp: round(refunds.egp) } },
+    // The site's orders waiting and, of the clients' own transfer receipts (payment_proofs), those not yet looked at — the whole company only, like the requests.
+    // The summary said «14 دفعة مستنية تأكيد المحاسب» beside a «4» on «إيصالات التحويل» with nothing saying they were two queues (17 Dec 2026 live test):
+    // the 14 are desk payments, the 4 receipts the clients sent; the orders page's «قيد المراجعة» is payments + orders + requests (lib/waitingReview.js).
+    waiting: {
+      payments: { count: num(waiting.n), egp: round(waiting.egp) },
+      requests: branches ? null : num((await pool.query("SELECT COUNT(*) AS n FROM subscriber_requests WHERE tenant_id = ? AND status = 'pending'", [tenantId]))[0]?.[0]?.n),
+      orders: branches ? null : num((await pool.query(`SELECT COUNT(*) AS n FROM orders o WHERE o.tenant_id = ? AND ${WAITING_ORDER_SQL('o')}`, [tenantId]))[0]?.[0]?.n),
+      proofs: branches ? null : num((await pool.query(`SELECT COUNT(*) AS n FROM payment_proofs pp WHERE pp.tenant_id = ? AND pp.status = 'PENDING'
+        AND NOT EXISTS (SELECT 1 FROM orders od WHERE od.id = pp.order_id AND od.tenant_id = pp.tenant_id AND od.deleted_at IS NOT NULL)`, [tenantId]))[0]?.[0]?.n),
+      refunds: { count: num(refunds.n), egp: round(refunds.egp) },
+    },
     books: { unposted: num(unposted.n), unpostedEgp: round(unposted.egp) },
     boxes: listed ? {
       totalEgp: Math.round((totalOf(listed.balances, 'EGP') - listed.boxes.filter(box => box.review && box.currency === 'EGP').reduce((sum, box) => sum + box.balance, 0)) * 100) / 100,
