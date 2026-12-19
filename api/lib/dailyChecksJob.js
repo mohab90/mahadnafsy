@@ -31,7 +31,7 @@ async function runDailyChecksIfDue({ logger, tenantId = DEFAULT_TENANT, now = ne
   const text = composeDailyChecks(report);
   const { createNotification } = require('./notification');
   const apart = (report.parity || []).filter(row => row.ok === false).length;
-  const headline = `${report.problems.length} حجز محتاج مراجعة · أونلاين متأخر شهرين ${report.overdue.online.count} · الدقي متأخر ${report.overdue.dokki.count}${apart ? ` · ${apart} رقم مش متطابق بين الصفحات` : ''}`;
+  const headline = `${report.problems.length} حجز محتاج مراجعة · أونلاين متأخر (+${report.overdue.online.days || 28} يوم) ${report.overdue.online.count} · الدقي متأخر ${report.overdue.dokki.count}${apart ? ` · ${apart} رقم مش متطابق بين الصفحات` : ''}`;
   await createNotification('system', TITLE, `${headline}\n\n${text}`.slice(0, 3900), { day: clock.date }, tenantId);
   const { phones } = await require('./ownerDailyReport').ownerReportSettings(tenantId, db);
   const outbox = require('./outbox');

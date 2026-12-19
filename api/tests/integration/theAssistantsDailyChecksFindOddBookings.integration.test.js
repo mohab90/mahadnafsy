@@ -48,7 +48,7 @@ test('the odd bookings of the day are found, and a booking at its price is not',
   assert.match(text, /عميل رخيص/);
   assert.match(text, /رقمه مش مصري/);
   assert.match(text, /الشهادة متسجلة بـ 900 وسعرها 1,500/);
-  assert.match(text, /أونلاين بقالهم شهرين من غير دفع: 0 عميل/);
+  assert.match(text, /أونلاين متأخرين \(مدفعوش من أكتر من 28 يوم\): 0 عميل/);
 });
 
 test('the report reaches the bell once a day, from ten in the morning', { skip }, async () => {

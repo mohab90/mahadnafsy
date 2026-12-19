@@ -11,6 +11,7 @@ const { clientCurrency } = require('./clientMarket');
 const { loadItemMoney } = require('./itemMoney');
 const { safeDateOnly } = require('./dates');
 const { egpOf } = require('./paymentEgp');
+const { isPlaceholderClient } = require('./placeholderClient');
 
 // Past this many clients the tables are read whole rather than by a list of ids.
 const READ_WHOLE_ABOVE = 1000;
@@ -18,11 +19,14 @@ const READ_WHOLE_ABOVE = 1000;
 /**
  * Every active client of the scope with the items they hold (clientItems) and, on each that still owes, `since`: the day of its first payment, else of its enrolment, else the client's own.
  * `where`/`params` narrow the clients (alias s); `before` (a day) counts only what was paid before it. Returns { clients, rates }.
+ * The old import's placeholder accounts (lib/placeholderClient.js: the name is an invented …@mahad.com address and the phone a filler) are left out, so no debt
+ * figure counts them (17 Dec 2026 live test: they topped «أرصدة مستحقة» at 60–77 thousand each); `withPlaceholders` keeps them, for a check that wants them.
  */
-async function loadClientBalances(db, { tenantId, where = '', params = [], before = null }) {
-  const [rows] = await db.query(
+async function loadClientBalances(db, { tenantId, where = '', params = [], before = null, withPlaceholders = false }) {
+  const [read] = await db.query(
     `SELECT s.id, s.name, s.email, s.phone, s.client_code, s.branch, s.market, s.assigned_sales_name, s.assigned_cs_id, s.assigned_cs_name, s.created_at
        FROM subscribers s WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL${where}`, [tenantId, ...params]);
+  const rows = withPlaceholders ? read : read.filter(row => !isPlaceholderClient(row));
   if (!rows.length) return { clients: [], rates: { EGP: 1 } };
   const ids = rows.length > READ_WHOLE_ABOVE ? null : rows.map(row => row.id);
   const some = ids ? ' AND subscriber_id IN (?)' : '';
@@ -61,6 +65,27 @@ async function loadClientBalances(db, { tenantId, where = '', params = [], befor
   return { clients, rates: catalogue.rates };
 }
 
+const round2 = value => Math.round(value * 100) / 100;
+
+/**
+ * What one client owes, from their items (loadClientBalances): { expected, paid, outstanding } in pounds at the tenant's rates, and `unconverted` — what is owed in a
+ * currency with no rate, per currency, never added as pounds. Null when they owe nothing. The one sum every debt figure reads («أرصدة مستحقة», «تقرير التقادم»,
+ * «المتأخرين», the daily report): each used to add the items up on its own.
+ */
+function clientOwes(items, rates) {
+  let expected = 0; let paid = 0; let outstanding = 0;
+  const unconverted = {};
+  for (const item of items) {
+    if (!(item.remaining > 0)) continue;
+    if (egpOf(1, item.currency, rates) === null) { unconverted[item.currency] = round2((unconverted[item.currency] || 0) + item.remaining); continue; }
+    expected += egpOf(item.expected, item.currency, rates);
+    paid += egpOf(item.paid, item.currency, rates);
+    outstanding += egpOf(item.remaining, item.currency, rates);
+  }
+  if (!(outstanding > 0) && !Object.keys(unconverted).length) return null;
+  return { expected: round2(expected), paid: round2(paid), outstanding: round2(outstanding), unconverted };
+}
+
 /** The clients who owe, most first, in pounds at the tenant's rates; what is owed in a currency with no rate is on the row as `unconverted`, never added as pounds. */
 async function loadOutstandingBalances(tenantId, subscriberIds = null, scope = null, limit = null) {
   if (subscriberIds && !subscriberIds.length) return [];
@@ -76,26 +101,17 @@ async function loadOutstandingBalances(tenantId, subscriberIds = null, scope = n
     params.push(scope.staffId);
   }
   const { clients, rates } = await loadClientBalances(pool, { tenantId, where, params });
-  const round2 = value => Math.round(value * 100) / 100;
   const owing = [];
   for (const { row, items } of clients) {
-    let expected = 0; let paid = 0; let outstanding = 0;
-    const unconverted = {};
-    for (const item of items) {
-      if (!(item.remaining > 0)) continue;
-      if (egpOf(1, item.currency, rates) === null) { unconverted[item.currency] = round2((unconverted[item.currency] || 0) + item.remaining); continue; }
-      expected += egpOf(item.expected, item.currency, rates);
-      paid += egpOf(item.paid, item.currency, rates);
-      outstanding += egpOf(item.remaining, item.currency, rates);
-    }
-    if (!(outstanding > 0) && !Object.keys(unconverted).length) continue;
+    const owes = clientOwes(items, rates);
+    if (!owes) continue;
     owing.push({
       id: row.id, name: row.name, email: row.email, phone: row.phone, client_code: row.client_code, assigned_sales_name: row.assigned_sales_name, assigned_cs_name: row.assigned_cs_name,
-      total_expected: round2(expected), total_paid: round2(paid), outstanding: round2(outstanding), ...(Object.keys(unconverted).length ? { unconverted } : {}),
+      total_expected: owes.expected, total_paid: owes.paid, outstanding: owes.outstanding, ...(Object.keys(owes.unconverted).length ? { unconverted: owes.unconverted } : {}),
     });
   }
   owing.sort((a, b) => b.outstanding - a.outstanding);
   return limit ? owing.slice(0, limit) : owing;
 }
 
-module.exports = { loadClientBalances, loadOutstandingBalances };
+module.exports = { loadClientBalances, loadOutstandingBalances, clientOwes };

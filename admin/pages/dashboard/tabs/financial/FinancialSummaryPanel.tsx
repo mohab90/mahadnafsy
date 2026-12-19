@@ -129,6 +129,7 @@ export function FinancialSummaryPanel({ useSectionData = useSection }: { useSect
           {c && (
             <>
               <div className="mb-3 grid grid-cols-2 gap-2"><Stat label="أقساط مستحقة في الفترة" value={dueInstalments(c.due).value} hint={dueInstalments(c.due).hint} /><Stat label="اتحصّل منها" value={dueInstalments(c.due).rate} tone="text-emerald-700" /></div>
+              <p className="mb-2 text-[11px] font-bold text-gray-500">المتأخرين أونلاين (أكتر من {c.overdue.days ?? 28} يوم) حسب من إمتى مدفعوش — الكل في «تقرير التقادم»</p>
               <Bars rows={c.aging.map(row => ({ label: row.label, value: row.egp }))} tone="bg-amber-500" />
             </>
           )}

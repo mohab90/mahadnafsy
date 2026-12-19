@@ -60,6 +60,10 @@ export function OutstandingPanel({ notify, useBalances = useOutstanding }: { not
               إجمالي المستحق: <span className="font-extrabold text-red-600">{Math.round(outstandingTotal).toLocaleString('ar-EG-u-nu-latn')} ج.م</span>
             </p>
           )}
+          <p className="mt-0.5 text-[11px] text-gray-400">
+            كل اللي على العملاء في كل الفروع، متأخر أو لأ — نفس إجمالي «تقرير التقادم». «المتأخرين» في لوحة الإدارة جزء منه: الأونلاين اللي مدفعوش من أكتر من 28 يوم.
+            الحسابات اللي اسمها إيميل متألف ورقمها مش حقيقي (من الاستيراد القديم) مش محسوبة.
+          </p>
         </div>
         <button onClick={loadOutstanding} disabled={outstandingLoading}
           className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold bg-gray-100 text-gray-600 hover:bg-gray-200 transition disabled:opacity-60">

@@ -17,7 +17,7 @@ const { certificatePrices } = require('./itemMoney');
 const { certificatePricing } = require('./certificatePayments');
 const { basePriceForCurrency } = require('./certificatePricing');
 const { isOnlineBranch } = require('./clientMarket');
-const { clientsNotPayingFor } = require('./unpaidClients');
+const unpaid = require('./unpaidClients');
 const { lateClients } = require('./dokkiLateCollection');
 const { lateInstalmentSummary } = require('./installmentLate');
 const { cairoToday, addDaysToDateOnly } = require('./dates');
@@ -27,6 +27,7 @@ const HIGH_MULTIPLE = 2;
 const num = value => Number(value) || 0;
 const EGYPT_MOBILE = /^1[0125]\d{8}$/;
 const money = value => Math.round(num(value)).toLocaleString('en-US');
+const sumEgp = rows => Math.round(rows.reduce((sum, row) => sum + num(row.outstanding), 0));
 
 /** A phone kept in the one shape (lib/phoneNumber.js storedPhone) that is another country's: digits with a country code that is not Egypt's. */
 function foreignPhone(phone) {
@@ -113,15 +114,23 @@ async function bookingProblems(db, { tenantId, from, to }) {
   return problems;
 }
 
-/** What clients owe and have not paid: { online: { count, egp, top }, dokki: { count, egp, top }, instalments: { plans, clients, byCurrency } }. */
+/**
+ * What clients owe and have not paid: { online: { count, egp, days, top, twoMonths: { count, egp } }, dokki: { count, egp, top }, instalments: { plans, clients, byCurrency } }.
+ * Online is the management board's own «المتأخرين» (lib/unpaidClients.js lateClients, LATE_DAYS), with how many of them are past two months: the report said 2,196 /
+ * 7.66M (60 days) beside the alert's 2,505 / 8.51M (28 days) with neither window named (17 Dec 2026 live test), so one looked wrong.
+ */
 async function overdueMoney(db, { tenantId, today }) {
   const [online, dokki, instalments] = await Promise.all([
-    clientsNotPayingFor(db, { tenantId, days: 60, today }),
+    unpaid.lateClients(db, { tenantId, today }),
     lateClients(db, { tenantId, branch: 'DAQQI', today }).catch(() => []),
     lateInstalmentSummary(db, { tenantId, today }).catch(() => null),
   ]);
   return {
-    online: { count: online.length, egp: Math.round(online.reduce((sum, row) => sum + row.outstanding, 0)), top: online.slice(0, 10).map(row => ({ id: row.id, name: row.name, code: row.code, outstanding: row.outstanding, sinceDays: row.sinceDays, officer: row.officerName })) },
+    online: {
+      count: online.length, egp: sumEgp(online), days: unpaid.LATE_DAYS,
+      twoMonths: (list => ({ count: list.length, egp: sumEgp(list) }))(online.filter(row => unpaid.silentFor(row, 60))),
+      top: online.slice(0, 10).map(row => ({ id: row.id, name: row.name, code: row.code, outstanding: row.outstanding, sinceDays: row.sinceDays, officer: row.officerName })),
+    },
     dokki: { count: dokki.length, egp: Math.round(dokki.reduce((sum, row) => sum + num(row.amountDue), 0)), top: dokki.slice(0, 10).map(row => ({ id: row.subscriberId, name: row.name, course: row.course, round: row.roundCode, amountDue: row.amountDue, lectures: row.lecturesSinceLastPayment })) },
     instalments: instalments ? { plans: instalments.count, clients: instalments.clients, byCurrency: instalments.byCurrency } : null,
   };
@@ -152,7 +161,8 @@ function composeDailyChecks(report, { link = '' } = {}) {
   }
   const { online, dokki, instalments } = report.overdue;
   lines.push('', '💰 *المتأخرات:*');
-  lines.push(`• أونلاين بقالهم شهرين من غير دفع: ${online.count} عميل — عليهم ${money(online.egp)} ج`);
+  lines.push(`• أونلاين متأخرين (مدفعوش من أكتر من ${online.days || 28} يوم): ${online.count} عميل — عليهم ${money(online.egp)} ج (نفس رقم «المتأخرين» في لوحة الإدارة)`);
+  if (online.twoMonths) lines.push(`   منهم ${online.twoMonths.count} عميل بقالهم أكتر من شهرين — ${money(online.twoMonths.egp)} ج`);
   for (const row of online.top.slice(0, 5)) lines.push(`   - ${row.name}${row.code ? ` (${row.code})` : ''}: ${money(row.outstanding)} ج من ${row.sinceDays} يوم${row.officer ? ` · ${row.officer}` : ' · من غير مسئول'}`);
   lines.push(`• الدقي متأخرين على الراوند: ${dokki.count} عميل — عليهم ${money(dokki.egp)} ج`);
   for (const row of dokki.top.slice(0, 5)) lines.push(`   - ${row.name}: ${money(row.amountDue)} ج (${row.lectures} محاضرة من غير دفع · ${row.course})`);

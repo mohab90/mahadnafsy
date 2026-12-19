@@ -21,7 +21,7 @@ interface Props {
  */
 export function FinancialInstallmentsPanel({ branch, today, toEGP, exportCSV, notify, useOverview = useInstallmentsOverview }: Props) {
   const [page, setPage] = useRememberedPage('installments.page', branch || 'all');
-  const { summary, rows, total, loading, failed } = useOverview(branch, page);
+  const { summary, late, rows, total, loading, failed } = useOverview(branch, page);
   const { totalOutstanding, totalOverdue, overdueCount, pages } = installmentFigures(summary, toEGP, total);
   const exportDebts = async () => {
     try { return await fetchAllInstallmentClients(branch); } catch { notify('error', 'تعذر تحميل كل خطط الأقساط للتصدير — لم يتم إنشاء ملف.'); return null; }
@@ -37,13 +37,14 @@ export function FinancialInstallmentsPanel({ branch, today, toEGP, exportCSV, no
     {/* Summary */}
     <div className="grid grid-cols-3 gap-4">
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-        <p className="text-xs text-amber-700 font-bold mb-1" title="أقساط خطط التقسيط اللي ميعادها جه ومتدفعتش بس — مش كل اللي على العملاء (ده في «المتبقي» بصفحة العملاء)">أقساط مجدولة مش مدفوعة</p>
-        <p className="text-xl font-extrabold text-amber-900">{summary ? `${totalOutstanding.toLocaleString('ar-EG-u-nu-latn')} ج.م` : '…'}</p>
+        <p className="text-xs text-amber-700 font-bold mb-1" title="كل أقساط خطط التقسيط اللي لسه متدفعتش، اللي جه ميعادها واللي لسه — مش كل اللي على العملاء (ده في «أرصدة مستحقة» و«تقرير التقادم»)">أقساط مجدولة مش مدفوعة</p>
+        <p className="text-xl font-extrabold text-amber-900">{summary ? `${Math.round(totalOutstanding).toLocaleString('ar-EG-u-nu-latn')} ج.م` : '…'}</p>
       </div>
       <div className="bg-red-50 border border-red-200 rounded-xl p-4">
-        <p className="text-xs text-red-700 font-bold mb-1">متأخر السداد</p>
-        <p className="text-xl font-extrabold text-red-900">{summary ? `${totalOverdue.toLocaleString('ar-EG-u-nu-latn')} ج.م` : '…'}</p>
-        <p className="text-xs text-red-500 mt-0.5">{overdueCount} دفعة متأخرة</p>
+        <p className="text-xs text-red-700 font-bold mb-1" title="عملاء عليهم فلوس ومدفعوش ولا دفعة من أكتر من 28 يوم — نفس رقم «تقرير التقادم»">متأخرين (مدفعوش من {late?.days ?? 28} يوم)</p>
+        <p className="text-xl font-extrabold text-red-900">{late ? `${late.egp.toLocaleString('ar-EG-u-nu-latn')} ج.م` : summary ? '—' : '…'}</p>
+        {late && <p className="text-xs text-red-500 mt-0.5">{late.clients.toLocaleString('ar-EG-u-nu-latn')} عميل — التفاصيل في «تقرير التقادم»</p>}
+        <p className="text-[11px] text-red-400 mt-0.5">{summary ? `أقساط فات ميعادها في الخطط: ${Math.round(totalOverdue).toLocaleString('ar-EG-u-nu-latn')} ج.م (${overdueCount} قسط)` : ''}</p>
       </div>
       <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
         <p className="text-xs text-emerald-700 font-bold mb-1">خطط الأقساط</p>

@@ -18,10 +18,6 @@ const dateRange = query => {
   const days = (new Date(`${to}T00:00:00Z`) - new Date(`${from}T00:00:00Z`)) / 86400000;
   return days <= 366 ? { from, to } : null;
 };
-const jsonArray = value => {
-  if (Array.isArray(value)) return value;
-  try { return JSON.parse(value || '[]'); } catch { return []; }
-};
 
 router.get('/api/admin/finance/documents', ...view, async (req, res) => {
   try {
@@ -57,64 +53,30 @@ router.get('/api/admin/finance/documents', ...view, async (req, res) => {
   }
 });
 
+// «تقرير التقادم»: who owes and how long since they last paid, read from what clients owe (lib/unpaidClients.js allOwingClients → lib/outstandingBalances.js clientOwes), the one
+// reading «أرصدة مستحقة», «المتأخرين» and the daily report use. It read the instalment plans, whose days were all ahead, so it showed «0 متأخر» in every band while the
+// alert said 8.5 million were late, and it sent every instalment to the browser at once (5.5 million characters; the page stopped answering — 17 Dec 2026 live test).
+// The bands and the totals are over everybody; the rows are a page (?limit=&offset=, ?band= one band), the longest silent first.
 router.get('/api/admin/finance/ar-aging', ...view, async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
-    const params = [req.tenantId];
-    const branchSql = scope.branchId ? ' AND s.branch_id=?' : '';
-    if (scope.branchId) params.push(scope.branchId);
-    const [plans] = await pool.query(
-      `SELECT ip.id,ip.subscriber_id,ip.title,ip.total_amount,ip.currency,ip.installments_count,
-              ip.installment_amounts,ip.due_dates,ip.paid_dates,ip.payment_ids,ip.paid_amounts,
-              ip.status,s.name AS subscriber_name,s.phone AS subscriber_phone,s.branch_id
-         FROM installment_plans ip
-         JOIN subscribers s ON s.id=ip.subscriber_id AND s.tenant_id=ip.tenant_id
-        WHERE ip.tenant_id=? AND ip.status IN ('active','overdue') AND s.deleted_at IS NULL${branchSql}
-        ORDER BY ip.created_at DESC LIMIT 5000`,
-      params
-    );
-    const today = new Date(`${dateOnlyInTimeZone()}T00:00:00Z`);
-    const rows = plans.flatMap(plan => {
-      const dueDates = jsonArray(plan.due_dates);
-      const amounts = jsonArray(plan.installment_amounts);
-      const paidDates = jsonArray(plan.paid_dates);
-      const paymentIds = jsonArray(plan.payment_ids);
-      const paidAmounts = jsonArray(plan.paid_amounts);
-      const fallback = Number(plan.total_amount) / Math.max(1, Number(plan.installments_count) || dueDates.length || 1);
-      return dueDates.flatMap((dueDate, index) => {
-        if (!dueDate || paidDates[index] || paymentIds[index]) return [];
-        const due = new Date(`${String(dueDate).slice(0, 10)}T00:00:00Z`);
-        if (Number.isNaN(due.getTime())) return [];
-        const scheduled = Number(amounts[index]) || fallback;
-        const paid = Number(paidAmounts[index]) || 0;
-        const outstanding = Math.max(0, scheduled - paid);
-        if (!outstanding) return [];
-        return [{
-          planId: plan.id,
-          installmentNumber: index + 1,
-          subscriberId: plan.subscriber_id,
-          subscriberName: plan.subscriber_name,
-          subscriberPhone: plan.subscriber_phone,
-          title: plan.title,
-          currency: String(plan.currency || 'EGP').toUpperCase(),
-          dueDate: String(dueDate).slice(0, 10),
-          daysOverdue: Math.max(0, Math.floor((today - due) / 86400000)),
-          outstanding,
-          branchId: plan.branch_id,
-        }];
-      });
-    }).sort((a, b) => b.daysOverdue - a.daysOverdue || a.dueDate.localeCompare(b.dueDate));
-    const bucketFor = days => days > 90 ? '91_plus' : days > 60 ? '61_90' : days > 30 ? '31_60' : days > 0 ? '1_30' : 'current';
-    const buckets = {};
-    for (const row of rows) {
-      const key = bucketFor(row.daysOverdue);
-      buckets[key] ||= { count: 0, totalsByCurrency: {} };
-      buckets[key].count += 1;
-      buckets[key].totalsByCurrency[row.currency] = Number((
-        (buckets[key].totalsByCurrency[row.currency] || 0) + row.outstanding
-      ).toFixed(2));
-    }
-    res.json({ asOf: dateOnlyInTimeZone(), branch: scope.branch, branchId: scope.branchId, buckets, rows });
+    const { allOwingClients, agingBands, AGING_BANDS, LATE_DAYS, daysLateOf } = require('../lib/unpaidClients');
+    const today = dateOnlyInTimeZone();
+    const owing = await allOwingClients(pool, { tenantId: req.tenantId, branchId: scope.branchId || null, today });
+    const { bands, total } = agingBands(owing);
+    const band = AGING_BANDS.find(entry => entry.key === String(req.query.band || ''));
+    const lower = band ? (AGING_BANDS[AGING_BANDS.indexOf(band) - 1]?.upTo ?? -1) : -1;
+    const listed = owing
+      .filter(row => !band || ((Number(row.sinceDays) || 0) > lower && (Number(row.sinceDays) || 0) <= band.upTo))
+      .sort((a, b) => (Number(b.sinceDays) || 0) - (Number(a.sinceDays) || 0) || b.outstanding - a.outstanding);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 1000);
+    const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+    const rows = listed.slice(offset, offset + limit).map(row => ({
+      subscriberId: row.id, subscriberName: row.name || '—', subscriberPhone: row.phone || '', code: row.code, branch: row.branch,
+      outstanding: row.outstanding, ...(row.unconverted ? { unconverted: row.unconverted } : {}),
+      lastPaid: row.lastPaid, sinceDays: row.sinceDays, daysOverdue: daysLateOf(row), officerName: row.officerName || null,
+    }));
+    res.json({ asOf: today, branch: scope.branch, branchId: scope.branchId, lateDays: LATE_DAYS, bands, total, rows, count: listed.length, limit, offset });
   } catch (error) {
     logger.error(error.message);
     res.status(error.status || 500).json({ error: error.status ? error.message : 'Could not load accounts receivable aging' });

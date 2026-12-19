@@ -25,7 +25,7 @@ const { CONVERTED_SQL } = require('./leadStatuses');
 const { buildManagementReport } = require('./managementReport');
 const { buildDokkiReport, rotationFor } = require('./dokkiReports');
 const { disabledBranchKeys } = require('./enabledBranches');
-const { LATE_DAYS, lateClients: lateClientsOf, lateFigures } = require('./unpaidClients');
+const { LATE_DAYS, lateClients: lateClientsOf, lateFigures, agingBands } = require('./unpaidClients');
 const { listPresence, statusOf } = require('./staffPresence');
 const { leadSourceLabel } = require('./leadSourceLabels');
 const { listOnlineUsers } = require('./onlineUsers');
@@ -246,7 +246,7 @@ async function sales(tenantId, r, branches) {
 
 // ── collection: what fell due in the period, who is late, how late ───────────────────────────────────────────────────────────────────────────────────
 // «المتأخرين صفر في كل مكان» (4 Dec 2026 evaluation): late is the clients who owe and have not paid for LATE_DAYS (lib/unpaidClients.js), banded by how long, in clients.
-const AGING = [['d60', `${LATE_DAYS + 1}–60 يوم`, 60], ['d90', '61–90 يوم', 90], ['d180', '3–6 شهور', 180], ['older', 'أكتر من 6 شهور', Infinity]];
+// The bands are «تقرير التقادم»'s own (lib/unpaidClients.js agingBands), its late ones only: the late clients have none in the first.
 const lateClients = (tenantId, today) => lateClientsOf(pool, { tenantId, today });
 
 async function collection(tenantId, r, branches) {
@@ -255,11 +255,10 @@ async function collection(tenantId, r, branches) {
   const backlog = async () => {
     const rows = (await lateClients(tenantId, today)).filter(row => !wanted || wanted.has(row.branch || 'OTHER'));
     const egpOf = list => round(list.reduce((sum, row) => sum + num(row.outstanding), 0));
-    const bandOf = row => AGING.findIndex(([, , upTo]) => num(row.sinceDays) <= upTo);
     const top = rows.slice().sort((a, b) => num(b.outstanding) - num(a.outstanding)).slice(0, 8);
     return {
       overdue: { count: rows.length, clients: rows.length, egp: egpOf(rows), days: LATE_DAYS },
-      aging: AGING.map(([key, label], i) => { const band = rows.filter(row => bandOf(row) === i); return { key, label, count: band.length, egp: egpOf(band) }; }),
+      aging: agingBands(rows).bands.filter(band => band.late).map(({ key, label, count, egp }) => ({ key, label, count, egp })),
       topLate: top.map(row => ({ id: row.id, name: row.name || '—', code: row.code || null, entries: num(row.sinceDays), egp: round(row.outstanding), oldest: row.lastPaid || '' })),
     };
   };

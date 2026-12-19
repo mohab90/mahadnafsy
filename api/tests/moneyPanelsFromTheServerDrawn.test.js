@@ -37,16 +37,23 @@ test('the instalments panel adds each currency into pounds by its rate: what is 
   const text = drawn('FinancialInstallmentsPanel.tsx', 'FinancialInstallmentsPanel', installmentProps({ useOverview: overview() }));
   if (text === null) return t.skip('admin dependencies are not installed here');
   assert.match(text, /أقساط مجدولة مش مدفوعة 63,000 ج\.م/, '50,000 + 1,000 riyals at 13');
-  assert.match(text, /متأخر السداد 18,500 ج\.م 4 دفعة متأخرة/, '12,000 + 500 riyals at 13, over 3 + 1 entries');
+  assert.match(text, /أقساط فات ميعادها في الخطط: 18,500 ج\.م \(4 قسط\)/, '12,000 + 500 riyals at 13, over 3 + 1 entries');
+  assert.match(text, /متأخرين \(مدفعوش من 28 يوم\) — /, 'no owner-rule figure read: a dash, never a zero');
   assert.match(text, /خطط الأقساط 8 6 عميل/);
   assert.match(text, /لا توجد خطط أقساط مسجلة بعد/, 'no rows: the empty state, not an empty table');
+});
+
+test('the instalments panel shows the late clients by the owner\'s 28-day rule (the aging report\'s figure), not only the plans\' past-due entries', t => {
+  const text = drawn('FinancialInstallmentsPanel.tsx', 'FinancialInstallmentsPanel', installmentProps({ useOverview: overview({ late: { clients: 2505, egp: 8511321, days: 28 } }) }));
+  if (text === null) return t.skip('admin dependencies are not installed here');
+  assert.match(text, /متأخرين \(مدفعوش من 28 يوم\) 8,511,321 ج\.م 2,505 عميل — التفاصيل في «تقرير التقادم»/);
 });
 
 test('before the answer arrives the cards show «…» and not zeros; a failed load says so and offers no empty-list message', t => {
   const waiting = drawn('FinancialInstallmentsPanel.tsx', 'FinancialInstallmentsPanel', installmentProps({ useOverview: overview({ summary: null, loading: true, rows: [], total: 0 }) }));
   if (waiting === null) return t.skip('admin dependencies are not installed here');
   assert.match(waiting, /أقساط مجدولة مش مدفوعة …/);
-  assert.match(waiting, /متأخر السداد … ج\.م 0 دفعة متأخرة|متأخر السداد … 0 دفعة متأخرة/);
+  assert.match(waiting, /متأخرين \(مدفعوش من 28 يوم\) …/);
   assert.doesNotMatch(waiting, /لا توجد خطط أقساط مسجلة بعد/, 'still loading: nothing is said about «no plans»');
   const failed = drawn('FinancialInstallmentsPanel.tsx', 'FinancialInstallmentsPanel', installmentProps({ useOverview: overview({ summary: null, failed: true, total: 0 }) }));
   assert.match(failed, /تعذر تحميل الأقساط/);
