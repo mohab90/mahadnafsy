@@ -55,6 +55,8 @@ export default function JoinUsAdminTab({ group }: { group: Group }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   // Bumped after anything changed, so the board reads its list again.
   const [version, setVersion] = useState(0);
+  // Applications deleted here: taken off the board at once (17 Dec 2026 live test: the card stayed until the page was reloaded).
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set());
   // The lecturers' page has two views: the applications and the lecturers' interviews.
   const [view, setView] = useState<'applications' | 'interviews'>('applications');
   const [firstCallFor, setFirstCallFor] = useState<JoinUsApplication | null>(null);
@@ -159,6 +161,7 @@ export default function JoinUsAdminTab({ group }: { group: Group }) {
         : 'حذف الطلب نهائيًا؟')) return;
       await run(app, async () => {
         await deleteJoinUsApplication(app.id);
+        setRemoved(current => new Set(current).add(app.id));
         return `اتمسح طلب ${app.name}`;
       }, `تعذّر حذف طلب ${app.name}`);
     } : undefined,
@@ -284,7 +287,7 @@ export default function JoinUsAdminTab({ group }: { group: Group }) {
               <JobPostingsPanel notify={notify} />
             </React.Suspense>
           )}
-          <ApplicationsBoard key={group} group={group} version={version} counts={counts} busyId={busyId} actions={actions} notify={notify} />
+          <ApplicationsBoard key={group} group={group} version={version} removed={removed} counts={counts} busyId={busyId} actions={actions} notify={notify} />
         </>
       )}
     </div>

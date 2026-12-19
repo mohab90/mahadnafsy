@@ -7,6 +7,7 @@ import { useAccess } from '../../../hooks/useAccess';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../constants/permissions';
 import PromptModal from '../../../../shared/ui/PromptModal';
 import HireModal from './interviews-sections/HireModal';
+import UnheldApplicants from './interviews-sections/UnheldApplicants';
 import InterviewCard, {
   GRADES, type Grade, type InterviewActions, type JobApplicant,
 } from './interviews-sections/InterviewCard';
@@ -510,6 +511,8 @@ const InterviewsTab: React.FC<Props> = ({ notify, group = 'staff', embedded = fa
       </section>
 
       {showAddModal && <AddInterviewModal notify={notify} group={group} onClose={() => setShowAddModal(false)} onAdded={reload} />}
+
+      <UnheldApplicants group={group} version={version} canRemove={canRemoveApplicant} notify={notify} />
 
       <InterviewFilters
         value={filters}
