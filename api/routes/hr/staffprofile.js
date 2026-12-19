@@ -461,7 +461,7 @@ async function sendMessageToStaff(req, staffId, rawBody) {
   return { id };
 }
 
-router.post('/api/admin/hr/staff/:id/messages', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/staff/:id/messages', requireAuth, requireAdminOrStaff, requirePermission('message_staff'), async (req, res) => {
   try {
     const sent = await sendMessageToStaff(req, req.params.id, req.body?.body);
     if (sent.error) return res.status(sent.status).json({ error: sent.error });
@@ -578,7 +578,7 @@ async function resolveAudience(req, body) {
 // up — and, for a branch, everyone placed at it.
 const MESSAGE_TEAMS = {
   sales: { label: 'فريق المبيعات', roles: ['SALES', 'SALES_MANAGER', 'SALES_COLLECTION_MANAGER', 'SALES_COLLECTION'] },
-  online: { label: 'فريق الأونلاين والتحصيل', roles: ['COLLECTION', 'ONLINE_MANAGER'] },
+  online: { label: 'فريق الأونلاين والتحصيل', roles: ['COLLECTION', 'SALES_COLLECTION', 'ONLINE_MANAGER'] },
   support: { label: 'خدمة العملاء', roles: ['SUPPORT'] },
   daqqi: { label: 'فريق الدقي', roles: ['DAQQI_MANAGER', 'RECEPTION_DAQQI'], branchId: 'branch-daqqi' },
   tagamoa: { label: 'فريق التجمع', roles: ['TAGAMOA_MANAGER', 'RECEPTION_TAGAMOA'], branchId: 'branch-tagamoa' },
@@ -648,7 +648,7 @@ async function fanOut({ req, audience, label, body, direction, authorId, authorN
   return broadcastId;
 }
 
-router.post('/api/admin/hr/staff/broadcast', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/staff/broadcast', requireAuth, requireAdminOrStaff, requirePermission('message_staff'), async (req, res) => {
   try {
     const body = String(req.body?.body || '').trim();
     if (!body) return res.status(400).json({ error: 'نص الرسالة مطلوب' });
@@ -1196,7 +1196,7 @@ router.get('/api/admin/hr/resignations', requireAuth, requireAdminOrStaff, requi
   }
 });
 
-router.put('/api/admin/hr/resignations/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/resignations/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_offboarding'), async (req, res) => {
   try {
     const status = String(req.body?.status || '');
     if (!['accepted', 'declined', 'withdrawn'].includes(status)) {
@@ -1222,7 +1222,7 @@ router.put('/api/admin/hr/resignations/:id', requireAuth, requireAdminOrStaff, r
 // GET /api/admin/hr/staff/:id/activity — the staff page's «الأداء / التواصل / الحجوزات» figures over every lead and client the
 // employee holds. The page counted them out of «the 500 newest» leads and clients the browser had downloaded (18 Nov 2026), so a rep
 // whose leads were older read zeros, and opening a profile downloaded 2 MB.
-router.get('/api/admin/hr/staff/:id/activity', requireAuth, requireAdminOrStaff, requirePermissionOrSelf('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/staff/:id/activity', requireAuth, requireAdminOrStaff, requirePermissionOrSelf('view_staff_activity'), async (req, res) => {
   try {
     const tenantId = req.tenantId;
     const [[staff]] = await pool.query('SELECT id, name, commission_rate FROM staff WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [tenantId, req.params.id]);

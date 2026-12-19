@@ -33,7 +33,7 @@ const view = [requireAuth, requireAdminOrStaff, requireAnyPermission('view_hr', 
 const manage = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireRecruiting('manage_hr')];
 // The calls, the decisions and the first-call grade on a JOIN-US application: whoever works the join-us inbox (manage_join_us — customer service sees it and
 // was refused 97 of 154 «تواصل» and 20 of 81 «تقييم» on 9 Dec 2026, its own PATCH being open to it) as well as HR.
-const workJoinUs = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_join_us', 'manage_hr', 'branch_hr'), requireRecruiting(['manage_join_us', 'manage_hr'])];
+const workJoinUs = [requireAuth, requireAdminOrStaff, requireAnyPermission('manage_join_us', 'manage_recruitment', 'branch_hr'), requireRecruiting(['manage_join_us', 'manage_recruitment'])];
 
 /** Is the row a note is about within reach? */
 const refInReach = (db, req, refType, refId) => (refType === 'applicant'
@@ -83,7 +83,7 @@ router.get('/api/admin/hr/notes/:refType/:refId', ...view, async (req, res) => {
   }
 });
 
-router.post('/api/admin/hr/notes/:refType/:refId', ...manage, async (req, res) => {
+router.post('/api/admin/hr/notes/:refType/:refId', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_recruitment', 'branch_hr'), requireRecruiting('manage_recruitment'), async (req, res) => {
   try {
     const body = String(req.body?.body || '').trim();
     if (!body) return res.status(400).json({ error: 'اكتب نص الملاحظة' });
@@ -202,7 +202,7 @@ router.post('/api/admin/join-us/:id/evaluate', ...workJoinUs, async (req, res) =
 // `round` picks which of the two interviews is being graded. Each round stamps
 // its own grader and time, so "who interviewed this person" is answerable per
 // round rather than only for whoever touched the row last.
-router.post('/api/admin/hr/applicants/:id/grade', ...manage, async (req, res) => {
+router.post('/api/admin/hr/applicants/:id/grade', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_recruitment', 'branch_hr'), requireRecruiting('manage_recruitment'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const grade = String(req.body?.grade || '').toUpperCase();
@@ -296,7 +296,7 @@ router.post('/api/admin/join-us/:id/first-call', ...workJoinUs, async (req, res)
 // result, the time (the server's), who rang, a note in the history, and the
 // linked website application learns it was contacted.
 const CALL_RESULTS = new Set(['no_answer', 'passed', 'failed']);
-router.post('/api/admin/hr/applicants/:id/contact', ...manage, async (req, res) => {
+router.post('/api/admin/hr/applicants/:id/contact', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_recruitment', 'branch_hr'), requireRecruiting('manage_recruitment'), async (req, res) => {
   const result = String(req.body?.result || '');
   if (!CALL_RESULTS.has(result)) return res.status(400).json({ error: 'نتيجة المكالمة لازم تكون: مردّش، كويس، أو مش مناسب' });
   const conn = await pool.getConnection();

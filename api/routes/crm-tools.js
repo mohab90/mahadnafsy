@@ -12,7 +12,7 @@ const { resolveFinancialScope } = require('../lib/financialScope');
 const { logPaymentAudit } = require('../lib/finance');
 const { loadOutstandingBalances } = require('../lib/outstandingBalances');
 
-router.get('/api/admin/payments/outstanding', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/payments/outstanding', requireAuth, requireAdminOrStaff, requirePermission('view_receivables'), async (req, res) => {
   try {
     const tenantId = req.tenantId;
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
@@ -25,7 +25,7 @@ router.get('/api/admin/payments/outstanding', requireAuth, requireAdminOrStaff, 
   }
 });
 
-router.post('/api/admin/payments/send-reminder', requireAuth, requireAdminOrStaff, requirePermission('manage_payments'), async (req, res) => {
+router.post('/api/admin/payments/send-reminder', requireAuth, requireAdminOrStaff, requirePermission('send_payment_reminders'), async (req, res) => {
   try {
     const tenantId = req.tenantId;
     const scope = resolveFinancialScope(req, { requestedBranch: req.body?.branch || null, allowAssigned: true });

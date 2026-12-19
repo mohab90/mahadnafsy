@@ -87,7 +87,7 @@ router.get('/api/admin/finance/budgets', requireAuth, requireAdminOrStaff, requi
   }
 });
 
-router.put('/api/admin/finance/budgets', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.put('/api/admin/finance/budgets', requireAuth, requireAdminOrStaff, requirePermission('manage_budgets'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -159,7 +159,7 @@ router.put('/api/admin/finance/budgets', requireAuth, requireAdminOrStaff, requi
 // branch and the client in it. 13 payments filed under Dokki belong to online
 // clients, and were what the Dokki manager saw as «فلوس مدفوعه في الاونلاين».
 const BOX_WINDOWS = [1, 7, 15, 30];
-router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, requirePermission('view_boxes'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
     const today = dateOnlyInTimeZone();
@@ -235,7 +235,9 @@ router.get('/api/admin/finance/boxes', requireAuth, requireAdminOrStaff, require
       balances = {
         waiting: waiting.map(row => ({ currency: row.currency, count: Number(row.n) || 0, total: Math.round((Number(row.total) || 0) * 100) / 100 })),
         unboxedExpenses: unboxed.map(row => ({ currency: row.currency, count: Number(row.n) || 0, total: Math.round((Number(row.total) || 0) * 100) / 100 })),
-        canManage: Boolean(req.isSuperAdmin || hasPermission(req.staffRecord, 'manage_financial')),
+        canManage: Boolean(req.isSuperAdmin || hasPermission(req.staffRecord, 'manage_boxes')),
+        canWithdraw: Boolean(req.isSuperAdmin || hasPermission(req.staffRecord, 'withdraw_from_boxes')),
+        canReconcile: Boolean(req.isSuperAdmin || hasPermission(req.staffRecord, 'reconcile_accounts')),
         partners: PARTNERS.map(({ key, name }) => ({ key, name })),
         // The boxes' total leaves out the payments with no payment method (they are not in any box); they are said apart: «فلوس مستنية تحديد خزنة».
         totals: Object.fromEntries(currencies.map(currency => [currency, round2(totalOf(current, currency) - unplaced(currency))])),
@@ -338,20 +340,20 @@ function boxChange(work, action) {
     }
   };
 }
-router.post('/api/admin/finance/boxes/reset', ...mainBooks, requireMoneyDeleteRight, boxChange((db, { tenantId, actor, body }) => resetBox(db, { tenantId, method: body.method, currency: body.currency, note: body.note, actor }), 'box_reset'));
-router.post('/api/admin/finance/boxes/balance', ...mainBooks, requireMoneyDeleteRight, boxChange((db, { tenantId, actor, body }) => setBoxBalance(db, { tenantId, method: body.method, currency: body.currency, amount: body.amount, note: body.note, actor }), 'box_set_balance'));
-router.post('/api/admin/finance/boxes/total', ...mainBooks, requireMoneyDeleteRight, boxChange((db, { tenantId, actor, body }) => setTotalBalance(db, { tenantId, currency: body.currency, amount: body.amount, note: body.note, actor }), 'box_set_total'));
+router.post('/api/admin/finance/boxes/reset', requireAuth, requireAdminOrStaff, requirePermission('manage_boxes'), requireMoneyDeleteRight, boxChange((db, { tenantId, actor, body }) => resetBox(db, { tenantId, method: body.method, currency: body.currency, note: body.note, actor }), 'box_reset'));
+router.post('/api/admin/finance/boxes/balance', requireAuth, requireAdminOrStaff, requirePermission('manage_boxes'), requireMoneyDeleteRight, boxChange((db, { tenantId, actor, body }) => setBoxBalance(db, { tenantId, method: body.method, currency: body.currency, amount: body.amount, note: body.note, actor }), 'box_set_balance'));
+router.post('/api/admin/finance/boxes/total', requireAuth, requireAdminOrStaff, requirePermission('manage_boxes'), requireMoneyDeleteRight, boxChange((db, { tenantId, actor, body }) => setTotalBalance(db, { tenantId, currency: body.currency, amount: body.amount, note: body.note, actor }), 'box_set_total'));
 // Every box of a currency back to zero: asked for only with the word typed on the screen (16 Nov 2026 full test: it was one click next to «تعديل الرصيد العام»).
 const RESET_ALL_WORD = 'تصفير';
-router.post('/api/admin/finance/boxes/reset-all', ...mainBooks, requireMoneyDeleteRight, (req, res, next) => (String(req.body?.confirmWord || '').trim() === RESET_ALL_WORD
+router.post('/api/admin/finance/boxes/reset-all', requireAuth, requireAdminOrStaff, requirePermission('manage_boxes'), requireMoneyDeleteRight, (req, res, next) => (String(req.body?.confirmWord || '').trim() === RESET_ALL_WORD
   ? next() : res.status(400).json({ error: `اكتب كلمة «${RESET_ALL_WORD}» للتأكيد — ده بيصفّر كل الخزائن.`, code: 'RESET_CONFIRM_REQUIRED' })),
 boxChange((db, { tenantId, actor, body }) => resetAll(db, { tenantId, currency: body.currency, note: body.note, actor }), 'box_reset_all'));
 // «سحب من الرصيد»: money out of a box, directed to an account (a partner's drawings, an expense, any account) or to another box.
-router.post('/api/admin/finance/boxes/withdraw', ...mainBooks, boxChange((db, { tenantId, actor, body }) => withdraw(db, { tenantId, actor, today: dateOnlyInTimeZone(), input: body }), 'box_withdraw'));
+router.post('/api/admin/finance/boxes/withdraw', requireAuth, requireAdminOrStaff, requirePermission('withdraw_from_boxes'), boxChange((db, { tenantId, actor, body }) => withdraw(db, { tenantId, actor, today: dateOnlyInTimeZone(), input: body }), 'box_withdraw'));
 // «حذف خزنة»: no movement and no balance → deleted; any history → archived (hidden, never lost). The confirmation is the screen's.
-router.post('/api/admin/finance/boxes/remove', ...mainBooks, boxChange((db, { tenantId, actor, body }) => removeBox(db, { tenantId, method: body.method, currency: body.currency, actor }), 'box_remove'));
+router.post('/api/admin/finance/boxes/remove', requireAuth, requireAdminOrStaff, requirePermission('manage_boxes'), boxChange((db, { tenantId, actor, body }) => removeBox(db, { tenantId, method: body.method, currency: body.currency, actor }), 'box_remove'));
 // One box's statement: opening, in, out, balance — and the movements behind them.
-router.get('/api/admin/finance/boxes/statement', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/finance/boxes/statement', requireAuth, requireAdminOrStaff, requirePermission('view_boxes'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: null });
     if (scope.branchId || scope.kind !== 'all') return res.status(403).json({ error: 'كشف الخزنة من الحسابات الرئيسية بس', code: 'BOXES_MAIN_BOOKS_ONLY' });
@@ -362,14 +364,14 @@ router.get('/api/admin/finance/boxes/statement', requireAuth, requireAdminOrStaf
     res.status(status).json({ error: status < 500 ? e.message : 'Internal server error', code: e.code });
   }
 });
-router.post('/api/admin/finance/boxes/withdrawals/void', ...mainBooks, boxChange((db, { tenantId, actor, body }) => voidWithdrawal(db, { tenantId, id: String(body.id || ''), actor, today: dateOnlyInTimeZone() }), 'box_withdraw_void'));
+router.post('/api/admin/finance/boxes/withdrawals/void', requireAuth, requireAdminOrStaff, requirePermission('withdraw_from_boxes'), boxChange((db, { tenantId, actor, body }) => voidWithdrawal(db, { tenantId, id: String(body.id || ''), actor, today: dateOnlyInTimeZone() }), 'box_withdraw_void'));
 // «دمج»: one box is another's. The balances are added, nothing else changes.
-router.post('/api/admin/finance/boxes/merge', ...mainBooks, requireMoneyDeleteRight, boxChange(async (db, { tenantId, actor, body }) => {
+router.post('/api/admin/finance/boxes/merge', requireAuth, requireAdminOrStaff, requirePermission('manage_boxes'), requireMoneyDeleteRight, boxChange(async (db, { tenantId, actor, body }) => {
   const result = await mergeBoxes(db, { tenantId, from: body.from, into: body.into, note: body.note, actor });
   const total = result.balances.reduce((sum, entry) => sum + entry.balance, 0);
   return { ...result, before: total, after: total };
 }, 'box_merge'));
-router.get('/api/admin/finance/boxes/withdrawals', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/finance/boxes/withdrawals', requireAuth, requireAdminOrStaff, requirePermission('view_boxes'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: null });
     if (scope.branchId || scope.kind !== 'all') return res.json({ rows: [], partners: [] });
@@ -382,7 +384,7 @@ router.get('/api/admin/finance/boxes/withdrawals', requireAuth, requireAdminOrSt
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Internal server error', code: e.code });
   }
 });
-router.get('/api/admin/finance/boxes/history', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/finance/boxes/history', requireAuth, requireAdminOrStaff, requirePermission('view_boxes'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: null });
     if (scope.branchId || scope.kind !== 'all') return res.json([]);

@@ -52,7 +52,7 @@ router.get('/api/admin/crm/sequences', ...view, async (req, res) => {
   }
 });
 
-router.post('/api/admin/crm/sequences', ...manage, async (req, res) => {
+router.post('/api/admin/crm/sequences', requireAuth, requireAdminOrStaff, requirePermission('manage_sequences'), async (req, res) => {
   try {
     const name = String(req.body?.name || '').trim();
     if (!name) return res.status(400).json({ error: 'name required' });
@@ -83,7 +83,7 @@ router.post('/api/admin/crm/sequences', ...manage, async (req, res) => {
   }
 });
 
-router.patch('/api/admin/crm/sequences/:id', ...manage, async (req, res) => {
+router.patch('/api/admin/crm/sequences/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_sequences'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -129,7 +129,7 @@ router.patch('/api/admin/crm/sequences/:id', ...manage, async (req, res) => {
   }
 });
 
-router.delete('/api/admin/crm/sequences/:id', ...manage, async (req, res) => {
+router.delete('/api/admin/crm/sequences/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_sequences'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -159,7 +159,7 @@ router.delete('/api/admin/crm/sequences/:id', ...manage, async (req, res) => {
   }
 });
 
-router.post('/api/admin/crm/sequences/:id/enroll', ...manage, async (req, res) => {
+router.post('/api/admin/crm/sequences/:id/enroll', requireAuth, requireAdminOrStaff, requirePermission('manage_sequences'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const leadId = req.body?.lead_id || null;
@@ -308,7 +308,7 @@ router.get('/api/admin/crm/sequence-enrollments', ...view, async (req, res) => {
   }
 });
 
-router.post('/api/admin/crm/sequence-enrollments/:id/actions', ...manage, async (req, res) => {
+router.post('/api/admin/crm/sequence-enrollments/:id/actions', requireAuth, requireAdminOrStaff, requirePermission('manage_sequences'), async (req, res) => {
   const action = String(req.body?.action || '').toLowerCase();
   if (!['pause', 'resume', 'unenroll'].includes(action)) {
     return res.status(400).json({ error: 'action must be pause, resume or unenroll' });

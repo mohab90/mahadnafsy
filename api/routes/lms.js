@@ -115,7 +115,7 @@ router.get('/api/admin/lms/prerequisites', requireAuth, requireAdminOrStaff, req
   }
 });
 
-router.put('/api/admin/lms/prerequisites', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.put('/api/admin/lms/prerequisites', requireAuth, requireAdminOrStaff, requirePermission('manage_cohorts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -144,7 +144,7 @@ router.get('/api/admin/lms/cohorts', requireAuth, requireAdminOrStaff, requirePe
   }
 });
 
-router.post('/api/admin/lms/cohorts', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/lms/cohorts', requireAuth, requireAdminOrStaff, requirePermission('manage_cohorts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -171,7 +171,7 @@ router.get('/api/admin/lms/cohorts/:id/members', requireAuth, requireAdminOrStaf
   }
 });
 
-router.post('/api/admin/lms/cohorts/:id/members', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/lms/cohorts/:id/members', requireAuth, requireAdminOrStaff, requirePermission('manage_cohorts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -191,7 +191,7 @@ router.post('/api/admin/lms/cohorts/:id/members', requireAuth, requireAdminOrSta
   }
 });
 
-router.delete('/api/admin/lms/cohorts/:id/members/:subscriberId', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.delete('/api/admin/lms/cohorts/:id/members/:subscriberId', requireAuth, requireAdminOrStaff, requirePermission('manage_cohorts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -679,7 +679,7 @@ router.get('/api/admin/attendance', requireAuth, requireAdminOrStaff, requirePer
 });
 
 // POST /api/admin/attendance — log a single attendance record
-router.post('/api/admin/attendance', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/attendance', requireAuth, requireAdminOrStaff, requirePermission('manage_attendance'), async (req, res) => {
   try {
     const { staff_id, date, check_in, check_out, status, notes } = req.body;
     if (!staff_id || !date) return res.status(400).json({ error: 'staff_id and date required' });
@@ -727,7 +727,7 @@ router.get('/api/admin/appraisals', requireAuth, requireAdminOrStaff, requirePer
 });
 
 // POST /api/admin/appraisals — create appraisal
-router.post('/api/admin/appraisals', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/appraisals', requireAuth, requireAdminOrStaff, requirePermission('manage_appraisals'), async (req, res) => {
   try {
     const { staff_id, period_month, period_year, kpi_scores, notes, status } = req.body;
     if (!staff_id || !period_month || !period_year) return res.status(400).json({ error: 'staff_id, period_month, period_year required' });
@@ -756,7 +756,7 @@ router.post('/api/admin/appraisals', requireAuth, requireAdminOrStaff, requirePe
 });
 
 // PATCH /api/admin/appraisals/:id — update appraisal
-router.patch('/api/admin/appraisals/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.patch('/api/admin/appraisals/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_appraisals'), async (req, res) => {
   try {
     const { kpi_scores, notes, status, overall_score } = req.body;
     const fields = []; const params = [];
@@ -784,7 +784,7 @@ router.patch('/api/admin/appraisals/:id', requireAuth, requireAdminOrStaff, requ
 });
 
 // DELETE /api/admin/appraisals/:id
-router.delete('/api/admin/appraisals/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/appraisals/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_appraisals'), async (req, res) => {
   try {
     const [result] = await pool.query('DELETE FROM performance_appraisals WHERE id = ? AND tenant_id=?', [req.params.id, req.tenantId]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Appraisal not found' });
@@ -824,7 +824,7 @@ router.get('/api/admin/appraisals/summary', requireAuth, requireAdminOrStaff, re
 
 
 // GET /api/admin/courses/:courseId/waitlist — list waitlist entries
-router.get('/api/admin/courses/:courseId/waitlist', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.get('/api/admin/courses/:courseId/waitlist', requireAuth, requireAdminOrStaff, requirePermission('manage_waitlist'), async (req, res) => {
   try {
     const { courseId } = req.params;
     const [rows] = await pool.query(
@@ -851,7 +851,7 @@ router.get('/api/admin/courses/:courseId/waitlist', requireAuth, requireAdminOrS
 });
 
 // POST /api/admin/courses/:courseId/waitlist — add someone to waitlist
-router.post('/api/admin/courses/:courseId/waitlist', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/courses/:courseId/waitlist', requireAuth, requireAdminOrStaff, requirePermission('manage_waitlist'), async (req, res) => {
   let conn;
   try {
     const { courseId } = req.params;
@@ -917,7 +917,7 @@ router.post('/api/me/waitlist', requireAuth, async (req, res) => {
 });
 
 // PATCH /api/admin/courses/:courseId/waitlist/:id — update entry status / notify
-router.patch('/api/admin/courses/:courseId/waitlist/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.patch('/api/admin/courses/:courseId/waitlist/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_waitlist'), async (req, res) => {
   let conn;
   try {
     const { status, notify } = req.body;
@@ -957,7 +957,7 @@ router.patch('/api/admin/courses/:courseId/waitlist/:id', requireAuth, requireAd
 });
 
 // PATCH /api/admin/courses/:courseId/capacity — set max_students
-router.patch('/api/admin/courses/:courseId/capacity', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.patch('/api/admin/courses/:courseId/capacity', requireAuth, requireAdminOrStaff, requirePermission('manage_waitlist'), async (req, res) => {
   try {
     const { max_students } = req.body;
     const capacity = max_students === null || max_students === '' ? null : Number(max_students);
@@ -978,7 +978,7 @@ router.patch('/api/admin/courses/:courseId/capacity', requireAuth, requireAdminO
 // is explicitly off here — this route's whole purpose is a manual staff override for
 // students who finished offline/outside the tracked-progress flow (LMS-07 made
 // completeCourse() strict by default; this is the deliberate, audited exception).
-router.post('/api/admin/completions', requireAuth, requireAdminOrStaff, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/completions', requireAuth, requireAdminOrStaff, requirePermission('manage_completions'), async (req, res) => {
   try {
     const reason = String(req.body?.reason || '').trim();
     if (!reason || reason.length > 500) return res.status(400).json({ error: 'A manual completion reason (1-500 characters) is required' });
@@ -992,7 +992,7 @@ router.post('/api/admin/completions', requireAuth, requireAdminOrStaff, requireP
 });
 
 // POST /api/admin/completions/bulk — bulk mark multiple subscribers as completed
-router.post('/api/admin/completions/bulk', requireAuth, requireAdmin, requirePermission('manage_courses'), bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/completions/bulk', requireAuth, requireAdmin, requirePermission('manage_completions'), bulkOperationLimiter, async (req, res) => {
   try {
     const reason = String(req.body?.reason || '').trim();
     if (!reason || reason.length > 500) return res.status(400).json({ error: 'A bulk completion reason (1-500 characters) is required' });
@@ -1006,7 +1006,7 @@ router.post('/api/admin/completions/bulk', requireAuth, requireAdmin, requirePer
 });
 
 // GET /api/admin/completions?course_id=&subscriber_id= — list completions
-router.post('/api/admin/completions/:id/revoke', requireAuth, requireAdmin, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/completions/:id/revoke', requireAuth, requireAdmin, requirePermission('manage_completions'), async (req, res) => {
   try {
     res.json(await revokeCertificate({
       tenantId: req.tenantId, completionId: req.params.id,
@@ -1019,7 +1019,7 @@ router.post('/api/admin/completions/:id/revoke', requireAuth, requireAdmin, requ
 
 // «في شهادات غلط محتاج يبقى جنبها زر حذف»: a revoked certificate comes off the client's page. The row stays, marked deleted, so the hourly sweep
 // — which skips a client who already has a certificate row for the course — does not issue it again; a valid certificate is revoked first.
-router.delete('/api/admin/completions/:id', requireAuth, requireAdmin, requirePermission('manage_courses'), async (req, res) => {
+router.delete('/api/admin/completions/:id', requireAuth, requireAdmin, requirePermission('manage_completions'), async (req, res) => {
   try {
     const [[row]] = await pool.query('SELECT id, status, subscriber_id, certificate_code FROM course_completions WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
     if (!row) return res.status(404).json({ error: 'الشهادة مش موجودة' });
@@ -1036,7 +1036,7 @@ router.delete('/api/admin/completions/:id', requireAuth, requireAdmin, requirePe
   }
 });
 
-router.post('/api/admin/completions/:id/reissue', requireAuth, requireAdmin, requirePermission('manage_courses'), async (req, res) => {
+router.post('/api/admin/completions/:id/reissue', requireAuth, requireAdmin, requirePermission('manage_completions'), async (req, res) => {
   try {
     res.json(await reissueCertificate({
       tenantId: req.tenantId, completionId: req.params.id,

@@ -54,7 +54,7 @@ async function advanceFigures(fromSql, params) {
   return { summary: sums.map(figure), owedByStaff: byStaff.map(row => ({ staffId: row.staff_id, staffName: row.staff_name, ...figure(row) })) };
 }
 
-router.get('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireHr('manage'), async (req, res) => {
+router.get('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_advances', 'branch_hr'), requireHr('manage', 'manage_advances'), async (req, res) => {
   try {
     const { staff_id, status } = req.query;
     let sql = `SELECT a.*, s.name AS staff_name, s.role, s.image,
@@ -92,7 +92,7 @@ router.get('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireAn
 });
 
 // Request an advance (any staff for themselves, admin for anyone)
-router.post('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requirePermission('manage_advances'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -155,7 +155,7 @@ router.post('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireP
 // Finance-facing queue: exposes only approved/disbursed advance records and
 // applies the accountant's forced branch scope. HR-only pending/rejected
 // workflow remains on the HR endpoint above.
-router.get('/api/admin/finance/salary-advances', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/finance/salary-advances', requireAuth, requireAdminOrStaff, requirePermission('view_team_dues'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
     const branchSql = scope.branchId ? ' AND s.branch_id=?' : '';
@@ -191,7 +191,7 @@ router.get('/api/admin/finance/salary-advances', requireAuth, requireAdminOrStaf
 });
 
 // Approve / reject advance
-router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireHr('manage'), async (req, res) => {
+router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_advances', 'branch_hr'), requireHr('manage', 'manage_advances'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -286,7 +286,7 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
   } finally { conn.release(); }
 });
 
-router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOrStaff, requirePermission('pay_salaries'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   let boxLock = null;
@@ -391,7 +391,7 @@ router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOr
 });
 
 // Delete advance (admin, pending only)
-router.delete('/api/admin/hr/advances/:advId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/hr/advances/:advId', requireAuth, requireAdminOrStaff, requirePermission('manage_advances'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -459,7 +459,7 @@ router.get('/api/admin/hr/disciplinary', requireAuth, requireAdminOrStaff, requi
   } catch (e) { hrError(res, e); }
 });
 
-router.post('/api/admin/hr/disciplinary', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/disciplinary', requireAuth, requireAdminOrStaff, requirePermission('manage_disciplinary'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -513,7 +513,7 @@ router.post('/api/admin/hr/disciplinary', requireAuth, requireAdminOrStaff, requ
   }
 });
 
-router.put('/api/admin/hr/disciplinary/:recId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/disciplinary/:recId', requireAuth, requireAdminOrStaff, requirePermission('manage_disciplinary'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -596,14 +596,14 @@ router.put('/api/admin/hr/disciplinary/:recId', requireAuth, requireAdminOrStaff
 });
 
 // Legacy admin endpoint intentionally fails closed; acknowledgement belongs to the employee.
-router.put('/api/admin/hr/disciplinary/:recId/acknowledge', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/disciplinary/:recId/acknowledge', requireAuth, requireAdminOrStaff, requirePermission('manage_disciplinary'), async (req, res) => {
   res.status(409).json({
     error: 'Employee self-service acknowledgement required',
     code: 'EMPLOYEE_ACK_REQUIRED',
   });
 });
 
-router.delete('/api/admin/hr/disciplinary/:recId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/hr/disciplinary/:recId', requireAuth, requireAdminOrStaff, requirePermission('manage_disciplinary'), async (req, res) => {
   res.status(409).json({
     error: 'Disciplinary records are immutable audit records',
     code: 'DISCIPLINARY_IMMUTABLE',
@@ -614,7 +614,7 @@ router.delete('/api/admin/hr/disciplinary/:recId', requireAuth, requireAdminOrSt
 // HR v15 — Employee Documents Vault
 // ══════════════════════════════════════════════════════════════
 
-router.get('/api/admin/hr/documents', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+router.get('/api/admin/hr/documents', requireAuth, requireAdminOrStaff, requirePermission('view_staff_documents'), async (req, res) => {
   try {
     const { staff_id } = req.query;
     // The DELETE route soft-deletes into deleted_at and both sibling readers
@@ -634,7 +634,7 @@ router.get('/api/admin/hr/documents', requireAuth, requireAdminOrStaff, requireP
   } catch (e) { hrError(res, e); }
 });
 
-router.post('/api/admin/hr/documents', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/documents', requireAuth, requireAdminOrStaff, requirePermission('manage_hr_documents'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -683,7 +683,7 @@ router.post('/api/admin/hr/documents', requireAuth, requireAdminOrStaff, require
   }
 });
 
-router.delete('/api/admin/hr/documents/:docId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.delete('/api/admin/hr/documents/:docId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr_documents'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {

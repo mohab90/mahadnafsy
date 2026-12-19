@@ -13,7 +13,8 @@ const { dateOnlyInTimeZone, cairoYearMonth, cairoToday } = require('../../lib/da
 const { toNumbers } = require('../../lib/mappers');
 const { readDeviceSheet } = require('../../lib/attendanceSheet');
 const { importAttendanceMonth } = require('../../lib/attendanceImport');
-const { freeDaysFor } = require('../../lib/attendancePolicy');
+const { freeDaysFor, normalizePolicy } = require('../../lib/attendancePolicy');
+const { closedMonthRefusal } = require('../../lib/payrollMonthLock');
 const { departmentOf, lecturerOffPayroll, LECTURER_ROLES } = require('../../lib/staffDepartment');
 const { leaveBalances } = require('../../lib/leaveBalance');
 const { writeAuditEvent } = require('../../lib/auditTrail');
@@ -70,7 +71,7 @@ const clockMinutes = value => {
   return hours * 60 + minutes;
 };
 
-router.get('/api/admin/hr/payroll', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/payroll', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const [runs] = await pool.query(`
       SELECT pr.*,
@@ -89,7 +90,7 @@ router.get('/api/admin/hr/payroll', requireAuth, requireAdminOrStaff, requirePer
 });
 
 // POST /api/admin/hr/payroll/calculate — calculate payroll for a month
-router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff, requirePermission('manage_payroll'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -550,7 +551,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
 });
 
 // GET /api/admin/hr/payroll/:runId — get payroll run with items
-router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const { runId } = req.params;
     const [[run]] = await pool.query(
@@ -609,7 +610,7 @@ router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, req
 });
 
 // PUT /api/admin/hr/payroll/:runId/status — approve/pay/cancel run
-router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'manage_financial'), async (req, res) => {
+router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_payroll', 'pay_salaries'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   let boxLock = null;
@@ -618,8 +619,8 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
     const { status } = req.body;
     const allowed = ['APPROVED','PAID','CANCELLED','CALCULATED'];
     if (!allowed.includes(status)) return res.status(400).json({ error: 'Invalid status' });
-    const canManageHr = Boolean(req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'manage_hr')));
-    const canManageFinance = Boolean(req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'manage_financial')));
+    const canManageHr = Boolean(req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'manage_payroll')));
+    const canManageFinance = Boolean(req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'pay_salaries')));
     if (['APPROVED', 'PAID'].includes(status) && !canManageFinance) {
       return res.status(403).json({ error: 'اعتماد أو صرف الرواتب يتطلب صلاحية الإدارة المالية' });
     }
@@ -819,7 +820,7 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
 });
 
 // PUT /api/admin/hr/payroll/items/:itemId — override payroll item
-router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrStaff, requirePermission('manage_payroll'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -954,7 +955,7 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
 // company policy (lib/attendanceSheet.js → lib/attendanceImport.js →
 // lib/attendancePolicy.js). Body: { fileBase64, filename, month: 'YYYY-MM',
 // dryRun }. dryRun returns the report and every judged day without writing.
-router.post('/api/admin/hr/attendance/import-sheet', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/attendance/import-sheet', requireAuth, requireAdminOrStaff, requirePermission('manage_attendance'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -995,7 +996,7 @@ router.post('/api/admin/hr/attendance/import-sheet', requireAuth, requireAdminOr
 // POST /api/admin/hr/attendance/import — import attendance from CSV text
 // Expects body: { csv: "...", month, year, filename }
 // CSV format: employee_id OR name, date, check_in, check_out
-router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff, requirePermission('manage_attendance'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -1011,6 +1012,9 @@ router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff,
     if (m < 1 || m > 12 || y < 2000 || y > 2100) {
       return res.status(400).json({ error: 'Invalid attendance month or year' });
     }
+    // A month whose payroll is approved or paid is closed (lib/payrollMonthLock.js).
+    const monthClosed = await closedMonthRefusal(pool, req.tenantId, `${y}-${String(m).padStart(2, '0')}-01`);
+    if (monthClosed) return res.status(409).json(monthClosed);
 
     // Create import batch
     const batchId = require('crypto').randomUUID();
@@ -1145,7 +1149,8 @@ router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff,
         }
         const expectedStart = schedule
           ? clockMinutes(schedule.start_time) + Number(schedule.grace_minutes || 0)
-          : 9 * 60 + Number(policy.grace_minutes || 0);
+          // The company's working day (lib/attendancePolicy.js), as the sheet import and a manual entry judge it — not 9:00 (19 Dec 2026).
+          : normalizePolicy(policy).start;
         const actualStart = clockMinutes(checkIn);
         if (actualStart > expectedStart) lateMins = actualStart - expectedStart;
       }

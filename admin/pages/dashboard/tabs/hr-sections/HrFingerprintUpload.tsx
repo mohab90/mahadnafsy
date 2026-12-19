@@ -21,6 +21,8 @@ type Report = {
   employees: EmployeeSummary[];
   unmatched: { bioNo: string | null; name: string | null; punches: number }[];
   notOnDevice?: { staffId: string; name: string }[];
+  monthClosed?: { error: string };
+  noPunchAllMonth?: { staffId: string; name: string; biometricNo: string }[];
   punchesRead: number; rowsRead: number; skipped: { outsideMonth: number; unreadable: number };
   policy: { start: string; end: string };
   days?: { staffId: string; name: string; days: Day[] }[];
@@ -97,6 +99,7 @@ export default function HrFingerprintUpload({ month: initialMonth, notify, onClo
               {report.skipped.outsideMonth > 0 && <span className="rounded-full bg-gray-100 px-2.5 py-1">{report.skipped.outsideMonth} بصمة من شهر تاني اتجاهلت</span>}
               {report.skipped.unreadable > 0 && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-800">{report.skipped.unreadable} سطر وقته مش مقروء</span>}
             </div>
+            {report.monthClosed && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-800">{report.monthClosed.error}</div>}
             {report.unmatched.length > 0 && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 <b>أرقام في الشيت مش متسجلة لأي موظف</b> — سجّلها في «الرواتب والبصمة والتارجت» وارفع تاني:
@@ -104,6 +107,15 @@ export default function HrFingerprintUpload({ month: initialMonth, notify, onClo
                   {report.unmatched.slice(0, 30).map(u => (
                     <span key={`${u.bioNo}|${u.name}`} className="rounded-full bg-white px-2 py-0.5">{u.bioNo ? `رقم ${u.bioNo}` : ''}{u.name ? ` ${u.name}` : ''} · {u.punches} بصمة</span>
                   ))}
+                </div>
+              </div>
+            )}
+            {(report.noPunchAllMonth?.length ?? 0) > 0 && (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                <b>ليهم رقم بصمة ومفيش ولا بصمة ليهم في الشيت كله ({report.noPunchAllMonth?.length})</b> — مش اتسجلوا غياب، لأن شهر فاضي كله غالبًا جهاز تاني أو رقم غلط مش غياب حقيقي.
+                راجع كل واحد: لو مش بيبصم علّم «من غير بصمة» في ملفه، لو رقمه غلط صلّحه وارفع تاني، ولو غاب فعلًا سجّل الغياب بإيدك.
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {report.noPunchAllMonth?.slice(0, 40).map(person => <span key={person.staffId} className="rounded-full bg-white px-2 py-0.5">{person.name} · رقم {person.biometricNo}</span>)}
                 </div>
               </div>
             )}
@@ -167,7 +179,7 @@ export default function HrFingerprintUpload({ month: initialMonth, notify, onClo
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-slate-700 py-2 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-40">
             {busy === 'preview' ? <Loader2 size={15} className="animate-spin" /> : <FileSpreadsheet size={15} />} معاينة الحساب
           </button>
-          <button type="button" onClick={() => send(false)} disabled={!report || busy !== null}
+          <button type="button" onClick={() => send(false)} disabled={!report || Boolean(report.monthClosed) || busy !== null}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-40">
             {busy === 'apply' ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} اعتماد وتسجيل الشهر
           </button>

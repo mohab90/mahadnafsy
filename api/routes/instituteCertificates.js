@@ -218,7 +218,7 @@ router.get('/api/admin/institute-certificates/layout', ...printers, async (req, 
   } catch (e) { logger.error('[institute-certificates/layout]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.put('/api/admin/institute-certificates/layout', ...desk, async (req, res) => {
+router.put('/api/admin/institute-certificates/layout', requireAuth, requireAdminOrStaff, requirePermission('issue_certificates'), async (req, res) => {
   try {
     const body = req.body || {};
     for (const key of ['nameTop', 'courseTop', 'hoursTop', 'codeTop']) {
@@ -268,7 +268,7 @@ router.get('/api/admin/institute-certificates/client/:subscriberId/items', ...de
 });
 
 // Issued by hand: the same function as the hourly sweep, minus its payment rule when the desk says so (force) — the desk answers for it.
-router.post('/api/admin/institute-certificates', ...desk, async (req, res) => {
+router.post('/api/admin/institute-certificates', requireAuth, requireAdminOrStaff, requirePermission('issue_certificates'), async (req, res) => {
   try {
     const subscriberId = String(req.body?.subscriberId || '').trim();
     const courseId = String(req.body?.courseId || '').trim();
@@ -319,7 +319,7 @@ router.post('/api/admin/institute-certificates', ...desk, async (req, res) => {
 });
 
 // «ترجمة الأسماء الناقصة» (25 Nov 2026): an English name made now for the clients given (or every certificate holder) who have none — AI, else the table.
-router.post('/api/admin/certificate-names/auto', ...desk, async (req, res) => {
+router.post('/api/admin/certificate-names/auto', requireAuth, requireAdminOrStaff, requirePermission('issue_certificates'), async (req, res) => {
   try {
     const ids = Array.isArray(req.body?.subscriberIds) ? req.body.subscriberIds : null;
     res.json({ ok: true, filled: await fillAutoEnglishNames(pool, { tenantId: req.tenantId, subscriberIds: ids, limit: 200 }) });
@@ -327,7 +327,7 @@ router.post('/api/admin/certificate-names/auto', ...desk, async (req, res) => {
 });
 
 // «تحديث القائمة»: the hourly sweep, now.
-router.post('/api/admin/institute-certificates/sync', ...desk, async (req, res) => {
+router.post('/api/admin/institute-certificates/sync', requireAuth, requireAdminOrStaff, requirePermission('issue_certificates'), async (req, res) => {
   try {
     // A big backlog outlives the request (45 s on 40,000 payments, answered «timed out» while it went on): after 20 s it is told as running, and goes on.
     let timer;
@@ -345,7 +345,7 @@ router.post('/api/admin/institute-certificates/sync', ...desk, async (req, res) 
 // request and payment screen of the client, and every other student of the course, asked for
 // it again. A name the system guessed counts as none. Where the file or the course already has
 // one, the change stays this certificate's.
-router.put('/api/admin/institute-certificates/:id/edit', ...desk, async (req, res) => {
+router.put('/api/admin/institute-certificates/:id/edit', requireAuth, requireAdminOrStaff, requirePermission('issue_certificates'), async (req, res) => {
   const field = (key, max) => {
     const text = String(req.body?.[key] ?? '').replace(/\s+/g, ' ').trim();
     return text ? text.slice(0, max) : null;
@@ -396,7 +396,7 @@ router.put('/api/admin/institute-certificates/:id/edit', ...desk, async (req, re
 });
 
 // «العنوان والمحافظة», kept before it is shipped: «في الشحن» then asks for nothing (29 Nov 2026).
-router.patch('/api/admin/institute-certificates/:id/address', ...desk, async (req, res) => {
+router.patch('/api/admin/institute-certificates/:id/address', requireAuth, requireAdminOrStaff, requirePermission('issue_certificates'), async (req, res) => {
   try {
     const checked = checkAddress(req.body, dateOnlyInTimeZone());
     if (!checked.ok) return res.status(400).json({ error: checked.error, code: checked.code });
@@ -407,7 +407,7 @@ router.patch('/api/admin/institute-certificates/:id/address', ...desk, async (re
   } catch (e) { logger.error('[institute-certificates/address]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
-router.patch('/api/admin/institute-certificates/:id/status', ...desk, async (req, res) => {
+router.patch('/api/admin/institute-certificates/:id/status', requireAuth, requireAdminOrStaff, requirePermission('issue_certificates'), async (req, res) => {
   const status = String(req.body?.status || '').toUpperCase();
   if (!DELIVERY_STAGES.includes(status)) return res.status(400).json({ error: 'حالة غير معروفة' });
   const conn = await pool.getConnection();

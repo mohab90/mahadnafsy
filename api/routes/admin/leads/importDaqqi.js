@@ -27,7 +27,7 @@ const { assertReferenceFree } = require('../../../lib/transactionReference');
 
 const router = Router();
 
-router.post('/api/admin/import/daqqi', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), requirePermission('manage_payments'), async (req, res) => {
+router.post('/api/admin/import/daqqi', requireAuth, requireAdminOrStaff, requirePermission('import_leads'), requirePermission('manage_payments'), async (req, res) => {
   try {
     // Desk work: a rep or a collection officer edits their own leads, not the pool.
     if ((isSalesJob(req.staffRecord?.role) || isCollectionJob(req.staffRecord?.role))) return res.status(403).json({ error: 'غير مصرح' });

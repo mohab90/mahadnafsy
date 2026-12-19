@@ -111,7 +111,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   byCategory     the whole scope's amounts by category label and currency, whatever the filters — the category cards
  * The scope is the list route's: the account's financial scope and ?branch=; an account that sees only its own clients' money sees no expenses.
  */
-router.get('/api/admin/expenses/page', requireAuth, requireAdminOrStaff, requireAnyPermission('view_financial', 'branch_books'), async (req, res) => {
+router.get('/api/admin/expenses/page', requireAuth, requireAdminOrStaff, requireAnyPermission('view_expenses', 'branch_books'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
     if (scope.kind === 'assigned_cs' || scope.kind === 'assigned_sales' || scope.kind === 'assigned_both') return res.json({ rows: [], total: 0, filteredTotals: [], byCategory: [] });
@@ -168,7 +168,7 @@ router.get('/api/admin/expenses/page', requireAuth, requireAdminOrStaff, require
   }
 });
 
-router.get('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermission('view_expenses'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null, allowAssigned: true });
     // Staff who see their own clients' money see no expenses — none is a
@@ -218,7 +218,7 @@ async function savedExpenseAnswer(db, tenantId, key) {
   };
 }
 
-router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePermission('manage_expenses'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   let boxLock = null;
@@ -301,7 +301,7 @@ router.post('/api/admin/expenses', requireAuth, requireAdminOrStaff, requirePerm
   } finally { await releaseBoxLock(conn, boxLock); conn.release(); }
 });
 
-router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_expenses'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   let boxLock = null;
@@ -388,7 +388,7 @@ router.patch('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requir
   } finally { await releaseBoxLock(conn, boxLock); conn.release(); }
 });
 
-router.delete('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireMoneyDeleteRight, async (req, res) => {
+router.delete('/api/admin/expenses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_expenses'), requireMoneyDeleteRight, async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -838,7 +838,7 @@ router.patch('/api/admin/join-us/:id', requireAuth, requireAdminOrStaff, require
   }
 });
 
-router.delete('/api/admin/join-us/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_join_us'), async (req, res) => {
+router.delete('/api/admin/join-us/:id', requireAuth, requireAdminOrStaff, requirePermission('remove_join_us'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();

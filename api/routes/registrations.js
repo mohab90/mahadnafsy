@@ -111,7 +111,7 @@ async function leadIdentitiesAmong(tenantId, phones, emails) {
   return found;
 }
 
-router.get('/api/admin/registrations', requireAuth, requireAdminOrStaff, requirePermission('view_leads'), async (req, res) => {
+router.get('/api/admin/registrations', requireAuth, requireAdminOrStaff, requirePermission('view_registrations'), async (req, res) => {
   try {
     const tenantId = req.tenantId;
     const [usersResult, subsResult, staffResult] = await Promise.all([
@@ -185,7 +185,7 @@ router.get('/api/admin/registrations', requireAuth, requireAdminOrStaff, require
   }
 });
 
-router.post('/api/admin/registrations/:userId/convert-online', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/registrations/:userId/convert-online', requireAuth, requireAdminOrStaff, requirePermission('manage_registrations'), async (req, res) => {
   // A customer added from a collection account waits for the manager to see
   // the money (lib/subscriberRequests.js); this makes one with none.
   if (isCollectionJob(req.staffRecord?.role)) {
@@ -290,7 +290,7 @@ router.post('/api/admin/registrations/:userId/convert-online', requireAuth, requ
   }
 });
 
-router.post('/api/admin/registrations/:userId/convert-lead', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/registrations/:userId/convert-lead', requireAuth, requireAdminOrStaff, requirePermission('manage_registrations'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const tenantId = req.tenantId;
@@ -342,7 +342,7 @@ router.post('/api/admin/registrations/:userId/convert-lead', requireAuth, requir
 // (spam signups, wrong numbers, duplicates typed twice). Re-checks it is
 // still untriaged under the same rules as the list query before deleting —
 // never delete a users row that a lead or subscriber now depends on.
-router.delete('/api/admin/registrations/:userId', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), async (req, res) => {
+router.delete('/api/admin/registrations/:userId', requireAuth, requireAdminOrStaff, requirePermission('manage_registrations'), async (req, res) => {
   try {
     const tenantId = req.tenantId;
     const { userId } = req.params;

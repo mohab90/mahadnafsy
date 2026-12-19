@@ -39,7 +39,7 @@ router.get('/api/admin/course-enrollment-stats', requireAuth, requireAdminOrStaf
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/course-enrollment-stats]', e.message); sendRouteError(res, e); }
 });
 
-router.get('/api/admin/finance/rep-commissions', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/finance/rep-commissions', requireAuth, requireAdminOrStaff, requirePermission('view_team_dues'), async (req, res) => {
   try {
     const month = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
     const from = String(req.query.from || ''); const to = String(req.query.to || req.query.from || '');

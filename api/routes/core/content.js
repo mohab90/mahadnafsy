@@ -363,7 +363,7 @@ router.post('/api/admin/subscribers/:id/currency', requireAuth, requireAdminOrSt
 // the next instalment recorded against the course grants it again through the
 // ordinary payment path, which is the right answer when non-payment was the
 // reason it closed.
-router.post('/api/admin/subscribers/:id/course-access', requireAuth, requireAdminOrStaff, requirePermission('manage_subscribers'), async (req, res) => {
+router.post('/api/admin/subscribers/:id/course-access', requireAuth, requireAdminOrStaff, requirePermission('grant_course_access'), async (req, res) => {
   // Collection used to be one of the two desks this was for; the owner took
   // course access off collection altogether (28 Sep).
   if (refuseCollection(req, res, 'قفل وفتح الكورسات مش من شغل التحصيل')) return;

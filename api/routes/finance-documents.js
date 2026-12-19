@@ -57,7 +57,7 @@ router.get('/api/admin/finance/documents', ...view, async (req, res) => {
   }
 });
 
-router.get('/api/admin/finance/ar-aging', ...view, async (req, res) => {
+router.get('/api/admin/finance/ar-aging', requireAuth, requireAdminOrStaff, requirePermission('view_receivables'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
     const params = [req.tenantId];
@@ -121,7 +121,7 @@ router.get('/api/admin/finance/ar-aging', ...view, async (req, res) => {
   }
 });
 
-router.get('/api/admin/finance/audit-package', ...view, bulkOperationLimiter, async (req, res) => {
+router.get('/api/admin/finance/audit-package', requireAuth, requireAdminOrStaff, requirePermission('view_profit_reports'), bulkOperationLimiter, async (req, res) => {
   try {
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });
     const range = dateRange(req.query);

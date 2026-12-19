@@ -20,7 +20,7 @@ const validSheetId = (value) => /^[A-Za-z0-9_-]{20,120}$/.test(String(value || '
 const validGid = (value) => value == null || value === '' || /^\d{1,20}$/.test(String(value));
 
 // POST /api/admin/leads/gsheet-test — test if a sheet is accessible and return column headers
-router.post('/api/admin/leads/gsheet-test', requireAuth, requireAdmin, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/leads/gsheet-test', requireAuth, requireAdmin, requirePermission('import_leads'), async (req, res) => {
   const { sheetId, gid } = req.body || {};
   if (!validSheetId(sheetId) || !validGid(gid)) return res.status(400).json({ error: 'Invalid sheetId or gid' });
   try {
@@ -43,7 +43,7 @@ router.post('/api/admin/leads/gsheet-test', requireAuth, requireAdmin, requirePe
 
 // POST /api/admin/leads/gsheet-sync
 // body: { sheetId, gid, autoAssign: 'rr'|'least'|'none' }
-router.post('/api/admin/leads/gsheet-sync', requireAuth, requireAdmin, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/leads/gsheet-sync', requireAuth, requireAdmin, requirePermission('import_leads'), async (req, res) => {
   const { sheetId, gid, autoAssign = 'rr' } = req.body || {};
   if (!validSheetId(sheetId) || !validGid(gid)) return res.status(400).json({ error: 'Invalid sheetId or gid' });
   if (!['rr', 'least', 'none'].includes(autoAssign)) return res.status(400).json({ error: 'Invalid autoAssign mode' });
@@ -211,7 +211,7 @@ router.get('/api/admin/leads/gsheet-leads', requireAuth, requireAdmin, requirePe
 // off the list, and with deleteLeads the leads it brought in that nobody worked.
 // Taking the sheet off the list is not a deletion; taking its leads with it
 // (deleteLeads) is, and that half follows the owner's rule: «شيل من صلاحيات اي شخص غير المدير وليد وحازم ومهاب الحذف اي ما كان» (12 Oct 2026).
-router.post('/api/admin/leads/gsheet-remove', requireAuth, requireAdmin, requirePermission('manage_leads'),
+router.post('/api/admin/leads/gsheet-remove', requireAuth, requireAdmin, requirePermission('import_leads'),
   requireDeleteRightWhen(req => req.body?.deleteLeads === true), async (req, res) => {
   const sheet = sheetFromBody(req.body);
   if (!validSheetId(sheet.sheetId)) return res.status(400).json({ error: 'Invalid sheetId' });
@@ -225,7 +225,7 @@ router.post('/api/admin/leads/gsheet-remove', requireAuth, requireAdmin, require
 // POST /api/admin/leads/gsheet-check { sheetId, gid, name } — what this sheet holds and
 // where each of its rows is in the CRM, without writing anything: «في شيتات بتجيب
 // داتا ومش بتظهر نهائيا».
-router.post('/api/admin/leads/gsheet-check', requireAuth, requireAdmin, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/leads/gsheet-check', requireAuth, requireAdmin, requirePermission('import_leads'), async (req, res) => {
   const sheet = sheetFromBody(req.body);
   if (!validSheetId(sheet.sheetId)) return res.status(400).json({ error: 'Invalid sheetId' });
   try {
@@ -237,7 +237,7 @@ router.post('/api/admin/leads/gsheet-check', requireAuth, requireAdmin, requireP
 });
 
 // POST /api/admin/leads/gsheet-sync-all  — syncs all sheets from CRM settings
-router.post('/api/admin/leads/gsheet-sync-all', requireAuth, requireAdmin, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/leads/gsheet-sync-all', requireAuth, requireAdmin, requirePermission('import_leads'), async (req, res) => {
   try {
     const result = await syncAllConfiguredSheets(req.tenantId);
     res.json({ ok: true, ...result });

@@ -38,8 +38,8 @@ test('the routes it opens narrow to the branch; pay and the rest of HR stay clos
   assert.ok(hasPermission({ role: 'DAQQI_MANAGER' }, 'branch_hr') && hasPermission({ role: 'TAGAMOA_MANAGER' }, 'branch_hr'));
   assert.ok(!hasPermission({ role: 'RECEPTION_DAQQI' }, 'branch_hr'));
   const attendance = read('api/routes/hr/attendance.js');
-  for (const route of [/router\.get\('\/api\/admin\/hr\/leaves', [^\n]*requireHr\('view'\)/, /router\.post\('\/api\/admin\/hr\/leaves', [^\n]*requireHr\('manage'\)/,
-    /router\.put\('\/api\/admin\/hr\/leaves\/:id\/status', [^\n]*requireHr\('manage'\)/, /router\.post\('\/api\/admin\/hr\/attendance', [^\n]*requireHr\('manage'\)/]) {
+  for (const route of [/router\.get\('\/api\/admin\/hr\/leaves', [^\n]*requireHr\('view'\)/, /router\.post\('\/api\/admin\/hr\/leaves', [^\n]*requireHr\('manage', 'manage_leaves'\)/,
+    /router\.put\('\/api\/admin\/hr\/leaves\/:id\/status', [^\n]*requireHr\('manage', 'manage_leaves'\)/, /router\.post\('\/api\/admin\/hr\/attendance', [^\n]*requireHr\('manage', 'manage_attendance'\)/]) {
     assert.match(attendance, route);
   }
   

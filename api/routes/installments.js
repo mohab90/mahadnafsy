@@ -67,7 +67,7 @@ function requireInstallmentWritesEnabled(_req, res, next) {
 }
 
 // POST /api/admin/subscribers/:subscriberId/installment-plans — create a plan
-router.post('/api/admin/subscribers/:subscriberId/installment-plans', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+router.post('/api/admin/subscribers/:subscriberId/installment-plans', requireAuth, requireAdminOrStaff, requirePermission('manage_installments'), requireInstallmentWritesEnabled, async (req, res) => {
   try {
     const { subscriberId } = req.params;
     const { courseId, bundleId, title, totalAmount, currency, entries, notes } = req.body || {};
@@ -129,7 +129,7 @@ router.get('/api/admin/subscribers/:subscriberId/installment-plans', requireAuth
 });
 
 // POST /api/admin/installment-plans/:planId/entries/:index/pay — confirm one scheduled payment
-router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAuth, requireAdminOrStaff, requirePermission('manage_installments'), requireInstallmentWritesEnabled, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const { planId } = req.params;
@@ -338,7 +338,7 @@ router.post('/api/admin/installment-plans/:planId/entries/:index/pay', requireAu
 });
 
 // DELETE /api/admin/installment-plans/:planId — only if nothing has been paid yet
-router.delete('/api/admin/installment-plans/:planId', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+router.delete('/api/admin/installment-plans/:planId', requireAuth, requireAdminOrStaff, requirePermission('manage_installments'), requireInstallmentWritesEnabled, async (req, res) => {
   try {
     const [[plan]] = await pool.query(
       `SELECT ip.paid_count, s.branch_id, s.assigned_cs_id, s.assigned_sales_id
@@ -360,7 +360,7 @@ router.delete('/api/admin/installment-plans/:planId', requireAuth, requireAdminO
 });
 
 // PUT /api/admin/installment-plans/:planId/entries/:index {amount?, dueDate?} — one entry's amount or date changed; a paid one by the owner's powers only (10 Dec 2026).
-router.put('/api/admin/installment-plans/:planId/entries/:index', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+router.put('/api/admin/installment-plans/:planId/entries/:index', requireAuth, requireAdminOrStaff, requirePermission('manage_installments'), requireInstallmentWritesEnabled, async (req, res) => {
   const conn = await pool.getConnection();
   let open = false;
   try {
@@ -396,7 +396,7 @@ router.put('/api/admin/installment-plans/:planId/entries/:index', requireAuth, r
 });
 
 // DELETE /api/admin/installment-plans/:planId/entries/:index — remove one not-yet-paid entry
-router.delete('/api/admin/installment-plans/:planId/entries/:index', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), requireInstallmentWritesEnabled, async (req, res) => {
+router.delete('/api/admin/installment-plans/:planId/entries/:index', requireAuth, requireAdminOrStaff, requirePermission('manage_installments'), requireInstallmentWritesEnabled, async (req, res) => {
   // Read, changed and written under the plan's lock, like a payment on it (above): a payment recorded on another entry at the same moment is not overwritten by this
   // copy of the plan read before it (code review, 6 Dec 2026).
   const conn = await pool.getConnection();

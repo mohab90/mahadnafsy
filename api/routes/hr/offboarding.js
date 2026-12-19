@@ -62,7 +62,7 @@ router.get('/api/admin/hr/offboarding', requireAuth, requireAdminOrStaff, requir
   }
 });
 
-router.post('/api/admin/hr/offboarding', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/offboarding', requireAuth, requireAdminOrStaff, requirePermission('manage_offboarding'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -212,7 +212,7 @@ async function reassignWork(conn, tenantId, fromId, successor) {
   ]);
 }
 
-router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_offboarding'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {

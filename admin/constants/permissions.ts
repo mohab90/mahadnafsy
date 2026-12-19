@@ -7,6 +7,7 @@
  */
 
 import * as GENERATED from './permissionModel.generated';
+import { broadKey, expandGrid, FINE_LABELS, withPartsAfter } from './finePermissions';
 
 // ── 1. ROLES ──────────────────────────────────────────────────────────────────
 export const ROLES = GENERATED.ROLES;
@@ -58,6 +59,7 @@ export type PermissionKey = typeof PERMISSIONS[keyof typeof PERMISSIONS];
 
 // ── 4. PERMISSION LABELS (Arabic) ─────────────────────────────────────────────
 export const PERMISSION_LABELS: Record<PermissionKey, string> = {
+  ...FINE_LABELS,
   view_dashboard:          'عرض الداشبورد',
   view_leads:              'عرض الليدات (قراءة)',
   manage_leads:            'إدارة الليدات (تعديل)',
@@ -127,7 +129,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
 };
 
 // ── 5. PERMISSION CATEGORIES (for StaffProfile UI) ────────────────────────────
-export const PERMISSION_CATEGORIES: { label: string; perms: PermissionKey[] }[] = [
+const BROAD_CATEGORIES: { label: string; perms: PermissionKey[] }[] = [
   {
     label: 'الليدات (العملاء المحتملون)',
     perms: ['view_leads', 'manage_leads', 'export_leads', 'delete_leads'],
@@ -201,6 +203,10 @@ export const PERMISSION_CATEGORIES: { label: string; perms: PermissionKey[] }[] 
   },
 ];
 
+/** Every broad key is followed by its parts. */
+export const PERMISSION_CATEGORIES: { label: string; perms: PermissionKey[] }[] = BROAD_CATEGORIES.map(
+  category => ({ ...category, perms: withPartsAfter(category.perms) as PermissionKey[] }));
+
 // ── 6. ROLE DEFAULT PERMISSIONS ───────────────────────────────────────────────
 // '*' = wildcard (full access). From api/constants/permissions.js ROLE_PERMS (permissionModel.generated.ts).
 export const ROLE_DEFAULT_PERMISSIONS = GENERATED.ROLE_DEFAULT_PERMISSIONS_DATA as Record<RoleKey, PermissionKey[] | '*'>;
@@ -261,6 +267,7 @@ export function resolvePermissions(staff: {
   let perms = Array.isArray(staff.permissions) ? staff.permissions : getEffectiveRoleDefaults(staff.role);
   // A manager's ticked screen brings its own actions (api/constants/permissions.js SCREEN_ACTIONS, 25 Nov 2026).
   if (String(staff.role).toLowerCase() === 'manager' && Array.isArray(perms)) perms = withScreenActions(perms);
+  if (Array.isArray(perms)) perms = expandGrid(perms);
   // «قاعدة العملاء» is the administration's and customer service's only (api/constants/permissions.js CLIENT_DB_ROLES).
   return Array.isArray(perms) && !CLIENT_DB_ROLES.includes(String(staff.role).toLowerCase()) ? perms.filter(key => key !== 'view_client_db') : perms;
 }
@@ -291,18 +298,21 @@ export function hasPermission(
   // refuses the deletion either way (api/lib/deleteRights.js).
   if (String(permission).startsWith('delete_') && staff.canDelete === false) return false;
   // The activity log is the administration's only (3 Dec 2026) — api/constants/permissions.js ADMINISTRATION_ONLY_KEYS.
-  if (permission === 'view_activity') return ['admin', 'manager'].includes(String(staff.role || '').toLowerCase());
+  if (permission === 'view_activity' || permission === 'correct_payments') return ['admin', 'manager'].includes(String(staff.role || '').toLowerCase());
+  if ((permission === 'manage_ai_settings' || permission === 'delete_leads') && !['admin', 'manager'].includes(String(staff.role || '').toLowerCase())) return false;
   if (holdsEverything(staff)) return true;
+  // A branch's own HR and books: a branch manager's, and nobody else's (19 Dec 2026, api/constants/permissions.js BRANCH_ONLY_KEYS).
+  if (permission === 'branch_hr' || permission === 'branch_books') return ['daqqi_manager', 'tagamoa_manager'].includes(String(staff.role || '').toLowerCase());
   // A branch manager runs their branch's HR whatever their grid says — the API's
   // hasPermission holds the same line (a grid saved before branch_hr existed has no box for it).
   if (['daqqi_manager', 'tagamoa_manager'].includes(String(staff.role || '').toLowerCase())) {
-    if (permission === 'branch_hr' || permission === 'branch_books') return true;
+    const broad = broadKey(permission);
     // Their branch's HR only — the institute-wide HR boxes do not apply to them.
-    if (permission === 'view_hr' || permission === 'manage_hr') return false;
+    if (broad === 'view_hr' || broad === 'manage_hr') return false;
     // The accounts and the approval of transfers are not a branch manager's (22 Nov 2026); his branch's books are (branch_books).
-    if (permission === 'view_financial' || permission === 'confirm_transfers') return false;
+    if (broad === 'view_financial' || permission === 'confirm_transfers') return false;
     // The consultations (online only) and the activity log are not a branch manager's (26 Nov 2026) — the API holds the same line.
-    if (permission === 'view_consultations' || permission === 'manage_consultations') return false;
+    if (broad === 'view_consultations' || broad === 'manage_consultations') return false;
   }
   // The API holds the same line: customer service confirms transfers whatever its saved grid says.
   if (permission === 'confirm_transfers' && String(staff.role || '').toLowerCase() === 'support') return true;
@@ -329,5 +339,5 @@ export function canUseChannel(
 export function getDefaultPermsArray(role: string): PermissionKey[] {
   const def = ROLE_DEFAULT_PERMISSIONS[role as RoleKey];
   if (!def || def === '*') return Object.values(PERMISSIONS) as PermissionKey[];
-  return def as PermissionKey[];
+  return expandGrid(def as PermissionKey[]);
 }

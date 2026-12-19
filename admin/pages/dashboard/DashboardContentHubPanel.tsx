@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { CONTENT_HUB_ACTIONS, CONTENT_HUB_TABS } from './contentHubConfig';
 import type { TabKey } from './navigation';
+import { useAccess } from '../../hooks/useAccess';
 
 type Props = {
   contentHubSubTab: TabKey;
@@ -22,7 +23,10 @@ export function DashboardContentHubPanel({
   setActiveTab,
 }: Props) {
   const navigate = useNavigate();
-  const current = CONTENT_HUB_TABS.find(tab => tab.key === contentHubSubTab);
+  const { canOpenTab } = useAccess();
+  // Only the pages this account may edit (tabPermissionMap.ts).
+  const pages = CONTENT_HUB_TABS.filter(tab => canOpenTab(tab.key));
+  const current = pages.find(tab => tab.key === contentHubSubTab);
 
   const open = (key: TabKey) => {
     setContentHubSubTab(key);
@@ -55,7 +59,7 @@ export function DashboardContentHubPanel({
             onChange={event => open(event.target.value as TabKey)}
             className="rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-sm font-bold text-gray-700 focus:border-primary-400 focus:outline-none"
           >
-            {CONTENT_HUB_TABS.map(tab => <option key={tab.key} value={tab.key}>{tab.label}</option>)}
+            {pages.map(tab => <option key={tab.key} value={tab.key}>{tab.label}</option>)}
           </select>
         </label>
       </div>
@@ -75,7 +79,7 @@ export function DashboardContentHubPanel({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {CONTENT_HUB_TABS.map((tab, index) => {
+        {pages.map((tab, index) => {
           const Icon = tab.icon;
           const featured = index === 0;
           return (
@@ -110,7 +114,7 @@ export function DashboardContentHubPanel({
       <div>
         <p className="mb-2 text-xs font-bold text-gray-400">ليها شاشات خاصة بيها</p>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {CONTENT_HUB_ACTIONS.map(action => (
+          {CONTENT_HUB_ACTIONS.filter(action => canOpenTab(action.key)).map(action => (
             <button
               key={action.key}
               type="button"

@@ -279,7 +279,7 @@ router.get('/api/admin/daqqi-rounds/for-booking', requireAuth, requireAdminOrSta
 // first or second lecture. From the third lecture a round leaves the list (8
 // Oct 2026: «اول ما يوصل الكورس للمحاضرة التالته تختفي من عند السيلز»). The
 // schedule alone: no attendee, no money.
-router.get('/api/admin/daqqi-rounds/sales-schedule', requireAuth, requireAdminOrStaff, requirePermission('view_leads'), async (req, res) => {
+router.get('/api/admin/daqqi-rounds/sales-schedule', requireAuth, requireAdminOrStaff, requirePermission('view_sales_schedule'), async (req, res) => {
   try {
     // A branch's own desk (its reception and manager hold view_leads too) sees its own branch's schedule.
     const own = roundsScopeSql(req, 'r');
@@ -403,7 +403,7 @@ router.get('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requireP
   }
 });
 
-router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), async (req, res) => {
+router.post('/api/admin/daqqi-rounds', requireAuth, requireAdminOrStaff, requirePermission('manage_rounds'), async (req, res) => {
   const role = (req.staffRecord?.role || '').toUpperCase();
   const allowedRoles = new Set(['MANAGER', 'ADMIN', ...BRANCH_ROLES]);
   if (req.staffRecord && !req.isSuperAdmin && !allowedRoles.has(role)) {
@@ -869,7 +869,7 @@ router.get('/api/admin/daqqi-rounds/:roundId/attendance', requireAuth, requireAd
   }
 });
 
-router.post('/api/admin/daqqi-rounds/:roundId/attendance', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
+router.post('/api/admin/daqqi-rounds/:roundId/attendance', requireAuth, requireAdminOrStaff, requirePermission('take_attendance'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
   const subscriberId = String(req.body?.subscriberId || '').trim();
   if (!subscriberId) return res.status(400).json({ error: 'subscriberId is required' });
   const conn = await pool.getConnection();
@@ -900,7 +900,7 @@ router.post('/api/admin/daqqi-rounds/:roundId/attendance', requireAuth, requireA
 // corrections were to remove the person from the round or to edit the database,
 // so a wrong tap stayed in the attendance report, the statistics and anything
 // that reads attended_lectures.
-router.delete('/api/admin/daqqi-rounds/:roundId/attendance/:subscriberId/:sessionNumber', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
+router.delete('/api/admin/daqqi-rounds/:roundId/attendance/:subscriberId/:sessionNumber', requireAuth, requireAdminOrStaff, requirePermission('take_attendance'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
   const sessionNumber = Number(req.params.sessionNumber);
   const conn = await pool.getConnection();
   try {
@@ -919,7 +919,7 @@ router.delete('/api/admin/daqqi-rounds/:roundId/attendance/:subscriberId/:sessio
 });
 
 
-router.post('/api/admin/daqqi-rounds/transfer-attendee', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(req => req.body?.fromRoundId, req => req.body?.toRoundId), async (req, res) => {
+router.post('/api/admin/daqqi-rounds/transfer-attendee', requireAuth, requireAdminOrStaff, requirePermission('manage_rounds'), requireDaqqiAccess, roundInReach(req => req.body?.fromRoundId, req => req.body?.toRoundId), async (req, res) => {
   const { subscriberId, fromRoundId, toRoundId } = req.body || {};
   if (!subscriberId || !fromRoundId || !toRoundId || fromRoundId === toRoundId) {
     return res.status(400).json({ error: 'Valid subscriberId, fromRoundId and toRoundId are required' });
@@ -991,7 +991,7 @@ router.post('/api/admin/daqqi-rounds/transfer-attendee', requireAuth, requireAdm
 // which rebuilds every attendee row from what that screen last loaded — so a
 // client another desk had seated a minute earlier, and not yet on this screen,
 // was deleted by the save. Seating the same client twice is a no-op, not an error.
-router.post('/api/admin/daqqi-rounds/:roundId/attendees', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
+router.post('/api/admin/daqqi-rounds/:roundId/attendees', requireAuth, requireAdminOrStaff, requirePermission('manage_rounds'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
   const subscriberId = String(req.body?.subscriberId || '').trim();
   if (!subscriberId) return res.status(400).json({ error: 'subscriberId is required' });
   const conn = await pool.getConnection();
@@ -1023,7 +1023,7 @@ router.post('/api/admin/daqqi-rounds/:roundId/attendees', requireAuth, requireAd
 // and rounds saved before start_date was required could not pass, so removing
 // a client from one of them was refused for a reason that had nothing to do
 // with the client.
-router.delete('/api/admin/daqqi-rounds/:roundId/attendees/:subscriberId', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
+router.delete('/api/admin/daqqi-rounds/:roundId/attendees/:subscriberId', requireAuth, requireAdminOrStaff, requirePermission('manage_rounds'), requireDaqqiAccess, roundInReach(fromParam('roundId')), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -1110,7 +1110,7 @@ router.delete('/api/admin/daqqi-rounds/:id', requireAuth, requireSuperAdmin, req
 });
 
 // ── Attendance report: all rounds (or filtered by status) with per-attendee stats ──
-router.get('/api/admin/daqqi/attendance-report', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, async (req, res) => {
+router.get('/api/admin/daqqi/attendance-report', requireAuth, requireAdminOrStaff, requirePermission('view_attendance_reports'), requireDaqqiAccess, async (req, res) => {
   try {
     const { status } = req.query; // 'active' | 'finished' | '' (all)
     const statusFilter = status && ['NEW','ACTIVE','FINISHED'].includes(String(status).toUpperCase())
@@ -1175,7 +1175,7 @@ router.get('/api/admin/daqqi/attendance-report', requireAuth, requireAdminOrStaf
 });
 
 // ── Attendance CSV export ──
-router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, bulkOperationLimiter, async (req, res) => {
+router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaff, requirePermission('view_attendance_reports'), requireDaqqiAccess, bulkOperationLimiter, async (req, res) => {
   try {
     const { status } = req.query;
     const statusFilter = status && ['NEW','ACTIVE','FINISHED'].includes(String(status).toUpperCase())
@@ -1233,7 +1233,7 @@ router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaf
 });
 
 // ── Monthly attendance report — aggregate rounds by month ──
-router.get('/api/admin/daqqi/attendance-monthly', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, hideRevenueFromSupport(['months.*.revenue', 'totals.revenue']), async (req, res) => {
+router.get('/api/admin/daqqi/attendance-monthly', requireAuth, requireAdminOrStaff, requirePermission('view_attendance_reports'), requireDaqqiAccess, hideRevenueFromSupport(['months.*.revenue', 'totals.revenue']), async (req, res) => {
   try {
     const months = Math.min(24, Math.max(1, Number(req.query.months) || 12));
 

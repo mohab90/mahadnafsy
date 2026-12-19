@@ -36,7 +36,7 @@ router.get('/api/admin/leads/duplicates', requireAuth, requireAdmin, requirePerm
   } catch (e) { logger.error('[lead-duplicates]', e.message); sendRouteError(res, e); }
 });
 
-router.post('/api/admin/leads/merge', requireAuth, requireAdmin, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/leads/merge', requireAuth, requireAdmin, requirePermission('merge_leads'), async (req, res) => {
   try {
     const result = await mergeLeads({
       tenantId: req.tenantId,
@@ -58,7 +58,7 @@ router.get('/api/admin/leads/merge-history', requireAuth, requireAdmin, requireP
   } catch (e) { logger.error('[lead-merge-history]', e.message); sendRouteError(res, e); }
 });
 
-router.post('/api/admin/leads/unmerge', requireAuth, requireAdmin, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/leads/unmerge', requireAuth, requireAdmin, requirePermission('merge_leads'), async (req, res) => {
   try {
     const result = await unmergeLead({
       tenantId: req.tenantId,
@@ -119,7 +119,7 @@ router.post('/api/admin/leads/dedup-cleanup', requireAuth, requireAdmin, require
 // with no way to put it away short of editing each lead. Nothing is deleted:
 // the rows keep every field, their previous source is kept in
 // crm_json.archivedFromSource, and they stay distributable from the archive tab.
-router.post('/api/admin/leads/move-to-archive', requireAuth, requireAdmin, requirePermission('manage_leads'), bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/leads/move-to-archive', requireAuth, requireAdmin, requirePermission('archive_leads'), bulkOperationLimiter, async (req, res) => {
   try {
     const { createdBefore, dryRun } = req.body || {};
     if (createdBefore != null && createdBefore !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(createdBefore))) {

@@ -285,7 +285,7 @@ router.get('/api/admin/export/leads', requireAuth, requireAdminOrStaff, requireP
 });
 
 // GET /api/admin/export/payments?dateFrom=&dateTo=&status=&branch= — every payment as CSV (all of them, or the Cairo days asked for), in the pounds the books count
-router.get('/api/admin/export/payments', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), bulkOperationLimiter, async (req, res) => {
+router.get('/api/admin/export/payments', requireAuth, requireAdminOrStaff, requirePermission('export_financials'), bulkOperationLimiter, async (req, res) => {
   try {
     const { dateFrom, dateTo, status } = req.query;
     const scope = resolveFinancialScope(req, { requestedBranch: req.query.branch || null });

@@ -111,7 +111,7 @@ test('Daqqi import requires both CRM and financial authority', () => {
   const admin = leadsRouteSource();
   assert.match(
     admin,
-    /\/api\/admin\/import\/daqqi'[\s\S]{0,250}requirePermission\('manage_leads'\)[\s\S]{0,120}requirePermission\('manage_payments'\)/,
+    /\/api\/admin\/import\/daqqi'[\s\S]{0,250}requirePermission\('import_leads'\)[\s\S]{0,120}requirePermission\('manage_payments'\)/,
   );
 });
 

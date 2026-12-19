@@ -31,6 +31,7 @@ export function BoxesReportPanel({ branch, useReport = useBoxesReport }: { branc
 
   const balances = report?.balances || null;
   const canManage = Boolean(balances?.canManage);
+  const canWithdraw = Boolean(balances?.canWithdraw);
   const { busy, send, askNote, editBox, resetBox, removeBox, editTotal, resetAll } = useBoxActions({ balances, load, setError, setInfo });
 
   return (
@@ -99,7 +100,7 @@ export function BoxesReportPanel({ branch, useReport = useBoxesReport }: { branc
       ) : !report?.boxes.length ? (
         <div className="rounded-xl border border-dashed border-gray-200 p-8 text-center text-sm text-gray-400">مفيش فلوس دخلت أي خزنة في آخر 30 يوم.</div>
       ) : (
-        <BoxesTable report={report} balances={balances} canManage={canManage} busy={busy}
+        <BoxesTable report={report} balances={balances} canManage={canManage} canWithdraw={canWithdraw} busy={busy}
           onStatement={setStatement} onEdit={editBox} onWithdraw={setWithdrawing} onMerge={box => { setMerging(box); setMergeTarget(''); }}
           onReset={resetBox} onRemove={removeBox} />
       )}
@@ -138,8 +139,8 @@ export function BoxesReportPanel({ branch, useReport = useBoxesReport }: { branc
           </div>
         </Modal>
       )}
-      {balances && <PartnerWithdrawalsTable canManage={canManage} refreshKey={refreshKey} onChanged={load} />}
-      {balances && <PaymobSettlementsPanel canManage={canManage} onChanged={() => { load(); setRefreshKey(key => key + 1); }} />}
+      {balances && <PartnerWithdrawalsTable canManage={canWithdraw} refreshKey={refreshKey} onChanged={load} />}
+      {balances && <PaymobSettlementsPanel canManage={Boolean(balances.canReconcile)} onChanged={() => { load(); setRefreshKey(key => key + 1); }} />}
 
       {balances && events.length > 0 && (
         <div className="rounded-2xl border border-gray-200 bg-white">

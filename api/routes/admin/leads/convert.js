@@ -92,7 +92,7 @@ router.get('/api/admin/leads/:id/timeline', requireAuth, requireAdminOrStaff, re
 // ══════════════════════════════════════════════════════════════════════════════
 // POST /api/admin/leads/:id/convert — تحويل ليد إلى مشترك تلقائياً
 // ══════════════════════════════════════════════════════════════════════════════
-router.post('/api/admin/leads/:id/convert', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/leads/:id/convert', requireAuth, requireAdminOrStaff, requirePermission('convert_leads'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {

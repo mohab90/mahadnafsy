@@ -1,4 +1,5 @@
 'use strict';
+const { closedMonthsAmong } = require('./payrollMonthLock');
 
 // The institute's official holidays (13 Dec 2026, the owner, decision 4): «احنا الاجازات الجمعه فقط من كل أسبوع ٣ أيام عيد الفطر ٤ أيام عيد الاضحي يوم شم النسيم
 // أول يوم رمضان فقط كدا». Friday is the HR policy's weekly day off. These four move with the calendar: HR enters each year's first day (migration 486), and the
@@ -46,7 +47,10 @@ async function holidayDays(db, { tenantId, from, to }) {
  * The absences nobody typed (the daily job's, an upload's) on holiday days, with no punch: an absence on a holiday is none. A day HR entered by hand,
  * a leave, a punch, stay as they are.
  */
-async function clearHolidayAbsences(db, { tenantId, days, staffIds = null }) {
+async function clearHolidayAbsences(db, { tenantId, days: wanted, staffIds = null }) {
+  // Not in a month whose payroll is approved or paid: its slips were drawn from those absences (lib/payrollMonthLock.js).
+  const closed = await closedMonthsAmong(db, tenantId, wanted);
+  const days = wanted.filter(day => !closed.has(String(day).slice(0, 7)));
   if (!days.length || (staffIds && !staffIds.length)) return 0;
   const [result] = await db.query(
     `DELETE FROM attendance_logs

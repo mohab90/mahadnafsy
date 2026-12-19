@@ -44,7 +44,11 @@ const ROLES = Object.freeze({
 });
 
 // ── 2. PERMISSIONS ────────────────────────────────────────────────────────────
+const { FINE_PERMISSIONS, PARENT_OF, expandGrid } = require('./finePermissions');
+
 const PERMISSIONS = Object.freeze({
+  // The parts of the broad keys below (constants/finePermissions.js).
+  ...Object.fromEntries(FINE_PERMISSIONS.map(fine => [fine.key.toUpperCase(), fine.key])),
   // Dashboard
   VIEW_DASHBOARD:           'view_dashboard',
   // Leads (pipeline)
@@ -552,9 +556,10 @@ function resolvePermissions(staffRecord) {
   const role = String(staffRecord?.role || '').toLowerCase();
   let perms = resolveGrantedPermissions(staffRecord);
   if (role === 'manager' && Array.isArray(perms)) perms = withScreenActions(perms);
+  perms = expandGrid(perms);
   if (Array.isArray(perms) && !CLIENT_DB_ROLES.has(role)) perms = perms.filter(permission => permission !== 'view_client_db');
   if (!LECTURER_JOB_ROLES.has(role) || !Array.isArray(perms)) return perms;
-  const kept = perms.filter(permission => !LECTURER_BLOCKED.has(permission));
+  const kept = perms.filter(permission => !LECTURER_BLOCKED.has(permission) && !LECTURER_BLOCKED.has(PARENT_OF[permission]));
   return kept.includes('use_lecturer_portal') ? kept : [...kept, 'use_lecturer_portal'];
 }
 
@@ -594,6 +599,7 @@ function resolveGrantedPermissions(staffRecord) {
 // and the tab refused the Dokki manager it was built for. The reach stays the
 // branch's (lib/branchHr.js), so this opens nothing beyond it.
 const BRANCH_HR_ROLES = new Set(['daqqi_manager', 'tagamoa_manager']);
+const BRANCH_ONLY_KEYS = new Set(['branch_hr', 'branch_books']);
 const BRANCH_MANAGER_NEVER = new Set(['view_consultations', 'manage_consultations', 'view_activity']);
 
 /** The grid saved on the account, or null when it has none (the role's defaults apply). `[]` is a grid: every box unticked. */
@@ -622,22 +628,29 @@ function holdsEverything(staffRecord) {
 
 // «حساب نور مسئول الموارد البشرية ليه بيظهره المساعد وليه يظهرله صفحه سجل النشاط شيلهم منه فورا ومن اي حد غير حازم والادارة» (the owner, 3 Dec 2026): the
 // activity log is the administration's (the ADMIN and MANAGER jobs — Hazem's — and the owner), whatever a role default or a grid says.
-const ADMINISTRATION_ONLY_KEYS = new Set(['view_activity']);
+// Correcting a recorded payment is the same (17 Dec 2026, lib/paymentCorrections.js CORRECTING_ROLES): the box used to look open for a job the server refused.
+const ADMINISTRATION_ONLY_KEYS = new Set(['view_activity', 'correct_payments']);
+// The routes of these answer the administration only (the AI provider's key; erasing a lead): another job's tick opened nothing. A manager's grid still decides them.
+const ADMINISTRATION_GRID_KEYS = new Set(['manage_ai_settings', 'delete_leads']);
 const ADMINISTRATION_JOBS = new Set(['admin', 'manager']);
 
 function hasPermission(staffRecord, permission) {
   if (!staffRecord) return false;
   if (ADMINISTRATION_ONLY_KEYS.has(permission)) return ADMINISTRATION_JOBS.has(String(staffRecord.role || '').toLowerCase());
+  if (ADMINISTRATION_GRID_KEYS.has(permission) && !ADMINISTRATION_JOBS.has(String(staffRecord.role || '').toLowerCase())) return false;
   if (holdsEverything(staffRecord)) return true;
+  // The branch's own HR and books reach one branch's rows, and only a branch manager has a branch to reach. Ticked for anyone else (the HR officer gehad,
+  // 18 Dec 2026) they opened the tab and the server then refused what is in it.
+  if (BRANCH_ONLY_KEYS.has(permission)) return BRANCH_HR_ROLES.has(String(staffRecord.role || '').toLowerCase());
   if (BRANCH_HR_ROLES.has(String(staffRecord.role || '').toLowerCase())) {
-    if (permission === 'branch_hr' || permission === 'branch_books') return true;
     // The institute-wide HR boxes do not apply to a branch manager: ticked, they
     // opened every employee's file, salary and payroll past the branch's routes.
-    if (permission === 'view_hr' || permission === 'manage_hr') return false;
+    const broad = PARENT_OF[permission] || permission;
+    if (broad === 'view_hr' || broad === 'manage_hr') return false;
     // Nor do the accounts or the approval of transfers (22 Nov 2026): ticked in an old grid, they opened the whole accounts shell and the queue of bookings to link and approve.
-    if (permission === 'view_financial' || permission === 'confirm_transfers') return false;
+    if (broad === 'view_financial' || permission === 'confirm_transfers') return false;
     // 26 Nov 2026, the owner: the consultations are online only, and the activity log (سجل النشاط) is not the branch manager's — off whatever an old grid says.
-    if (BRANCH_MANAGER_NEVER.has(permission)) return false;
+    if (BRANCH_MANAGER_NEVER.has(broad)) return false;
   }
   // Customer service confirms the transfers that arrive whatever its grid says (1 Nov 2026: «هنا هي اللي بتأكد التحويلات»): a grid saved before the
   // box existed has no tick for it, and the account got «Permission denied» on every transfer. The box is not a way to take it away.

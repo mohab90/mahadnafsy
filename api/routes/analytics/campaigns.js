@@ -127,7 +127,7 @@ router.get('/api/admin/reports/campaign', requireAuth, requireAdminOrStaff, requ
 });
 
 // PATCH /api/admin/leads/:id/utm — attach UTM params to a lead
-router.patch('/api/admin/leads/:id/utm', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), async (req, res) => {
+router.patch('/api/admin/leads/:id/utm', requireAuth, requireAdminOrStaff, requirePermission('manage_pipeline'), async (req, res) => {
   try {
     const { utm_source, utm_medium, utm_campaign, utm_content, utm_term, referral_url } = req.body;
     const scope = leadScope(req, 'l');

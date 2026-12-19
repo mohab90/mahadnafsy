@@ -215,6 +215,6 @@ test('the upload screens read through the one reader and write through the impor
   assert.match(section, /adminPost<ImportResult>\('\/admin\/old-data\/import'/);
   assert.doesNotMatch(section, /saveSubscriber/, 'the old-data screens no longer save a file row by row');
   const routes = read('api/routes/collection-distribution.js');
-  assert.match(routes, /router\.post\('\/api\/admin\/old-data\/import', requireAuth, requireAdminOrStaff, requirePermission\('manage_subscribers'\),/);
+  assert.match(routes, /router\.post\('\/api\/admin\/old-data\/import', requireAuth, requireAdminOrStaff, requirePermission\('import_clients'\),/);
   assert.match(routes, /autoAssign: true/);
 });

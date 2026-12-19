@@ -47,7 +47,7 @@ function ownRepOnly(req) {
 // GET /api/admin/crm/team-report?from=YYYY-MM-DD&to=YYYY-MM-DD — «أداء الفريق»'s
 // daily report, per rep, over Cairo days (lib/teamDailyReport.js). Someone
 // whose data scope is their own leads sees their own row only.
-router.get('/api/admin/crm/team-report', requireAuth, requireAdminOrStaff, requirePermission('view_leads'), async (req, res) => {
+router.get('/api/admin/crm/team-report', requireAuth, requireAdminOrStaff, requirePermission('view_lead_reports'), async (req, res) => {
   try {
     const range = reportRange(req.query);
     res.json(await buildTeamDailyReport({ tenantId: req.tenantId, ...range, onlyRepId: ownRepOnly(req) }));
@@ -71,7 +71,7 @@ router.get('/api/admin/crm/my-pulse', requireAuth, requireAdminOrStaff, requireP
 
 // GET /api/admin/crm/team-report/received?rep=…&from=…&to=… — the leads behind
 // one rep's «ليدز استلمها». A rep may ask for their own only.
-router.get('/api/admin/crm/team-report/received', requireAuth, requireAdminOrStaff, requirePermission('view_leads'), async (req, res) => {
+router.get('/api/admin/crm/team-report/received', requireAuth, requireAdminOrStaff, requirePermission('view_lead_reports'), async (req, res) => {
   try {
     const range = reportRange(req.query);
     const repId = ownRepOnly(req) || String(req.query.rep || '');
@@ -90,7 +90,7 @@ router.get('/api/admin/crm/pipeline', requireAuth, requireAdminOrStaff, requireP
   }
 });
 
-router.put('/api/admin/crm/pipeline', requireAuth, requireAdmin, requirePermission('manage_leads'), async (req, res) => {
+router.put('/api/admin/crm/pipeline', requireAuth, requireAdmin, requirePermission('manage_pipeline'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -114,7 +114,7 @@ router.get('/api/admin/crm/assignment-members', requireAuth, requireAdmin, requi
   }
 });
 
-router.put('/api/admin/crm/assignment-members', requireAuth, requireAdmin, requirePermission('manage_leads'), async (req, res) => {
+router.put('/api/admin/crm/assignment-members', requireAuth, requireAdmin, requirePermission('assign_leads'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -358,7 +358,7 @@ router.get('/api/admin/crm/leads/:id/interactions', requireAuth, requireAdminOrS
 });
 
 // POST /api/admin/crm/leads/smart-route
-router.post('/api/admin/crm/leads/smart-route', requireAuth, requireAdmin, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/crm/leads/smart-route', requireAuth, requireAdmin, requirePermission('assign_leads'), async (req, res) => {
   const tenantId = scopedTenantId(req);
   const limit = Math.min(Math.max(parseInt(req.body?.limit || '100', 10) || 100, 1), 500);
   const mode = req.body?.mode === 'all' ? 'all' : 'unassigned';

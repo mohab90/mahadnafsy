@@ -57,7 +57,7 @@ router.get('/api/admin/finance/forecast-assumptions', ...view, async (req, res) 
   }
 });
 
-router.post('/api/admin/finance/forecast-assumptions', ...manage, async (req, res) => {
+router.post('/api/admin/finance/forecast-assumptions', requireAuth, requireAdminOrStaff, requirePermission('manage_budgets'), async (req, res) => {
   const conn = await pool.getConnection();
   let tx = false;
   try {
@@ -111,7 +111,7 @@ router.post('/api/admin/finance/forecast-assumptions', ...manage, async (req, re
   }
 });
 
-router.patch('/api/admin/finance/forecast-assumptions/:id', ...manage, async (req, res) => {
+router.patch('/api/admin/finance/forecast-assumptions/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_budgets'), async (req, res) => {
   try {
     const active = req.body?.is_active;
     if (typeof active !== 'boolean') return res.status(400).json({ error: 'is_active boolean is required' });

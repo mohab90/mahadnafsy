@@ -121,7 +121,7 @@ router.get('/api/admin/messaging/channels/health', ...view, async (req, res) => 
     // The app secret and the verify token live in «قنوات المراسلة» now (lib/metaWebhook.js); the .env ones still count. The token itself is
     // shown only to whoever may change the settings, to copy into Meta.
     const meta = await metaWebhook.webhookSettings(req.tenantId);
-    const mayManage = Boolean(req.isSuperAdmin) || hasPermission(req.staffRecord, 'manage_settings');
+    const mayManage = Boolean(req.isSuperAdmin) || hasPermission(req.staffRecord, 'manage_message_channels');
     const appSecret = meta.appSecret || has('WHATSAPP_APP_SECRET');
     res.json({
       webhooks: {
@@ -135,11 +135,11 @@ router.get('/api/admin/messaging/channels/health', ...view, async (req, res) => 
 });
 
 // The Meta app's secret (Settings ← Basic of the app the number and the page are subscribed to), typed once here; '' removes it.
-router.put('/api/admin/messaging/meta-app-secret', ...manage, async (req, res) => {
+router.put('/api/admin/messaging/meta-app-secret', requireAuth, requireAdminOrStaff, requirePermission('manage_message_channels'), async (req, res) => {
   try { res.json(await metaWebhook.saveAppSecret(req.tenantId, req.body?.appSecret)); } catch (error) { fail(res, error, 'meta app secret save failed'); }
 });
 
-router.post('/api/admin/messaging/channels', ...manage, async (req, res) => {
+router.post('/api/admin/messaging/channels', requireAuth, requireAdminOrStaff, requirePermission('manage_message_channels'), async (req, res) => {
   try {
     const { kind, provider, label, displayNumber, credentials, ownerStaffId, dailySendLimit, makeDefault } = req.body || {};
     const channel = await channels.createChannel({
@@ -177,7 +177,7 @@ router.post('/api/admin/messaging/channels', ...manage, async (req, res) => {
   } catch (error) { fail(res, error, 'channel create failed'); }
 });
 
-router.patch('/api/admin/messaging/channels/:id', ...manage, async (req, res) => {
+router.patch('/api/admin/messaging/channels/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_message_channels'), async (req, res) => {
   try {
     const existing = await channels.getChannelById(req.tenantId, req.params.id);
     if (!existing) return res.status(404).json({ error: 'القناة غير موجودة' });
@@ -188,7 +188,7 @@ router.patch('/api/admin/messaging/channels/:id', ...manage, async (req, res) =>
   } catch (error) { fail(res, error, 'channel update failed'); }
 });
 
-router.post('/api/admin/messaging/channels/:id/default', ...manage, async (req, res) => {
+router.post('/api/admin/messaging/channels/:id/default', requireAuth, requireAdminOrStaff, requirePermission('manage_message_channels'), async (req, res) => {
   try {
     const existing = await channels.getChannelById(req.tenantId, req.params.id);
     if (!existing) return res.status(404).json({ error: 'القناة غير موجودة' });
@@ -199,7 +199,7 @@ router.post('/api/admin/messaging/channels/:id/default', ...manage, async (req, 
   } catch (error) { fail(res, error, 'channel default failed'); }
 });
 
-router.delete('/api/admin/messaging/channels/:id', ...manage, async (req, res) => {
+router.delete('/api/admin/messaging/channels/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_message_channels'), async (req, res) => {
   try {
     const removed = await channels.deleteChannel(req.tenantId, req.params.id);
     if (!removed) return res.status(404).json({ error: 'القناة غير موجودة' });
@@ -217,7 +217,7 @@ router.delete('/api/admin/messaging/channels/:id', ...manage, async (req, res) =
  * POST rather than GET because the key travels in the body — a key in a query
  * string ends up in access logs.
  */
-router.post('/api/admin/messaging/wapilot/instances', ...manage, bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/messaging/wapilot/instances', requireAuth, requireAdminOrStaff, requirePermission('manage_message_channels'), bulkOperationLimiter, async (req, res) => {
   try {
     const apiKey = String(req.body?.apiKey || '').trim();
     if (!apiKey) return res.status(400).json({ error: 'مفتاح الـAPI مطلوب' });
@@ -454,7 +454,7 @@ router.get('/api/admin/messaging/outbox/summary', ...view, async (req, res) => {
   } catch (error) { fail(res, error, 'outbox summary failed'); }
 });
 
-router.post('/api/admin/messaging/outbox/requeue', ...manage, bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/messaging/outbox/requeue', requireAuth, requireAdminOrStaff, requirePermission('manage_message_channels'), bulkOperationLimiter, async (req, res) => {
   try {
     const channel = req.body?.channel ? String(req.body.channel).slice(0, 20) : null;
     const errorLike = req.body?.errorLike ? String(req.body.errorLike).slice(0, 120) : null;

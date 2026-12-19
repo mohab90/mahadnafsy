@@ -297,7 +297,7 @@ export function useAdminDataRuntime(state: RuntimeState): {
       }
       case 'expenses': {
         // Set even when empty: an emptied ledger has to read as empty.
-        const rows = await (permitted('view_financial') ? mysqlAdmin.listAllExpenses() : refused('view_financial'));
+        const rows = await (permitted('view_expenses') ? mysqlAdmin.listAllExpenses() : refused('view_expenses'));
         setExpenses(rows as unknown as ExpenseItem[]);
         return;
       }
@@ -337,7 +337,7 @@ export function useAdminDataRuntime(state: RuntimeState): {
         return;
       }
       case 'automationWorkflows': {
-        const rows = await adminOnly(() => mysqlAdmin.listAllAutomationWorkflows());
+        const rows = await (permitted('manage_automation') ? mysqlAdmin.listAllAutomationWorkflows() : refused('manage_automation'));
         if (rows.length > 0) setAutomationWorkflows(rows as unknown as AutomationWorkflow[]);
         return;
       }

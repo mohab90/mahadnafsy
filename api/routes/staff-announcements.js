@@ -31,7 +31,7 @@ const fail = (res, error, where) => {
 };
 
 // ── The administration ─────────────────────────────────────────────────────
-router.get('/api/admin/staff-announcements', requireAuth, requireAdminOrStaff, requirePermission('manage_staff'), async (req, res) => {
+router.get('/api/admin/staff-announcements', requireAuth, requireAdminOrStaff, requirePermission('send_announcements'), async (req, res) => {
   try {
     const [rows] = await pool.query(
       `SELECT a.*, (SELECT COUNT(*) FROM staff_announcement_seen s WHERE s.tenant_id=a.tenant_id AND s.announcement_id=a.id) AS seen_count
@@ -51,7 +51,7 @@ router.get('/api/admin/staff-announcements', requireAuth, requireAdminOrStaff, r
   } catch (error) { fail(res, error, '[staff-announcements list]'); }
 });
 
-router.post('/api/admin/staff-announcements', requireAuth, requireAdminOrStaff, requirePermission('manage_staff'), async (req, res) => {
+router.post('/api/admin/staff-announcements', requireAuth, requireAdminOrStaff, requirePermission('send_announcements'), async (req, res) => {
   try {
     const body = req.body || {};
     const title = String(body.title || '').trim().slice(0, 200);
@@ -83,7 +83,7 @@ router.post('/api/admin/staff-announcements', requireAuth, requireAdminOrStaff, 
 });
 
 // Stopped, not erased: who closed it stays on record.
-router.delete('/api/admin/staff-announcements/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_staff'), async (req, res) => {
+router.delete('/api/admin/staff-announcements/:id', requireAuth, requireAdminOrStaff, requirePermission('send_announcements'), async (req, res) => {
   try {
     await pool.query('UPDATE staff_announcements SET is_active=0 WHERE id=? AND tenant_id=?', [req.params.id, req.tenantId]);
     res.json({ ok: true });

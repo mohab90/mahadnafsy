@@ -53,7 +53,7 @@ router.get('/api/admin/dokki/course-paths', requireAuth, requireAdminOrStaff, re
   } catch (error) { routeError(res, error, 'course paths read failed'); }
 });
 
-router.put('/api/admin/dokki/course-paths', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiManager, async (req, res) => {
+router.put('/api/admin/dokki/course-paths', requireAuth, requireAdminOrStaff, requirePermission('manage_rounds'), requireDaqqiManager, async (req, res) => {
   try {
     const tenantId = scopedTenantId(req);
     const courseId = String(req.body?.courseId || '').trim();
@@ -93,7 +93,7 @@ router.get('/api/admin/dokki/classrooms', requireAuth, requireAdminOrStaff, requ
 });
 
 // POST /api/admin/dokki/classrooms
-router.post('/api/admin/dokki/classrooms', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiManager, async (req, res) => {
+router.post('/api/admin/dokki/classrooms', requireAuth, requireAdminOrStaff, requirePermission('manage_classrooms'), requireDaqqiManager, async (req, res) => {
   let conn;
   try {
     const tenantId = scopedTenantId(req);
@@ -140,7 +140,7 @@ router.post('/api/admin/dokki/classrooms', requireAuth, requireAdminOrStaff, req
 });
 
 // POST /api/admin/dokki/classrooms/book
-router.post('/api/admin/dokki/classrooms/book', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, async (req, res) => {
+router.post('/api/admin/dokki/classrooms/book', requireAuth, requireAdminOrStaff, requirePermission('manage_classrooms'), requireDaqqiAccess, async (req, res) => {
   let conn;
   try {
     const { classroom_id, course_id, staff_id, start_time, end_time, purpose } = req.body || {};
@@ -246,7 +246,7 @@ router.post('/api/admin/dokki/classrooms/book', requireAuth, requireAdminOrStaff
 });
 
 // POST /api/admin/dokki/checkins
-router.post('/api/admin/dokki/checkins', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, async (req, res) => {
+router.post('/api/admin/dokki/checkins', requireAuth, requireAdminOrStaff, requirePermission('take_attendance'), requireDaqqiAccess, async (req, res) => {
   let conn;
   try {
     const qr = String(req.body?.qr_code_content || req.body?.code || '').trim();
@@ -303,7 +303,7 @@ router.post('/api/admin/dokki/checkins', requireAuth, requireAdminOrStaff, requi
 });
 
 // GET /api/admin/dokki/inventory
-router.get('/api/admin/dokki/inventory', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiManager, async (req, res) => {
+router.get('/api/admin/dokki/inventory', requireAuth, requireAdminOrStaff, requirePermission('manage_inventory'), requireDaqqiManager, async (req, res) => {
   try {
     const [rows] = await pool.query(
       'SELECT * FROM inventory_items WHERE tenant_id=? AND is_active=1 AND branch_id=? ORDER BY name ASC',
@@ -316,7 +316,7 @@ router.get('/api/admin/dokki/inventory', requireAuth, requireAdminOrStaff, requi
 });
 
 // POST /api/admin/dokki/inventory/items
-router.post('/api/admin/dokki/inventory/items', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiManager, async (req, res) => {
+router.post('/api/admin/dokki/inventory/items', requireAuth, requireAdminOrStaff, requirePermission('manage_inventory'), requireDaqqiManager, async (req, res) => {
   let conn;
   try {
     const tenantId = scopedTenantId(req);
@@ -365,7 +365,7 @@ router.post('/api/admin/dokki/inventory/items', requireAuth, requireAdminOrStaff
 });
 
 // POST /api/admin/dokki/inventory/transactions
-router.post('/api/admin/dokki/inventory/transactions', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiManager, async (req, res) => {
+router.post('/api/admin/dokki/inventory/transactions', requireAuth, requireAdminOrStaff, requirePermission('manage_inventory'), requireDaqqiManager, async (req, res) => {
   let conn;
   try {
     const { item_id, type, quantity, reason } = req.body || {};

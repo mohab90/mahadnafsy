@@ -55,6 +55,8 @@ type LeadTableProps = {
   salesStaff: { id: string; name: string }[];
   isSalesOnly: boolean;
   canManageLeads: boolean;
+  /** Handing leads to a rep or back to «محلي جديد» (assign_leads). */
+  canAssignLeads?: boolean;
   onSalesClick?: (salesId: string) => void;
   onBook: (row: LeadItem) => void;
   branchOptions: { id: string; label: string }[];
@@ -64,7 +66,7 @@ type LeadTableProps = {
   paging?: { page: number; pageSize: number; total: number; onPageChange: (page: number) => void; loading?: boolean };
 };
 
-export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, courses, bundles, navigate, updateLead, reloadLeads, deleteLead: removeLead, salesStaff, isSalesOnly, canManageLeads, onSalesClick, onBook, branchOptions, sources, paging }) => {
+export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, courses, bundles, navigate, updateLead, reloadLeads, deleteLead: removeLead, salesStaff, isSalesOnly, canManageLeads, canAssignLeads = canManageLeads, onSalesClick, onBook, branchOptions, sources, paging }) => {
   const toast = useToast();
   // One click beside «حجز» deleted the lead for good (30 Nov 2026): every delete of this table asks first.
   const deleteLead = async (id: string) => {
@@ -223,14 +225,14 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
             <option value="other">📌 أخرى</option>
             <option value="converted">تحول لمشترك</option>
           </select>
-          {!isSalesOnly && (
+          {canAssignLeads && !isSalesOnly && (
             <select value={bulkSalesId} onChange={e => setBulkSalesId(e.target.value)}
               className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none">
               <option value="">تعيين سيلز...</option>
               {salesStaff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           )}
-          {!isSalesOnly && <MoveSelectedToLocalNew selectedIds={selectedIds} reloadLeads={reloadLeads} onDone={() => setSelectedIds([])} />}
+          {canAssignLeads && !isSalesOnly && <MoveSelectedToLocalNew selectedIds={selectedIds} reloadLeads={reloadLeads} onDone={() => setSelectedIds([])} />}
           <button
             onClick={handleBulkApply}
             disabled={!bulkStatus && !bulkSalesId}

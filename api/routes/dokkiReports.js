@@ -25,7 +25,7 @@ const fail = (res, error, where) => {
   res.status(statusCode).json({ error: statusCode < 500 ? error.message : 'Internal server error' });
 };
 
-router.get('/api/admin/daqqi/weekly-report', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, async (req, res) => {
+router.get('/api/admin/daqqi/weekly-report', requireAuth, requireAdminOrStaff, requirePermission('view_branch_reports'), requireDaqqiAccess, async (req, res) => {
   try {
     const report = await buildDokkiWeeklyReport(pool, { tenantId: req.tenantId, branch: requestedBranch(req) });
     res.json({ ...report, message: composeDokkiWeeklyReport(report) });
@@ -33,7 +33,7 @@ router.get('/api/admin/daqqi/weekly-report', requireAuth, requireAdminOrStaff, r
 });
 
 // Today's rounds as the morning WhatsApp has them (lib/dokkiDailyBrief.js).
-router.get('/api/admin/daqqi/daily-brief', requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess, async (req, res) => {
+router.get('/api/admin/daqqi/daily-brief', requireAuth, requireAdminOrStaff, requirePermission('view_branch_reports'), requireDaqqiAccess, async (req, res) => {
   try {
     const brief = await buildDokkiDailyBrief(pool, { tenantId: req.tenantId, branch: requestedBranch(req) });
     res.json({ ...brief, message: brief.rounds.length ? composeDokkiDailyBrief(brief) : '' });
@@ -43,14 +43,14 @@ router.get('/api/admin/daqqi/daily-brief', requireAuth, requireAdminOrStaff, req
 // «تقارير الدقي»: the figures of a period (lib/dokkiReports.js), the late clients behind «التحصيل المتأخر», and the count the badge shows.
 const dokkiGuard = [requireAuth, requireAdminOrStaff, requirePermission('manage_daqqi'), requireDaqqiAccess];
 // Customer service works the Dokki schedule, not its takings: the money of the period answers at 0 for it (the counts stay) — lib/supportRevenue.js.
-router.get('/api/admin/dokki/reports', ...dokkiGuard, hideRevenueFromSupport(['expectedCollection.amount', 'actualCollection.amount', 'certificates.amount', 'lateCollection.amountDue', 'lateCollection.overdueInstalmentsAmount']), async (req, res) => {
+router.get('/api/admin/dokki/reports', requireAuth, requireAdminOrStaff, requirePermission('view_branch_reports'), requireDaqqiAccess, hideRevenueFromSupport(['expectedCollection.amount', 'actualCollection.amount', 'certificates.amount', 'lateCollection.amountDue', 'lateCollection.overdueInstalmentsAmount']), async (req, res) => {
   try {
     // The expected and actual collection, the rotation and the late clients of a period: 0.7 s at production size, held 30 s per branch and period and dropped by the next write.
     const options = { tenantId: req.tenantId, branch: requestedBranch(req), period: String(req.query.period || 'week'), from: req.query.from, to: req.query.to };
     res.json(await cached(`figures:dokki-report:${JSON.stringify(options)}`, 30 * 1000, () => buildDokkiReport(pool, options)));
   } catch (error) { fail(res, error, 'report'); }
 });
-router.get('/api/admin/dokki/late-collection', ...dokkiGuard, async (req, res) => {
+router.get('/api/admin/dokki/late-collection', requireAuth, requireAdminOrStaff, requirePermission('view_branch_reports'), requireDaqqiAccess, async (req, res) => {
   try {
     // Held 30 s like the branch report beside it (dropped by the next write): every seat's money is read for it, the page's slowest answer (6 Dec 2026, P11).
     const branch = requestedBranch(req);

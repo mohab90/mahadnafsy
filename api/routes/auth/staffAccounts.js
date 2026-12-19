@@ -59,13 +59,13 @@ const router = Router();
 // manage_staff, or a branch manager opening an account for a job of their branch
 // (lib/branchHr.js, 9 Oct 2026).
 const staffAccountCreator = (req, res, next) => {
-  if (req.isSuperAdmin || hasPermission(req.staffRecord, 'manage_staff')) return next();
+  if (req.isSuperAdmin || hasPermission(req.staffRecord, 'create_staff_logins')) return next();
   const reach = hrReach(req, 'manage');
   const asked = String(req.body?.role || '').toUpperCase();
   if (reach && !reach.all && reach.newRoles.includes(asked) && !req.body?.staffId) { req.branchAccountReach = reach; return next(); }
   return res.status(403).json({ error: 'Insufficient permissions', required: 'manage_staff' });
 };
-router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_staff', 'branch_hr'), staffAccountCreator,
+router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requireAnyPermission('create_staff_logins', 'branch_hr'), staffAccountCreator,
   validateBody({
     email:    v => isEmail(v)            || 'Email address is invalid',
     password: v => isString(v, 200) && (v || '').length >= 8 || 'Password must be at least 8 characters',

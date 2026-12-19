@@ -2664,7 +2664,7 @@
    {
     "file": "api/routes/lms.js",
     "must": {
-     "source": "router\\.post\\('\\/api\\/admin\\/completions'[^\\n]+requirePermission\\('manage_courses'\\)",
+     "source": "router\\.post\\('\\/api\\/admin\\/completions'[^\\n]+requirePermission\\('manage_completions'\\)",
      "flags": ""
     }
    },
@@ -4378,7 +4378,7 @@
    {
     "file": "api/routes/upload.js",
     "must": {
-     "source": "requirePermission\\('manage_lectures'\\)",
+     "source": "requirePermission\\('upload_videos'\\)",
      "flags": ""
     }
    },
@@ -4518,14 +4518,14 @@
    {
     "file": "api/routes/config.js",
     "must": {
-     "source": "router\\.post\\('\\/api\\/admin\\/fx-rates\\/refresh', requireAuth, requireAdminOrStaff, requirePermission\\('manage_financial'\\)",
+     "source": "router\\.post\\('\\/api\\/admin\\/fx-rates\\/refresh', requireAuth, requireAdminOrStaff, requirePermission\\('set_site_prices'\\)",
      "flags": ""
     }
    },
    {
     "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
     "must": {
-     "source": "'manage_financial',\\s*\\);",
+     "source": "can\\('set_site_prices'\\)",
      "flags": ""
     },
     "code": true
@@ -5721,14 +5721,14 @@
    {
     "file": "api/routes/collection-distribution.js",
     "must": {
-     "source": "router\\.post\\('\\/api\\/admin\\/collection-sheets\\/:id\\/sync', \\.\\.\\.guard,",
+     "source": "router\\.post\\('\\/api\\/admin\\/collection-sheets\\/:id\\/sync', requireAuth, requireAdminOrStaff, requirePermission\\('import_clients'\\),",
      "flags": ""
     }
    },
    {
     "file": "api/routes/collection-distribution.js",
     "must": {
-     "source": "router\\.post\\('\\/api\\/admin\\/collection-sheets\\/import', \\.\\.\\.guard,",
+     "source": "router\\.post\\('\\/api\\/admin\\/collection-sheets\\/import', requireAuth, requireAdminOrStaff, requirePermission\\('import_clients'\\),",
      "flags": ""
     }
    },
@@ -7222,7 +7222,7 @@
    {
     "file": "api/routes/daqqi-rounds.js",
     "must": {
-     "source": "router\\.post\\('\\/api\\/admin\\/daqqi-rounds\\/:roundId\\/attendees', requireAuth, requireAdminOrStaff, requirePermission\\('manage_daqqi'\\), requireDaqqiAccess",
+     "source": "router\\.post\\('\\/api\\/admin\\/daqqi-rounds\\/:roundId\\/attendees', requireAuth, requireAdminOrStaff, requirePermission\\('manage_rounds'\\), requireDaqqiAccess",
      "flags": ""
     }
    },
@@ -7940,7 +7940,7 @@
    {
     "file": "api/routes/analytics/sales.js",
     "must": {
-     "source": "router\\.post\\('\\/api\\/admin\\/sales-targets'[\\s\\S]{0,700}requirePermission\\('manage_sales_team'\\)",
+     "source": "router\\.post\\('\\/api\\/admin\\/sales-targets'[\\s\\S]{0,700}requirePermission\\('set_sales_targets'\\)",
      "flags": ""
     }
    }
@@ -10454,7 +10454,7 @@
    {
     "file": "admin/pages/dashboard/tabs/HRTab.tsx",
     "must": {
-     "source": "canCreateLogin=\\{canAddStaff\\}",
+     "source": "canCreateLogin=\\{can\\('create_staff_logins'\\)\\}",
      "flags": ""
     },
     "code": true
@@ -10667,7 +10667,7 @@
    {
     "file": "admin/pages/dashboard/DashboardDirectContentRoutes.tsx",
     "must": {
-     "source": "pricing=\\{canEditSettings \\?",
+     "source": "pricing=\\{access\\.can\\('set_certificate_prices'\\) \\?",
      "flags": ""
     }
    },
@@ -11703,7 +11703,7 @@
    {
     "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
-     "source": "ratings: {12}'manage_daqqi',",
+     "source": "ratings: {12}'view_client_ratings',",
      "flags": ""
     }
    }
@@ -12592,7 +12592,7 @@
    {
     "file": "admin/pages/dashboard/tabs/FinancialTab.tsx",
     "must": {
-     "source": "allowed=\\{aggregate \\? \\(branchFilter \\? BRANCH_SUB_TABS : FINANCIAL_SCREENS\\.filter\\(screen => screen !== 'overview'\\)\\) : \\(branchFilter \\? BRANCH_SUB_TABS : FINANCIAL_SCREENS\\)\\.filter\\(screen => screen !== 'cockpit' && screen !== 'boxes'\\)\\}",
+     "source": "allowed=\\{\\(aggregate \\? \\(branchFilter \\? BRANCH_SUB_TABS : FINANCIAL_SCREENS\\.filter\\(screen => screen !== 'overview'\\)\\) : \\(branchFilter \\? BRANCH_SUB_TABS : FINANCIAL_SCREENS\\)\\.filter\\(screen => screen !== 'cockpit' && screen !== 'boxes'\\)\\)\\.filter\\(mayOpen\\)\\}",
      "flags": ""
     }
    },
@@ -12878,7 +12878,7 @@
    {
     "file": "api/routes/collection-distribution.js",
     "must": {
-     "source": "router\\.post\\('\\/api\\/admin\\/online-clients\\/import', \\.\\.\\.guard,",
+     "source": "router\\.post\\('\\/api\\/admin\\/online-clients\\/import', requireAuth, requireAdminOrStaff, requirePermission\\('import_clients'\\),",
      "flags": ""
     }
    }
@@ -14558,7 +14558,7 @@
    {
     "file": "admin/context/site-data-hooks/useAdminDataRuntime.ts",
     "must": {
-     "source": "const rows = await \\(permitted\\('view_financial'\\) \\? mysqlAdmin\\.listAllExpenses\\(\\) : refused\\('view_financial'\\)\\);\\n\\s+setExpenses\\(rows",
+     "source": "const rows = await \\(permitted\\('view_expenses'\\) \\? mysqlAdmin\\.listAllExpenses\\(\\) : refused\\('view_expenses'\\)\\);\\n\\s+setExpenses\\(rows",
      "flags": ""
     }
    }
@@ -15356,7 +15356,7 @@
    {
     "file": "api/routes/admin-operations.js",
     "must": {
-     "source": "router\\.delete\\('\\/api\\/admin\\/join-us\\/:id', requireAuth, requireAdminOrStaff, requirePermission\\('manage_join_us'\\)",
+     "source": "router\\.delete\\('\\/api\\/admin\\/join-us\\/:id', requireAuth, requireAdminOrStaff, requirePermission\\('remove_join_us'\\)",
      "flags": ""
     }
    },
@@ -15370,7 +15370,7 @@
    {
     "file": "api/routes/hr/talent.js",
     "must": {
-     "source": "'\\/api\\/admin\\/hr\\/applicants\\/:appId\\/hire',\\n\\s*requireAuth, requireAdminOrStaff, requirePermission\\('manage_hr'\\)",
+     "source": "'\\/api\\/admin\\/hr\\/applicants\\/:appId\\/hire',\\n\\s*requireAuth, requireAdminOrStaff, requirePermission\\('hire_staff'\\)",
      "flags": ""
     }
    }
@@ -17214,7 +17214,7 @@
    {
     "file": "api/routes/misc/clientDbSearch.js",
     "must": {
-     "source": "router\\.post\\('\\/api\\/admin\\/site-accounts\\/:userId\\/link', requireAuth, requireAdminOrStaff, requirePermission\\('manage_leads'\\)",
+     "source": "router\\.post\\('\\/api\\/admin\\/site-accounts\\/:userId\\/link', requireAuth, requireAdminOrStaff, requirePermission\\('manage_registrations'\\)",
      "flags": ""
     }
    },
@@ -18786,7 +18786,7 @@
    {
     "file": "api/routes/config.js",
     "must": {
-     "source": "router\\.get\\('\\/api\\/admin\\/content', requireAuth, requireAdminOrStaff, requirePermission\\('manage_content'\\)",
+     "source": "router\\.get\\('\\/api\\/admin\\/content', requireAuth, requireAdminOrStaff, requireAnyPermission\\('manage_content', ",
      "flags": ""
     }
    },
@@ -19144,14 +19144,14 @@
    {
     "file": "api/routes/admin/offers.js",
     "must": {
-     "source": "sales-offers'.{0,80}requirePermission\\('manage_sales_team'\\)",
+     "source": "sales-offers'.{0,80}requirePermission\\('manage_sales_offers'\\)",
      "flags": ""
     }
    },
    {
     "file": "api/routes/analytics/sales.js",
     "must": {
-     "source": "post\\('\\/api\\/admin\\/sales-targets'[\\s\\S]{0,700}requirePermission\\('manage_sales_team'\\)",
+     "source": "post\\('\\/api\\/admin\\/sales-targets'[\\s\\S]{0,700}requirePermission\\('set_sales_targets'\\)",
      "flags": ""
     }
    }
@@ -19403,7 +19403,7 @@
    {
     "file": "admin/pages/dashboard/tabPermissionMap.ts",
     "must": {
-     "source": "staff_announcements: 'manage_staff'",
+     "source": "staff_announcements: 'send_announcements'",
      "flags": ""
     }
    },
@@ -19431,14 +19431,14 @@
    {
     "file": "api/routes/hr/records.js",
     "must": {
-     "source": "router\\.get\\('\\/api\\/admin\\/hr\\/advances', requireAuth, requireAdminOrStaff, requireAnyPermission\\('manage_hr', 'branch_hr'\\), requireHr\\('manage'\\)",
+     "source": "router\\.get\\('\\/api\\/admin\\/hr\\/advances', requireAuth, requireAdminOrStaff, requireAnyPermission\\('manage_advances', 'branch_hr'\\), requireHr\\('manage', 'manage_advances'\\)",
      "flags": ""
     }
    },
    {
     "file": "api/routes/hr/records.js",
     "must": {
-     "source": "router\\.put\\('\\/api\\/admin\\/hr\\/advances\\/:advId\\/status', requireAuth, requireAdminOrStaff, requireAnyPermission\\('manage_hr', 'branch_hr'\\), requireHr\\('manage'\\)",
+     "source": "router\\.put\\('\\/api\\/admin\\/hr\\/advances\\/:advId\\/status', requireAuth, requireAdminOrStaff, requireAnyPermission\\('manage_advances', 'branch_hr'\\), requireHr\\('manage', 'manage_advances'\\)",
      "flags": ""
     }
    },
@@ -20056,7 +20056,7 @@
    {
     "file": "api/routes/hr/attendance.js",
     "must": {
-     "source": "router\\.post\\('\\/api\\/admin\\/hr\\/salary', requireAuth, requireAdminOrStaff, requirePermission\\('manage_hr'\\)",
+     "source": "router\\.post\\('\\/api\\/admin\\/hr\\/salary', requireAuth, requireAdminOrStaff, requirePermission\\('manage_payroll'\\)",
      "flags": ""
     }
    },
@@ -20084,7 +20084,7 @@
    {
     "file": "admin/constants/permissions.ts",
     "must": {
-     "source": "\\['daqqi_manager', 'tagamoa_manager'\\]\\.includes\\(String\\(staff\\.role[\\s\\S]{0,200}permission === 'branch_hr' \\|\\| permission === 'branch_books'\\) return true;[\\s\\S]{0,200}permission === 'view_hr' \\|\\| permission === 'manage_hr'\\) return false;",
+     "source": "\\['daqqi_manager', 'tagamoa_manager'\\]\\.includes\\(String\\(staff\\.role[\\s\\S]{0,200}const broad = broadKey\\(permission\\);[\\s\\S]{0,200}broad === 'view_hr' \\|\\| broad === 'manage_hr'\\) return false;",
      "flags": ""
     }
    }
@@ -25933,14 +25933,14 @@
    {
     "file": "api/routes/lms.js",
     "must": {
-     "source": "completions\\/:id\\/revoke'[\\s\\S]*requirePermission\\('manage_courses'\\)",
+     "source": "completions\\/:id\\/revoke'[\\s\\S]*requirePermission\\('manage_completions'\\)",
      "flags": ""
     }
    },
    {
     "file": "api/routes/lms.js",
     "must": {
-     "source": "completions\\/:id\\/reissue'[\\s\\S]*requirePermission\\('manage_courses'\\)",
+     "source": "completions\\/:id\\/reissue'[\\s\\S]*requirePermission\\('manage_completions'\\)",
      "flags": ""
     }
    },
@@ -26069,7 +26069,7 @@
     "from": "'/api/admin/finance/boxes'",
     "to": "'/api/admin/finance/refunds', requireAuth",
     "must": {
-     "source": "requirePermission\\('view_financial'\\)",
+     "source": "requirePermission\\('view_boxes'\\)",
      "flags": ""
     }
    },
@@ -27539,14 +27539,14 @@
    {
     "file": "api/routes/whatsapp-campaigns.js",
     "must": {
-     "source": "router\\.post\\('\\/api\\/admin\\/whatsapp-campaigns\\/templates', \\.\\.\\.manage, bulkOperationLimiter,",
+     "source": "router\\.post\\('\\/api\\/admin\\/whatsapp-campaigns\\/templates', requireAuth, requireAdminOrStaff, requirePermission\\('manage_wa_campaigns'\\), bulkOperationLimiter,",
      "flags": ""
     }
    },
    {
     "file": "api/routes/whatsapp-campaigns.js",
     "must": {
-     "source": "router\\.delete\\('\\/api\\/admin\\/whatsapp-campaigns\\/templates\\/:name', \\.\\.\\.manage, bulkOperationLimiter,",
+     "source": "router\\.delete\\('\\/api\\/admin\\/whatsapp-campaigns\\/templates\\/:name', requireAuth, requireAdminOrStaff, requirePermission\\('manage_wa_campaigns'\\), bulkOperationLimiter,",
      "flags": ""
     }
    },
@@ -28097,7 +28097,7 @@
    {
     "file": "admin/pages/staff-profile/StaffSettingsPanel.tsx",
     "must": {
-     "source": "staff\\.permissions \\?\\? ROLE_DEFAULT_PERMISSIONS\\[staff\\.role\\]",
+     "source": "member\\.permissions \\?\\? ROLE_DEFAULT_PERMISSIONS\\[member\\.role\\]",
      "flags": ""
     }
    },
@@ -28120,7 +28120,7 @@
     "from": "'/api/admin/tickets/:id/convert-to-refund'",
     "to": "// ── STATS + AGENT WORKLOAD",
     "must": {
-     "source": "requirePermission\\('manage_inbox'\\)",
+     "source": "requirePermission\\('request_refunds'\\)",
      "flags": ""
     }
    },
@@ -33505,7 +33505,7 @@
    {
     "file": "api/routes/staff-announcements.js",
     "count": {
-     "source": "requirePermission\\('manage_staff'\\)",
+     "source": "requirePermission\\('send_announcements'\\)",
      "flags": "g",
      "op": "==",
      "n": 3

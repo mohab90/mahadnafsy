@@ -15,7 +15,7 @@ const fail = (res, error, label) => {
 };
 
 // GET /api/admin/hr/leave-encashment?year=2026[&month=12][&pay_year=2026] — every active employee with the year's entitlement, used, remaining, day's pay and amount. Writes nothing.
-router.get('/api/admin/hr/leave-encashment', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/leave-encashment', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const period = periodOf({ year: req.query.year, month: req.query.month, payYear: req.query.pay_year });
     res.set('Cache-Control', 'no-store');
@@ -24,7 +24,7 @@ router.get('/api/admin/hr/leave-encashment', requireAuth, requireAdminOrStaff, r
 });
 
 // POST /api/admin/hr/leave-encashment {year, month?, pay_year?} — one PENDING bonus per employee (source LEAVE_ENCASHMENT) for the month chosen (January of the next year by default).
-router.post('/api/admin/hr/leave-encashment', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/leave-encashment', requireAuth, requireAdminOrStaff, requirePermission('manage_leave_balances'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -50,7 +50,7 @@ router.post('/api/admin/hr/leave-encashment', requireAuth, requireAdminOrStaff, 
 // PUT /api/admin/hr/leave-days-entered {staffId, year, days, note?} — the leave days an employee took in the year that the system has no record of (14 Dec 2026, the owner:
 // «اعملي مكان أدخلك فيه كل واحد من الموظفين خد كام يوم اجازه طول السنه»). One figure per employee and year, replaced when entered again, cleared by zero; it spends the
 // year's 21 days (lib/leaveBalance.js) and so lowers January's encashment. manage_hr, audited, never one's own record.
-router.put('/api/admin/hr/leave-days-entered', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.put('/api/admin/hr/leave-days-entered', requireAuth, requireAdminOrStaff, requirePermission('manage_leave_balances'), async (req, res) => {
   try {
     const staffId = String(req.body?.staffId || '').trim();
     const year = Number(req.body?.year);

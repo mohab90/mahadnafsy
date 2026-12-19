@@ -32,6 +32,8 @@ async function markAutoAbsences({ pool, tenantId, date = null }) {
        FROM staff s
        JOIN work_schedules w ON w.tenant_id=s.tenant_id AND w.staff_id=s.id AND w.day_of_week=? AND w.is_off_day=0
       WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL
+        -- One who does not punch in (migration 484) has no attendance to miss: nothing is marked absent for them (19 Dec 2026).
+        AND s.attendance_exempt=0
         AND DATE(COALESCE(s.joined_at, s.created_at)) <= ?
         AND NOT EXISTS (SELECT 1 FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date=?)`,
     [day, weekday, tenantId, day, day],

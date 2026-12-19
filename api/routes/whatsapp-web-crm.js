@@ -11,7 +11,7 @@ const logger = require('../lib/logger').child({ module: 'whatsapp-web-crm' });
 const { pool } = require('../lib/db');
 const { requireAuth, requireAdminOrStaff, requireChannel } = require('../middleware/auth');
 const { bulkOperationLimiter } = require('../middleware/rateLimits');
-const { hasPermission } = require('../constants/permissions');
+const { hasPermission, isSalesJob } = require('../constants/permissions');
 const { leadScope } = require('../lib/leadAccess');
 const { getTenantSetting } = require('../lib/tenantSettings');
 const scheduled = require('../lib/whatsappScheduled');
@@ -110,7 +110,7 @@ router.post('/api/staff/whatsapp-web/assign', ...guard, async (req, res) => {
     if (!chat) return res.status(404).json({ error: 'المحادثة مش موجودة' });
 
     let reassigned = false;
-    if (match.leadId && String(target.role || '').toUpperCase() === 'SALES') {
+    if (match.leadId && isSalesJob(target.role)) {
       const staff = req.staffRecord;
       const scope = leadScope(req, 'l');
       const reachable = !scope.none && (req.isSuperAdmin || (staff && hasPermission(staff, 'manage_leads')));

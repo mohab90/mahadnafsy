@@ -4,6 +4,7 @@
 // tools/staff-rights-3dec.cjs, which takes these rights off the HR and marketing accounts).
 
 const { hasPermission, holdsEverything } = require('../constants/permissions');
+const { withParts } = require('../constants/finePermissions');
 
 // The rights the review is about, in the order the screen shows them.
 const SENSITIVE = Object.freeze([
@@ -22,7 +23,7 @@ const SENSITIVE = Object.freeze([
 function reviewRow(staff, roleDefaults) {
   const defaults = new Set(roleDefaults || []);
   const everything = holdsEverything(staff);
-  const held = SENSITIVE.filter(right => hasPermission(staff, right.key)).map(right => right.key);
+  const held = SENSITIVE.filter(right => withParts([right.key]).some(key => hasPermission(staff, key))).map(right => right.key);
   return {
     id: staff.id, name: staff.name, role: String(staff.role || '').toLowerCase(), everything,
     held, beyondRole: everything ? [] : held.filter(key => !defaults.has(key)),

@@ -153,9 +153,9 @@ test('the boxes report carries balance, today and yesterday; only the institute\
   
   
   // Setting, zeroing or merging a balance by hand is the owner's and an ADMIN account's only (17 Dec 2026).
-  for (const action of ['reset', 'balance', 'total', 'merge']) assert.match(route, new RegExp(`router\\.post\\('/api/admin/finance/boxes/${action}', \\.\\.\\.mainBooks, requireMoneyDeleteRight, boxChange\\(`), action);
+  for (const action of ['reset', 'balance', 'total', 'merge']) assert.match(route, new RegExp(`router\\.post\\('/api/admin/finance/boxes/${action}', [^\\n]*requirePermission\\('manage_boxes'\\), requireMoneyDeleteRight, boxChange\\(`), action);
   // «تصفير الكل» goes through the typed-word guard first (16 Nov 2026), then the same boxChange.
-  assert.match(route, /router\.post\('\/api\/admin\/finance\/boxes\/reset-all', \.\.\.mainBooks, requireMoneyDeleteRight, \(req, res, next\) => [\s\S]*?\nboxChange\(/);
+  assert.match(route, /router\.post\('\/api\/admin\/finance\/boxes\/reset-all', [^\n]*requirePermission\('manage_boxes'\), requireMoneyDeleteRight, \(req, res, next\) => [\s\S]*?\nboxChange\(/);
   
   const panel = boxesSource();
   for (const text of ['الرصيد الحالي', 'دخل امبارح', 'تصفير', 'تعديل الرصيد العام', 'تصفير الكل', 'سجل تعديلات الخزائن']) assert.ok(panel.includes(text), text);

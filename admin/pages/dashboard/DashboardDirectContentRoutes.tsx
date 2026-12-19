@@ -1,5 +1,6 @@
 import React, { Suspense, useMemo, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useRememberedState } from '../../lib/rememberedState';
+import { useAccess } from '../../hooks/useAccess';
 
 import type { Course } from '../../types';
 import { compressInstituteGalleryFiles } from './dashboardGallery';
@@ -62,7 +63,6 @@ interface DashboardDirectContentRoutesProps {
   setInstituteGalleryUrlInput: Dispatch<SetStateAction<string>>;
   instituteBranches: InstituteBranch[];
   /** Settings save through /api/admin/content, the owner's and managers' only. */
-  canEditSettings: boolean;
 }
 
 export function DashboardDirectContentRoutes({
@@ -79,7 +79,6 @@ export function DashboardDirectContentRoutes({
   instituteGalleryUrlInput,
   setInstituteGalleryUrlInput,
   instituteBranches,
-  canEditSettings,
 }: DashboardDirectContentRoutesProps) {
   // Derived from the content map and written back through it, rather than
   // computed one level up and passed down: nothing outside these routes reads
@@ -109,6 +108,7 @@ export function DashboardDirectContentRoutes({
     }
   };
 
+  const access = useAccess();
   const certPricingMap = useMemo<CertPricingMap>(() => {
     try {
       const parsed = JSON.parse(content['extra_cert_pricing'] || '{}');
@@ -216,7 +216,7 @@ export function DashboardDirectContentRoutes({
             initialTab={activeTab === 'cert_pricing' ? 'pricing' : 'requests'}
             // «ازاي يظهر للموظفين اعدادات … الشهادات»: an employee who
             // cannot save prices is not shown the prices screen.
-            pricing={canEditSettings ? <div className="space-y-4"><CertPricingTab certPricingMap={certPricingMap} saveCertPricingMap={saveCertPricingMap} notify={notify} /><ExtraItemsPricingPanel notify={notify} /></div> : undefined}
+            pricing={access.can('set_certificate_prices') ? <div className="space-y-4"><CertPricingTab certPricingMap={certPricingMap} saveCertPricingMap={saveCertPricingMap} notify={notify} /><ExtraItemsPricingPanel notify={notify} /></div> : undefined}
           />
         </Suspense>
       )}

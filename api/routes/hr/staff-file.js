@@ -48,7 +48,7 @@ const COMMISSION_TYPES = new Set(['NONE', 'PERCENT', 'TARGET']);
 // Returns all seven every time, with received=false for the ones with no row
 // yet. A checklist that only lists what was already recorded cannot show what is
 // missing, which is the entire question being asked.
-router.get('/api/admin/hr/staff/:staffId/documents', ...view, async (req, res) => {
+router.get('/api/admin/hr/staff/:staffId/documents', requireAuth, requireAdminOrStaff, requirePermission('view_staff_documents'), async (req, res) => {
   try {
     const [rows] = await pool.query(
       `SELECT d.doc_type, d.received, d.note, d.updated_at, s.name updated_by_name
@@ -76,7 +76,7 @@ router.get('/api/admin/hr/staff/:staffId/documents', ...view, async (req, res) =
   }
 });
 
-router.put('/api/admin/hr/staff/:staffId/documents/:docType', ...manage, async (req, res) => {
+router.put('/api/admin/hr/staff/:staffId/documents/:docType', requireAuth, requireAdminOrStaff, requirePermission('manage_hr_documents'), async (req, res) => {
   try {
     const docType = String(req.params.docType || '').toUpperCase();
     if (!DOC_TYPES.includes(docType)) return res.status(400).json({ error: 'نوع مستند غير معروف' });
@@ -130,7 +130,7 @@ router.get('/api/admin/hr/staff/:staffId/pay', ...pay, async (req, res) => {
   }
 });
 
-router.put('/api/admin/hr/staff/:staffId/pay', ...managePay, async (req, res) => {
+router.put('/api/admin/hr/staff/:staffId/pay', requireAuth, requireAdminOrStaff, requirePermission('set_staff_pay'), async (req, res) => {
   try {
     // The salary payroll pays on the file's basic: nobody sets their own.
     if (isSelfMutation(req, req.params.staffId)) return res.status(409).json({ error: 'لا يجوز تعديل راتبك بنفسك', code: 'HR_SELF_MUTATION' });
@@ -225,10 +225,10 @@ router.get('/api/admin/hr/staff-basics', ...pay, async (req, res) => {
   }
 });
 
-router.put('/api/admin/hr/staff-basics', ...manage, async (req, res) => {
+router.put('/api/admin/hr/staff-basics', requireAuth, requireAdminOrStaff, requirePermission('edit_staff_file'), async (req, res) => {
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : null;
   if (!rows || !rows.length || rows.length > 500) return res.status(400).json({ error: 'مفيش تعديلات' });
-  const canPay = Boolean(req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'manage_financial')));
+  const canPay = Boolean(req.isSuperAdmin || (req.staffRecord && hasPermission(req.staffRecord, 'set_staff_pay')));
   const num = value => (value === '' || value == null ? null : Number(value));
   const updates = [];
   for (const row of rows) {

@@ -1,3 +1,4 @@
+import { useAccess } from '../../../hooks/useAccess';
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import { cairoMonthOnly } from '../../../../shared/cairoDate';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -55,34 +56,12 @@ const HrTab: React.FC<Props> = ({ notify }) => {
   const { staffMembers, reloadStaffMembers, isAdmin, currentStaff } = useSiteData();
   // From the context: staffMembers is empty for the ten roles that cannot read
   // the staff list, and this used to search it alone.
-  // Writing to an employee is manage_hr on the server (the same gate as the thread on their file).
-  const canManageHr = isAdmin || Boolean(currentStaff && hasPermission({
-    role: currentStaff.role as RoleKey,
-    permissions: currentStaff.permissions as PermissionKey[] | undefined,
-  }, 'manage_hr'));
-  const canManageFinance = isAdmin || Boolean(currentStaff && hasPermission({
-    role: currentStaff.role as RoleKey,
-    permissions: currentStaff.permissions as PermissionKey[] | undefined,
-  }, 'manage_financial'));
-
-  // The two staff actions have different gates on the server, so they get
-  // different gates here rather than one shared "can I manage HR".
-  //
-  // Someone holding only view_hr could see both buttons. The routes refuse
-  // them, so nothing was exposed — but a button that always errors is its own
-  // bug, and it invites people to keep trying.
-  //
-  // POST /api/admin/staff requires manage_staff.
-  const canAddStaff = isAdmin || Boolean(currentStaff && hasPermission({
-    role: currentStaff.role as RoleKey,
-    permissions: currentStaff.permissions as PermissionKey[] | undefined,
-  }, 'manage_staff'));
-
-  // PUT /api/admin/hr/payroll/:runId/status accepts either permission.
-  const canManagePayroll = canManageFinance || Boolean(currentStaff && hasPermission({
-    role: currentStaff.role as RoleKey,
-    permissions: currentStaff.permissions as PermissionKey[] | undefined,
-  }, 'manage_hr'));
+  // Each action asks for the part of HR its route asks for (api/constants/finePermissions.js): a button whose route refuses is its own bug.
+  const { can } = useAccess();
+  const canAddStaff = can('manage_staff');
+  const paysSalaries = can('pay_salaries');
+  // PUT /api/admin/hr/payroll/:runId/status accepts either.
+  const canManagePayroll = paysSalaries || can('manage_payroll');
 
   // No gate for deletion, because there is no delete button to gate. The audit
   // report claimed one was visible to anyone holding view_hr; there is none in
@@ -93,9 +72,9 @@ const HrTab: React.FC<Props> = ({ notify }) => {
   // The directory first; /dashboard/hr/<section> opens that section — the
   // settings hub links «سياسة الحضور والخصومات» straight to attendance.
   const { param: sectionParam } = useParams<{ param?: string }>();
-  // The pay — the attendance-and-salaries sheet, the HR settings, the lecturers' pay — is the administration's and the HR manager's (manage_hr) only (7 Dec 2026,
+  // The pay — the attendance-and-salaries sheet, the HR settings, the lecturers' pay — is the administration's and the HR manager's (view_salaries) only (7 Dec 2026,
   // the owner: «المرتبات واعدادات الموارد دي خاصه بالادارة فقط ومدير الموارد البشرية»); the server refuses it to anyone else (api/lib/branchHr.js seesHrPay).
-  const seesPay = canManageHr;
+  const seesPay = can('view_salaries');
   const [subTab, setSubTab] = useState<HrSection>(() => { const wanted = sectionFor(sectionParam); return !seesPay && PAY_SECTIONS.has(wanted) ? 'directory' : wanted; });
   // The old addresses of a section that moved out.
   useEffect(() => { if (MOVED_SECTIONS[sectionParam || '']) navigate(MOVED_SECTIONS[sectionParam || ''], { replace: true }); }, [sectionParam, navigate]);
@@ -272,7 +251,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
                   {safeStaff.length === 0 ? 'لا يوجد موظفون بعد' : 'لا يوجد موظف بهذه المواصفات'}
                 </p>
                 <p className="mt-1 text-xs text-gray-400">
-                  {safeStaff.length > 0 ? 'جرّب تغيير البحث أو الفلاتر' : canManageHr ? 'ابدأ بإضافة أول موظف من الزر أعلى الصفحة' : ''}
+                  {safeStaff.length > 0 ? 'جرّب تغيير البحث أو الفلاتر' : canAddStaff ? 'ابدأ بإضافة أول موظف من الزر أعلى الصفحة' : ''}
                 </p>
               </div>
             ) : shownStaff.map((member, index) => {
@@ -291,8 +270,8 @@ const HrTab: React.FC<Props> = ({ notify }) => {
                     board={boardById.get(member.id)} showPay={seesPay}
                     onOpen={() => navigate(`/staff/${member.id}`)}
                     onEdit={() => navigate(`/staff/${member.id}?tab=settings`)}
-                    onPay={canManageFinance ? () => setPaying({ id: member.id, name: member.name }) : undefined}
-                    onMessage={canManageHr ? () => setMessaging({ id: member.id, name: member.name }) : undefined}
+                    onPay={paysSalaries ? () => setPaying({ id: member.id, name: member.name }) : undefined}
+                    onMessage={can('message_staff') ? () => setMessaging({ id: member.id, name: member.name }) : undefined}
                     onPreview={canPreviewAccounts(isAdmin, currentStaff, member.id) ? () => {
                       void mysqlAdmin.adminPost(`/admin/hr/staff/${encodeURIComponent(member.id)}/preview-start`, {}).catch(() => undefined);
                       window.open(previewUrl({ id: member.id, name: member.name }), '_blank');
@@ -330,28 +309,28 @@ const HrTab: React.FC<Props> = ({ notify }) => {
         <div className="space-y-6">
           <section className="space-y-2">
             <h3 className="text-sm font-extrabold text-gray-800">الرواتب والبصمة والتارجت لكل موظف</h3>
-            <HrStaffBasicsPanel notify={notify} canEditSalary={canManageFinance} />
+            <HrStaffBasicsPanel notify={notify} canEditSalary={can('set_staff_pay')} />
           </section>
           <section className="space-y-2">
             <h3 className="text-sm font-extrabold text-gray-800">نظام المكافآت</h3>
             <React.Suspense fallback={<div className="p-6 text-center text-sm text-gray-400">جاري التحميل…</div>}>
-              <HrBonusPlanPanel notify={notify} canEditPlan={canManageFinance || ['admin', 'manager'].includes(String(currentStaff?.role || '').toLowerCase())} />
+              <HrBonusPlanPanel notify={notify} canEditPlan={can('set_staff_pay') || ['admin', 'manager'].includes(String(currentStaff?.role || '').toLowerCase())} />
             </React.Suspense>
           </section>
-          <section className="space-y-2">
+          {can('manage_hr_policies') && <section className="space-y-2">
             <h3 className="text-sm font-extrabold text-gray-800">سياسة الحضور والخصومات والإجازات</h3>
             <HrPolicyPanel notify={notify} />
-          </section>
+          </section>}
         </div>
       )}
 
-      {seesPay && subTab === 'lecturers' && <HrInstructorPayPanel notify={notify} canManage={canManagePayroll} canPay={canManageFinance} />}
+      {seesPay && subTab === 'lecturers' && <HrInstructorPayPanel notify={notify} canManage={can('manage_instructor_pay')} canPay={paysSalaries} />}
 
       {seesPay && subTab === 'attendance' && (
         <div className="space-y-5">
-          <HrMonthSheet notify={notify} canManageFinance={canManageFinance} canManagePayroll={canManagePayroll} />
+          <HrMonthSheet notify={notify} canManageFinance={paysSalaries} canManagePayroll={canManagePayroll} />
           <div className="flex items-center gap-2 pt-1 text-sm font-extrabold text-gray-700"><Wallet size={16} /> اعتمادات المرتبات والسلف</div>
-          <HrPayrollPanel notify={notify} canManageFinance={canManageFinance} />
+          <HrPayrollPanel notify={notify} canManageFinance={paysSalaries} />
         </div>
       )}
 
@@ -361,7 +340,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
         submitLabel="إنشاء الموظف"
         onClose={() => setShowAddStaff(false)}
         notify={notify}
-        canCreateLogin={canAddStaff}
+        canCreateLogin={can('create_staff_logins')}
         onSubmit={async (result: OnboardResult) => {
           // Two writes on purpose: the staff row, then the login. Creating the
           // login is optional — a record can exist before the person has

@@ -6,7 +6,7 @@ const router = express.Router();
 
 const { pool, cacheInvalidate } = require('../lib/db');
 const { uuidv4 } = require('../lib/id');
-const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission, requireAnyPermission } = require('../middleware/auth');
 const { reloadRoleOverrides } = require('../lib/rbacOverrides');
 const { reloadTemplates } = require('../lib/messageTemplates');
 const { getTenantSetting, setTenantSetting } = require('../lib/tenantSettings');
@@ -16,6 +16,7 @@ const { dateOnlyInTimeZone } = require('../lib/dates');
 const { publicLimiter, aiLimiter } = require('../middleware/rateLimits');
 const { describeAiFailure, generateAdminAi } = require('../lib/adminAi');
 const { writeAuditEvent } = require('../lib/auditTrail');
+const { requireContentChange } = require('../lib/contentKeys');
 const { invalidateConfig: invalidateMetaCapiConfig } = require('../lib/metaCapi');
 
 function contentBranches(content) {
@@ -275,7 +276,7 @@ router.put('/api/admin/settings/certificate', requireAuth, requireAdmin, async (
 });
 
 // Site Content (key-value store)
-router.get('/api/admin/content', requireAuth, requireAdminOrStaff, requirePermission('manage_content'), async (req, res) => {
+router.get('/api/admin/content', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_content', 'edit_home_page', 'edit_site_pages', 'edit_course_pages', 'edit_policies', 'edit_site_design', 'edit_seo'), async (req, res) => {
   try {
     res.json(await getTenantSetting('content', { tenantId: req.tenantId, fallback: {} }));
   } catch (e) {
@@ -316,7 +317,8 @@ router.put('/api/admin/content', requireAuth, requireAdmin, async (req, res) => 
   }
 });
 
-router.patch('/api/admin/content', requireAuth, requireAdmin, async (req, res) => {
+// The words of the pages are whoever holds that page's permission; the rest of the document is the administrator's (lib/contentKeys.js, key by key).
+router.patch('/api/admin/content', requireAuth, requireAdminOrStaff, requireContentChange, async (req, res) => {
   try {
     const existing = await getTenantSetting('content', { tenantId: req.tenantId, fallback: {} });
     const merged = stampManualRates(existing, { ...existing, ...req.body });
@@ -337,7 +339,7 @@ router.patch('/api/admin/content', requireAuth, requireAdmin, async (req, res) =
 });
 
 // FX Rates refresh
-router.post('/api/admin/fx-rates/refresh', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/fx-rates/refresh', requireAuth, requireAdminOrStaff, requirePermission('set_site_prices'), async (req, res) => {
   try {
     let rates;
     try { rates = await fetchProviderRates(); } catch (error) {

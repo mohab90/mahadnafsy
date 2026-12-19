@@ -31,7 +31,7 @@ const PAGE_SIZE = 50;
 const dayOf = value => (value ? dateOnlyInTimeZone(new Date(value)) : null);
 const parseIds = text => { try { const ids = JSON.parse(text || '[]'); return Array.isArray(ids) ? ids : []; } catch { return []; } };
 
-router.get('/api/admin/warehouse-certificates', ...desk, async (req, res) => {
+router.get('/api/admin/warehouse-certificates', requireAuth, requireAdminOrStaff, requirePermission('manage_warehouse_certificates'), async (req, res) => {
   try {
     const sheet = SHEETS.includes(String(req.query.sheet || '').toUpperCase()) ? String(req.query.sheet).toUpperCase() : 'all';
     const match = MATCHES.includes(String(req.query.match || '').toUpperCase()) ? String(req.query.match).toUpperCase() : 'all';
@@ -101,7 +101,7 @@ router.get('/api/admin/warehouse-certificates', ...desk, async (req, res) => {
 });
 
 // A button: في الجهة / في المخزن / في الشحن (with the address, the governorate and the day, checked as the requests' are) / العميل استلم / مرتجع.
-router.patch('/api/admin/warehouse-certificates/:id/status', ...desk, async (req, res) => {
+router.patch('/api/admin/warehouse-certificates/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_warehouse_certificates'), async (req, res) => {
   let conn;
   try {
     const status = String(req.body?.status || '').toUpperCase();
@@ -133,7 +133,7 @@ router.patch('/api/admin/warehouse-certificates/:id/status', ...desk, async (req
 });
 
 // «مطلوبة للشحن» on and off: only a certificate that is in the warehouse.
-router.patch('/api/admin/warehouse-certificates/:id/wanted', ...desk, async (req, res) => {
+router.patch('/api/admin/warehouse-certificates/:id/wanted', requireAuth, requireAdminOrStaff, requirePermission('manage_warehouse_certificates'), async (req, res) => {
   try {
     const on = req.body?.wanted === true;
     const [result] = await pool.query(
@@ -145,7 +145,7 @@ router.patch('/api/admin/warehouse-certificates/:id/wanted', ...desk, async (req
 });
 
 // «العنوان والمحافظة», kept before it is shipped: «في الشحن» then asks for nothing.
-router.patch('/api/admin/warehouse-certificates/:id/address', ...desk, async (req, res) => {
+router.patch('/api/admin/warehouse-certificates/:id/address', requireAuth, requireAdminOrStaff, requirePermission('manage_warehouse_certificates'), async (req, res) => {
   try {
     const checked = checkAddress(req.body, dateOnlyInTimeZone());
     if (!checked.ok) return res.status(400).json({ error: checked.error, code: checked.code });
@@ -157,7 +157,7 @@ router.patch('/api/admin/warehouse-certificates/:id/address', ...desk, async (re
 });
 
 // «ربط بعميل»: tie a sheet certificate to a client by hand (a re-import of the sheet keeps it), or untie it with null.
-router.patch('/api/admin/warehouse-certificates/:id/link', ...desk, async (req, res) => {
+router.patch('/api/admin/warehouse-certificates/:id/link', requireAuth, requireAdminOrStaff, requirePermission('manage_warehouse_certificates'), async (req, res) => {
   try {
     const subscriberId = req.body?.subscriberId == null || req.body.subscriberId === '' ? null : String(req.body.subscriberId).slice(0, 36);
     const [[row]] = await pool.query('SELECT id FROM warehouse_sheet_certificates WHERE id = ? AND tenant_id = ?', [req.params.id, req.tenantId]);
@@ -178,7 +178,7 @@ router.patch('/api/admin/warehouse-certificates/:id/link', ...desk, async (req, 
 });
 
 // The clients «ربط بعميل» can pick: by the number (every spelling of it), the name or the client code. Ten at most.
-router.get('/api/admin/warehouse-certificates/client-search', ...desk, async (req, res) => {
+router.get('/api/admin/warehouse-certificates/client-search', requireAuth, requireAdminOrStaff, requirePermission('manage_warehouse_certificates'), async (req, res) => {
   try {
     const q = String(req.query.q || '').trim().slice(0, 80);
     if (q.length < 2) return res.json({ clients: [] });

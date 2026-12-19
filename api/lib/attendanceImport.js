@@ -4,9 +4,14 @@
 //
 // Matching: the employee's number on the device (staff.biometric_user_no),
 // then the name exactly as written in the system. Who is judged: everyone the
-// sheet matched, and everyone with a device number set — an employee on the
-// device with no punch all month was absent all month. Employees with no
-// device number who are not in the sheet (remote staff) are left alone.
+// sheet matched. An employee with a device number and not one punch in the
+// whole sheet is NOT written absent: they are listed apart (noPunchAllMonth)
+// for HR to decide (19 Dec 2026). «Absent all month» was the rule, and it set
+// Hazem's November net at 0 and then Nashwa's (Dokki's manager, number 38, who
+// punches on another device or not at all): a whole blank month is a missing
+// device or a missing number far more often than 25 real absences, and two days'
+// pay each is the salary. Employees with no device number who are not in the
+// sheet (remote staff) are left alone, as before.
 //
 // Days already decided stay as they are: an approved leave (leave_id) and a
 // day HR entered by hand (MANUAL_ENTRY). Re-uploading the same month replaces
@@ -18,6 +23,7 @@ const { cairoToday } = require('./dates');
 const { getEffectiveHrPolicy } = require('./hrPolicy');
 const { evaluateMonth, freeDaysFor } = require('./attendancePolicy');
 const { clearHolidayAbsences, holidayDays } = require('./officialHolidays');
+const { closedMonthRefusal } = require('./payrollMonthLock');
 
 const foldName = value => String(value || '').trim().replace(/\s+/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
 const dateOnly = value => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value || '').slice(0, 10));
@@ -34,6 +40,9 @@ async function importAttendanceMonth(db, { tenantId, month, punches, actorId = n
   const [y, m] = month.split('-').map(Number);
   const monthEnd = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   if (monthStart > today) throw Object.assign(new Error('الشهر ده لسه ما بدأش'), { statusCode: 400 });
+  // A month whose payroll is approved or paid is closed (lib/payrollMonthLock.js): its preview still shows, nothing of it is written.
+  const monthClosed = await closedMonthRefusal(db, tenantId, monthStart);
+  if (monthClosed && !dryRun) throw Object.assign(new Error(monthClosed.error), { statusCode: 409, code: monthClosed.code });
 
   const [staff] = await db.query(
     `SELECT id, name, biometric_user_no, free_days_per_month, COALESCE(hire_date, joined_at) AS hired
@@ -62,8 +71,8 @@ async function importAttendanceMonth(db, { tenantId, month, punches, actorId = n
     (days[punch.date] ||= []).push(punch.time);
     perStaff.set(who.id, days);
   }
-  // On the device with not a punch all month: absent all month.
-  for (const s of staff) if (s.biometric_user_no && !perStaff.has(s.id)) perStaff.set(s.id, {});
+  // On the device with not a punch in the whole sheet: not judged — listed for HR (see the head of this file).
+  const noPunchAllMonth = punches.length ? staff.filter(s => s.biometric_user_no && !perStaff.has(s.id)).map(s => ({ staffId: s.id, name: s.name, biometricNo: String(s.biometric_user_no) })) : [];
 
   const policy = await getEffectiveHrPolicy(db, tenantId, monthStart);
   const ids = [...perStaff.keys()];
@@ -111,7 +120,9 @@ async function importAttendanceMonth(db, { tenantId, month, punches, actorId = n
       .sort((a, b) => b.deductionDays - a.deductionDays || b.absent - a.absent || a.name.localeCompare(b.name)),
     unmatched: [...unmatched.values()].sort((a, b) => b.punches - a.punches),
     // Active employees this upload did not judge at all: no device number and nobody in the sheet matched them by name. Reported so a missing number is seen, not silently left with no attendance.
-    notOnDevice: staff.filter(s => !perStaff.has(s.id)).map(s => ({ staffId: s.id, name: s.name })),
+    notOnDevice: staff.filter(s => !perStaff.has(s.id) && !s.biometric_user_no).map(s => ({ staffId: s.id, name: s.name })),
+    noPunchAllMonth,
+    ...(monthClosed ? { monthClosed } : {}),
     punchesRead: punches.length,
     policy: { start: policy.work_start_time || '11:00', end: policy.work_end_time || '18:30', version: policy.version || null },
   };

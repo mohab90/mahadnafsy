@@ -1,3 +1,4 @@
+import { isCollectionJob } from '../../../constants/permissions';
 import { useEffect, useState } from 'react';
 import { CalendarRange, HandCoins, Users } from 'lucide-react';
 import type { StaffMember } from '../../../types';
@@ -78,9 +79,8 @@ export function MyPerformanceSection({ staff, notify }: {
     <div className="space-y-5">
       {/* «هدف الشهر» (8 Dec 2026): the target the bonus is paid on, from the same source as «إحصائياتي» — every round, what is left, what a day needs. */}
       <MyTargetCard />
-      {role === 'collection'
-        ? <CollectionFigures staff={staff} />
-        : <SignupWeeks staff={staff} />}
+      {isCollectionJob(role) && <CollectionFigures staff={staff} />}
+      {role !== 'collection' && <SignupWeeks staff={staff} />}
       <MyWorkRecordPanel notify={notify} part="record" />
     </div>
   );

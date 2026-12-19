@@ -21,6 +21,8 @@ const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
 const { PERMISSIONS } = require('../../constants/permissions');
 
+const { PARENT_OF } = require('../../constants/finePermissions');
+
 const T = 'tenant-default';
 const KEYS = Object.values(PERMISSIONS);
 let pool; let app; let rows;
@@ -63,6 +65,8 @@ test('an account holding only one key is not refused by the routes that ask for 
     if (key === 'view_client_db') continue;
     // «سجل النشاط» is the administration's only (3 Dec 2026): the job decides it, ticked or not (api/constants/permissions.js ADMINISTRATION_ONLY_KEYS).
     if (key === 'view_activity') continue;
+    // A branch's own HR and books are a branch manager's only (19 Dec 2026): the job decides them, below.
+    if (key === 'branch_hr' || key === 'branch_books') continue;
     const asks = rows.filter(row => row.needs.some(group => group.includes(key)));
     if (!asks.length) continue;
     await setGrid('st-pm-only', [key]);
@@ -75,7 +79,7 @@ test('an account holding only one key is not refused by the routes that ask for 
       // route keeps beside the key (managers only, lecturers only, Dokki only): listed, not failed.
       if (/Permission denied|Staff record not found|one of /.test(String(res.text))) refused.push(line); else jobRules.push(line);
     }
-    await setGrid('st-pm-allbut', KEYS.filter(other => other !== key));
+    await setGrid('st-pm-allbut', [...KEYS.filter(other => other !== key), ...(PARENT_OF[key] ? [`no:${key}`] : [])]);
     for (const route of asks.filter(row => row.needs.some(group => group.length === 1 && group[0] === key))) {
       const res = await call(route, sessions.allbut);
       refusedChecked += 1;

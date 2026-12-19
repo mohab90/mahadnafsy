@@ -168,7 +168,7 @@ router.get('/api/admin/leads/staff-performance', requireAuth, requireAdminOrStaf
 //
 // Scoped like the clients themselves: everyone for an «all» scope, a branch's clients for a branch scope, and a rep or
 // a collection officer is told their own figure only.
-router.get('/api/admin/leads/rep-revenue', requireAuth, requireAdminOrStaff, requirePermission('view_leads'), async (req, res) => {
+router.get('/api/admin/leads/rep-revenue', requireAuth, requireAdminOrStaff, requirePermission('view_lead_reports'), async (req, res) => {
   try {
     const range = monthRange(String(req.query.month || '') || cairoToday().slice(0, 7));
     if (!range) return res.status(400).json({ error: 'month must be YYYY-MM' });

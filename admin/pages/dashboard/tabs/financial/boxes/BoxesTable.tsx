@@ -7,12 +7,12 @@ import { boxName, footTotals, LONG_WINDOWS, num, unit, currenciesOf, type Balanc
 const iconButton = 'rounded-lg border p-1.5 transition disabled:opacity-50';
 
 type Props = {
-  report: BoxesReport; balances: Balances | null; canManage: boolean; busy: string;
+  report: BoxesReport; balances: Balances | null; canManage: boolean; canWithdraw?: boolean; busy: string;
   onStatement: (box: Box) => void; onEdit: (box: Box) => void | Promise<void>; onWithdraw: (box: Box) => void;
   onMerge: (box: Box) => void; onReset: (box: Box) => void | Promise<void>; onRemove: (box: Box) => void | Promise<void>;
 };
 
-export function BoxesTable({ report, balances, canManage, busy, onStatement, onEdit, onWithdraw, onMerge, onReset, onRemove }: Props) {
+export function BoxesTable({ report, balances, canManage, canWithdraw = canManage, busy, onStatement, onEdit, onWithdraw, onMerge, onReset, onRemove }: Props) {
   const navigate = useNavigate();
   const currencies = currenciesOf(report.boxes);
   return (
@@ -60,14 +60,14 @@ export function BoxesTable({ report, balances, canManage, busy, onStatement, onE
                 {balances && (
                   <td className="px-3 py-2 whitespace-nowrap">
                     <span className={`text-base font-extrabold ${(box.balance ?? 0) < 0 ? 'text-red-600' : 'text-gray-900'}`}>{num(box.balance ?? 0)} {unit(box.currency)}</span>
-                    {canManage && (
+                    {(canManage || canWithdraw) && (
                       <span className="mr-2 inline-flex gap-1 align-middle">
                         <button type="button" title="كشف الخزنة" aria-label="كشف الخزنة" onClick={() => onStatement(box)} className={`${iconButton} border-sky-200 text-sky-700 hover:bg-sky-50`}><FileText size={12} /></button>
-                        <button type="button" title="تعديل الرصيد" aria-label="تعديل الرصيد" disabled={Boolean(busy)} onClick={() => void onEdit(box)} className={`${iconButton} border-gray-200 text-gray-600 hover:bg-gray-100`}><Pencil size={12} /></button>
-                        <button type="button" title="سحب من الرصيد" aria-label="سحب من الرصيد" disabled={Boolean(busy)} onClick={() => onWithdraw(box)} className={`${iconButton} border-amber-200 text-amber-700 hover:bg-amber-50`}><ArrowDownToLine size={12} /></button>
-                        <button type="button" title="دمج في خزنة تانية" aria-label="دمج في خزنة تانية" disabled={Boolean(busy)} onClick={() => onMerge(box)} className={`${iconButton} border-violet-200 text-violet-700 hover:bg-violet-50`}><GitMerge size={12} /></button>
-                        <button type="button" title="تصفير" aria-label="تصفير" disabled={Boolean(busy)} onClick={() => void onReset(box)} className={`${iconButton} border-red-200 text-red-600 hover:bg-red-50`}><RotateCcw size={12} /></button>
-                        {!box.unlisted && <button type="button" title="حذف الخزنة" aria-label="حذف الخزنة" disabled={Boolean(busy)} onClick={() => void onRemove(box)} className={`${iconButton} border-red-300 text-red-700 hover:bg-red-50`}><Trash2 size={12} /></button>}
+                        {canManage && <button type="button" title="تعديل الرصيد" aria-label="تعديل الرصيد" disabled={Boolean(busy)} onClick={() => void onEdit(box)} className={`${iconButton} border-gray-200 text-gray-600 hover:bg-gray-100`}><Pencil size={12} /></button>}
+                        {canWithdraw && <button type="button" title="سحب من الرصيد" aria-label="سحب من الرصيد" disabled={Boolean(busy)} onClick={() => onWithdraw(box)} className={`${iconButton} border-amber-200 text-amber-700 hover:bg-amber-50`}><ArrowDownToLine size={12} /></button>}
+                        {canManage && <button type="button" title="دمج في خزنة تانية" aria-label="دمج في خزنة تانية" disabled={Boolean(busy)} onClick={() => onMerge(box)} className={`${iconButton} border-violet-200 text-violet-700 hover:bg-violet-50`}><GitMerge size={12} /></button>}
+                        {canManage && <button type="button" title="تصفير" aria-label="تصفير" disabled={Boolean(busy)} onClick={() => void onReset(box)} className={`${iconButton} border-red-200 text-red-600 hover:bg-red-50`}><RotateCcw size={12} /></button>}
+                        {canManage && !box.unlisted && <button type="button" title="حذف الخزنة" aria-label="حذف الخزنة" disabled={Boolean(busy)} onClick={() => void onRemove(box)} className={`${iconButton} border-red-300 text-red-700 hover:bg-red-50`}><Trash2 size={12} /></button>}
                       </span>
                     )}
                   </td>

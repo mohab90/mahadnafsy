@@ -32,7 +32,7 @@ router.post('/api/admin/leads/reminders/send-now', requireAuth, requireAdmin, re
 // ═══════════════════════════════════════════════════════════════════════════
 
 
-router.get('/api/admin/payments/due-upcoming', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/payments/due-upcoming', requireAuth, requireAdminOrStaff, requirePermission('view_receivables'), async (req, res) => {
   try {
     const days = Math.min(90, Math.max(1, parseInt(req.query.days || '7', 10) || 7));
     const today = cairoToday();
@@ -203,7 +203,7 @@ router.get('/api/admin/consultations/calendar', requireAuth, requireAdminOrStaff
 // ═══════════════════════════════════════════════════════════════════════════
 // ── FEATURE: Session Notes (add/edit note on consultation) ───────────────
 // ═══════════════════════════════════════════════════════════════════════════
-router.put('/api/admin/consultations/:id/notes', requireAuth, requireAdminOrStaff, requirePermission('manage_consultations'), async (req, res) => {
+router.put('/api/admin/consultations/:id/notes', requireAuth, requireAdminOrStaff, requirePermission('write_session_notes'), async (req, res) => {
   try {
     const { notes, status } = req.body;
     const sets = [];

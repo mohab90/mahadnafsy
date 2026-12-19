@@ -447,7 +447,7 @@ router.get('/api/admin/finance-outbox', requireAuth, requireAdminOrStaff, requir
   }
 });
 
-router.post('/api/admin/finance-outbox/:id/retry', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/finance-outbox/:id/retry', requireAuth, requireAdminOrStaff, requirePermission('reconcile_accounts'), async (req, res) => {
   try {
     const scope = resolveFinancialScope(req);
     if (scope.branchId || scope.kind !== 'all') {

@@ -41,7 +41,7 @@ router.get('/api/admin/finance/vendors', ...view, async (req, res) => {
   } catch (error) { fail(res, error, 'vendor list failed'); }
 });
 
-router.post('/api/admin/finance/vendors', ...manage, async (req, res) => {
+router.post('/api/admin/finance/vendors', requireAuth, requireAdminOrStaff, requirePermission('manage_vendors'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const name = clean(req.body?.name, 255);
@@ -89,7 +89,7 @@ router.get('/api/admin/finance/payables', ...view, async (req, res) => {
   } catch (error) { fail(res, error, 'payables list failed'); }
 });
 
-router.post('/api/admin/finance/payables', ...manage, async (req, res) => {
+router.post('/api/admin/finance/payables', requireAuth, requireAdminOrStaff, requirePermission('manage_vendors'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const { branchId } = scopedBranch(req, req.body?.branch);
@@ -141,7 +141,7 @@ router.post('/api/admin/finance/payables', ...manage, async (req, res) => {
   } finally { conn.release(); }
 });
 
-router.post('/api/admin/finance/payables/:id/approve', ...manage, async (req, res) => {
+router.post('/api/admin/finance/payables/:id/approve', requireAuth, requireAdminOrStaff, requirePermission('manage_vendors'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -198,7 +198,7 @@ router.post('/api/admin/finance/payables/:id/approve', ...manage, async (req, re
   } finally { conn.release(); }
 });
 
-router.post('/api/admin/finance/payables/:id/void', ...manage, async (req, res) => {
+router.post('/api/admin/finance/payables/:id/void', requireAuth, requireAdminOrStaff, requirePermission('manage_vendors'), async (req, res) => {
   const reason = clean(req.body?.reason, 500);
   if (!reason) return res.status(400).json({ error: 'Void reason is required' });
   const conn = await pool.getConnection();
@@ -237,7 +237,7 @@ router.post('/api/admin/finance/payables/:id/void', ...manage, async (req, res) 
   } finally { conn.release(); }
 });
 
-router.post('/api/admin/finance/payables/:id/payments', ...manage, async (req, res) => {
+router.post('/api/admin/finance/payables/:id/payments', requireAuth, requireAdminOrStaff, requirePermission('manage_vendors'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const paymentDate = dateOnly(req.body?.payment_date);
@@ -340,7 +340,7 @@ router.get('/api/admin/finance/bank-reconciliations', ...view, async (req, res) 
   } catch (error) { fail(res, error, 'bank reconciliation list failed'); }
 });
 
-router.post('/api/admin/finance/bank-reconciliations', ...manage, async (req, res) => {
+router.post('/api/admin/finance/bank-reconciliations', requireAuth, requireAdminOrStaff, requirePermission('reconcile_accounts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const periodStart = dateOnly(req.body?.period_start);
@@ -394,7 +394,7 @@ router.post('/api/admin/finance/bank-reconciliations', ...manage, async (req, re
   } finally { conn.release(); }
 });
 
-router.post('/api/admin/finance/bank-reconciliations/:id/items', ...manage, async (req, res) => {
+router.post('/api/admin/finance/bank-reconciliations/:id/items', requireAuth, requireAdminOrStaff, requirePermission('reconcile_accounts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const itemDate = dateOnly(req.body?.item_date);
@@ -447,7 +447,7 @@ router.post('/api/admin/finance/bank-reconciliations/:id/items', ...manage, asyn
   } finally { conn.release(); }
 });
 
-router.post('/api/admin/finance/bank-reconciliations/:id/approve', ...manage, async (req, res) => {
+router.post('/api/admin/finance/bank-reconciliations/:id/approve', requireAuth, requireAdminOrStaff, requirePermission('reconcile_accounts'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -488,7 +488,7 @@ router.post('/api/admin/finance/bank-reconciliations/:id/approve', ...manage, as
   } finally { conn.release(); }
 });
 
-router.post('/api/admin/accounting-periods/:id/close-request', ...manage, async (req, res) => {
+router.post('/api/admin/accounting-periods/:id/close-request', requireAuth, requireAdminOrStaff, requirePermission('close_periods'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const scope = resolveFinancialScope(req);
@@ -550,7 +550,7 @@ router.get('/api/admin/accounting-periods/:id/close-requests', ...view, async (r
   } catch (error) { fail(res, error, 'period close request list failed'); }
 });
 
-router.post('/api/admin/accounting-periods/:id/close-request/:requestId/review', ...manage, async (req, res) => {
+router.post('/api/admin/accounting-periods/:id/close-request/:requestId/review', requireAuth, requireAdminOrStaff, requirePermission('close_periods'), async (req, res) => {
   const decision = clean(req.body?.decision, 20);
   if (!['approve', 'reject'].includes(decision)) return res.status(400).json({ error: 'Decision must be approve or reject' });
   const conn = await pool.getConnection();

@@ -24,6 +24,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);
 const { ROLE_PERMS, DATA_SCOPE, FULL_ACCESS_ROLES } = require_(path.join(ROOT, 'api/constants/permissions.js'));
 
+const { expandGrid } = require_(path.join(ROOT, 'api/constants/finePermissions.js'));
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const codeOnly = source => source
   .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -85,7 +86,7 @@ for (const line of lines) {
 const findings = [];
 for (const bar of bars) {
   const role = BAR_ROLE[bar.flag];
-  const grants = ROLE_PERMS[role];
+  const grants = expandGrid(ROLE_PERMS[role]);
   if (grants === '*' || FULL_ACCESS_ROLES.includes(role)) continue;
   const held = new Set(grants || []);
   for (const { key, label } of bar.tabs) {

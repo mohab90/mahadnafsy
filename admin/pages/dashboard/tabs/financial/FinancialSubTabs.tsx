@@ -209,3 +209,11 @@ export function FinancialSubTabs({
     </div>
   );
 }
+
+/** The part of the accounts each screen reads (api/constants/finePermissions.js); a screen with no line opens with the accounts themselves. */
+export const FINANCIAL_SCREEN_KEYS: Record<string, string[]> = {
+  boxes: ['view_boxes'], no_box: ['view_boxes'], expenses: ['view_expenses'],
+  statement: ['view_profit_reports'], pl: ['view_profit_reports'], monthly: ['view_profit_reports'],
+  installments: ['view_receivables'], outstanding: ['view_receivables'], aging: ['view_receivables'],
+  commissions: ['view_team_dues'], advances: ['view_team_dues'], lecturers: ['view_team_dues'],
+};
