@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { Modal } from '../../../../../shared/ui/Modal';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { fmtMoney } from './hrFormat';
+import { sendDeduction } from './sendDeduction';
 
 const PAY_MONTH_DAYS = 30; // api/lib/payrollCalc.js
 const field = 'w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm';
@@ -28,11 +29,12 @@ export default function HrPenaltyModal({ employees, month, notify, onClose, onSa
     if (!reason.trim()) { notify('error', 'اكتب سبب الجزاء'); return; }
     setSaving(true);
     try {
-      const result = await mysqlAdmin.adminPost<{ amount: number; status: string }>('/admin/hr/month-penalties', {
-        staffId, month: parseInt(m, 10), year: Number(y), reason: reason.trim(), ...(by === 'days' ? { days: Number(value) } : { amount: Number(value) }),
-      });
+      const result = await sendDeduction(extra => mysqlAdmin.adminPost<{ amount: number; status: string; movedTo?: { month: number; year: number } }>('/admin/hr/month-penalties', {
+        staffId, month: parseInt(m, 10), year: Number(y), reason: reason.trim(), ...(by === 'days' ? { days: Number(value) } : { amount: Number(value) }), ...extra,
+      }));
+      if (!result) return;
       notify('success', result.status === 'APPROVED'
-        ? `اتخصم ${fmtMoney(result.amount)} من ${employee?.name} وبيدخل في مسير ${month}`
+        ? `اتخصم ${fmtMoney(result.amount)} من ${employee?.name} ${result.movedTo ? `، ومرتبات ${month} اتقفلت فهيدخل في مسير ${result.movedTo.month}/${result.movedTo.year}` : ` وبيدخل في مسير ${month}`}`
         : `الجزاء (${fmtMoney(result.amount)}) اتسجل وبيستنى اعتماد حد تاني`);
       onSaved();
       onClose();

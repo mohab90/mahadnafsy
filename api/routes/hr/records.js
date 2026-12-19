@@ -11,6 +11,9 @@ const { financialRecordMatches, resolveFinancialScope } = require('../../lib/fin
 const { dateOnlyInTimeZone } = require('../../lib/dates');
 const { requireHr, staffInReach, staffReachSql, outOfReach, notifyBranchManagers } = require('../../lib/branchHr');
 const { withdraw } = require('../../lib/boxWithdrawals');
+const { DISCIPLINARY_SOURCE, cancelDisciplinaryDeduction, createDeduction } = require('../../lib/hrDeductions');
+const { hasPermission } = require('../../constants/permissions');
+const { isSelfMutation } = require('../../lib/hrSelfMutation');
 const { BOXES_BUSY, acquireBoxLock, payScopeRefusal, releaseBoxLock } = require('../../lib/boxLock');
 
 /** The months an advance is split over (8 Dec 2026): undefined when not sent, null when not a whole number from 1 to 24. */
@@ -36,6 +39,17 @@ const safeDocumentUrl = value => {
   const url = String(value).trim();
   return (/^https:\/\//i.test(url) || /^\/uploads\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]+$/.test(url)) ? url : false;
 };
+
+// The deduction of a disciplinary record (lib/hrDeductions.js: same id as the record). The money of a deduction given in days tells the salary, so its amount is for
+// whoever sees salaries; everyone who reads the record sees the days, the month and where the approval stands.
+const DEDUCTION_COLUMNS = `b.amount AS deduction_amount, b.status AS deduction_status, b.for_month AS deduction_month, b.for_year AS deduction_year,
+        JSON_VALUE(b.calc_json, '$.days') AS deduction_days`;
+const DEDUCTION_JOIN = `LEFT JOIN employee_bonuses b ON b.id=d.id AND b.tenant_id=d.tenant_id AND b.source='${DISCIPLINARY_SOURCE}'`;
+const shownDeduction = (req, row) => ({
+  ...row,
+  deduction_days: row.deduction_days == null ? null : Number(row.deduction_days),
+  deduction_amount: row.deduction_amount == null || (row.deduction_days != null && !holdsOwnerPowers(req) && !hasPermission(req.staffRecord, 'view_salaries')) ? null : Number(row.deduction_amount),
+});
 
 // A branch manager reaches the advances of their branch's staff, as they reach its leaves (lib/branchHr.js).
 // 18 Dec 2026, the owner: «تاب للسلفة اجمالى السلفة و المبلغ الى اندفع منها و المتبقى منها دا مهم جدا في الحسابات وضروي لما تكون سلفه طويله او قرض».
@@ -437,7 +451,7 @@ router.get('/api/admin/hr/disciplinary', requireAuth, requireAdminOrStaff, requi
   try {
     const { staff_id } = req.query;
     let sql = `SELECT d.*, s.name AS staff_name, s.role, s.image,
-        i.name AS issued_by_name
+        i.name AS issued_by_name, ${DEDUCTION_COLUMNS}
       -- disciplinary_records has no deleted_at column, so the WHERE below used
       -- to reference one and the whole list answered 500. Withdrawing a record
       -- deletes the row outright (see the DELETE route), so there is nothing to
@@ -445,17 +459,19 @@ router.get('/api/admin/hr/disciplinary', requireAuth, requireAdminOrStaff, requi
       FROM disciplinary_records d
       JOIN staff s ON s.id=d.staff_id AND s.tenant_id=d.tenant_id
       LEFT JOIN staff i ON i.id=d.issued_by AND i.tenant_id=d.tenant_id
+      ${DEDUCTION_JOIN}
       WHERE d.tenant_id=?`;
     const params = [req.tenantId];
     if (staff_id) { sql += ' AND d.staff_id=?'; params.push(staff_id); }
     // ?paged=1 answers { rows, total, counts } a page at a time (?limit= default 50, most 200, ?offset=): the lists held the newest 500 and the screens counted those.
     const paged = req.query.paged === '1';
     const [rows] = await pool.query(`${sql} ORDER BY d.created_at DESC, d.id DESC LIMIT ? OFFSET ?`, [...params, paged ? parseLimit(req.query.limit, 50, 200) : 500, paged ? parseOffset(req.query.offset) : 0]);
-    if (!paged) return res.json(rows);
+    const shown = rows.map(row => shownDeduction(req, row));
+    if (!paged) return res.json(shown);
     const [[total]] = await pool.query(`SELECT COUNT(*) AS n ${sql.slice(sql.search(/FROM (disciplinary_records|employee_documents) d/))}`, params);
     // How many are open, over every record (not the staff filter, not the page).
     const [[open]] = await pool.query("SELECT COUNT(*) AS n FROM disciplinary_records WHERE tenant_id=? AND status='open'", [req.tenantId]);
-    res.json({ rows, total: Number(total.n) || 0, counts: { open: Number(open.n) || 0 } });
+    res.json({ rows: shown, total: Number(total.n) || 0, counts: { open: Number(open.n) || 0 } });
   } catch (e) { hrError(res, e); }
 });
 
@@ -472,6 +488,9 @@ router.post('/api/admin/hr/disciplinary', requireAuth, requireAdminOrStaff, requ
         || !validDate(incident_date)) {
       return res.status(400).json({ error: 'Invalid disciplinary type, severity, or incident date' });
     }
+    const asked = value => value != null && value !== '';
+    const withDeduction = asked(req.body.deduction_amount) || asked(req.body.deduction_days);
+    if (withDeduction && isSelfMutation(req, staff_id)) return res.status(409).json({ error: 'لا يجوز إضافة مكافأة أو خصم لنفسك', code: 'HR_SELF_MUTATION' });
     const id = uuidv4();
     await conn.beginTransaction();
     transactionStarted = true;
@@ -487,23 +506,34 @@ router.post('/api/admin/hr/disciplinary', requireAuth, requireAdminOrStaff, requ
       transactionStarted = false;
       return res.status(404).json({ error: 'Employee not found' });
     }
+    let deduction = null;
+    if (withDeduction) {
+      // Dated in the month of what happened (the first open month from there); priced, checked and approved as the manager's penalty is.
+      const month = /^\d{4}-\d{2}/.test(String(incident_date || '')) ? String(incident_date) : dateOnlyInTimeZone();
+      deduction = await createDeduction(conn, {
+        tenantId: req.tenantId, staffId: staff_id, month: Number(month.slice(5, 7)), year: Number(month.slice(0, 4)),
+        amount: req.body.deduction_amount, days: req.body.deduction_days, reason: `جزاء: ${cleanText(title, 300)}`, source: DISCIPLINARY_SOURCE, id,
+        createdBy: req.staffRecord?.id || null, actor: actorIdOf(req), approved: holdsOwnerPowers(req), notAdvance: req.body.notAdvance === true,
+      });
+      if (deduction.refusal) { await conn.rollback(); transactionStarted = false; return res.status(deduction.refusal.statusCode).json(deduction.refusal.body); }
+    }
     await writeAuditEvent({
       action: 'hr.disciplinary.issued',
       entityType: 'disciplinary_record',
       entityId: id,
       severity: normalizedSeverity === 'high' ? 'critical' : 'warning',
-      metadata: { staff_id, type: normalizedType, severity: normalizedSeverity },
+      metadata: { staff_id, type: normalizedType, severity: normalizedSeverity, ...(deduction ? { deduction: deduction.amount, deduction_status: deduction.status, month: deduction.month, year: deduction.year } : {}) },
       req,
       db: conn,
     });
     const [[row]] = await conn.query(
-      `SELECT id, staff_id, type, severity, title, description, incident_date, action_taken,
-              issued_by, acknowledged_at, acknowledged_by, status, created_at
-       FROM disciplinary_records WHERE id=? AND tenant_id=?`, [id, req.tenantId]
+      `SELECT d.id, d.staff_id, d.type, d.severity, d.title, d.description, d.incident_date, d.action_taken,
+              d.issued_by, d.acknowledged_at, d.acknowledged_by, d.status, d.created_at, ${DEDUCTION_COLUMNS}
+       FROM disciplinary_records d ${DEDUCTION_JOIN} WHERE d.id=? AND d.tenant_id=?`, [id, req.tenantId]
     );
     await conn.commit();
     transactionStarted = false;
-    res.json(row);
+    res.json(shownDeduction(req, row));
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[hr/disciplinary/create]', e.message);
@@ -561,7 +591,17 @@ router.put('/api/admin/hr/disciplinary/:recId', requireAuth, requireAdminOrStaff
         : ['description', 'action_taken'].includes(field) ? cleanText(req.body[field], 5000)
           : req.body[field]);
     }
-    if (!sets.length) {
+    // The record stays as it was issued; its money can be taken back while its month is open — by whoever may decide on deductions once it was approved.
+    const cancelDeduction = req.body.cancel_deduction === true;
+    if (cancelDeduction) {
+      const [[current]] = await conn.query('SELECT status FROM employee_bonuses WHERE id=? AND tenant_id=? AND source=?', [record.id, req.tenantId, DISCIPLINARY_SOURCE]);
+      const refused = isSelfMutation(req, record.staff_id) ? { statusCode: 409, body: { error: 'لا يجوز إلغاء خصم عليك بنفسك', code: 'HR_SELF_MUTATION' } }
+        : current?.status === 'APPROVED' && !holdsOwnerPowers(req) && !hasPermission(req.staffRecord, 'manage_bonuses')
+          ? { statusCode: 403, body: { error: 'الخصم اتعتمد — إلغاؤه محتاج صلاحية المكافآت والخصومات', required: 'manage_bonuses' } }
+          : (await cancelDisciplinaryDeduction(conn, { tenantId: req.tenantId, recordId: record.id, actor: actorIdOf(req) })).refusal;
+      if (refused) { await conn.rollback(); transactionStarted = false; return res.status(refused.statusCode).json(refused.body); }
+    }
+    if (!sets.length && !cancelDeduction) {
       await conn.rollback();
       transactionStarted = false;
       return res.status(400).json({ error: 'nothing to update' });
@@ -574,18 +614,18 @@ router.put('/api/admin/hr/disciplinary/:recId', requireAuth, requireAdminOrStaff
       entityType: 'disciplinary_record',
       entityId: record.id,
       severity: 'warning',
-      metadata: { staff_id: record.staff_id, changed_fields: fields.filter(field => req.body[field] !== undefined) },
+      metadata: { staff_id: record.staff_id, changed_fields: fields.filter(field => req.body[field] !== undefined), ...(cancelDeduction ? { deduction_cancelled: true } : {}) },
       req,
       db: conn,
     });
     const [[row]] = await conn.query(
-      `SELECT id, staff_id, type, severity, title, description, incident_date, action_taken,
-              issued_by, acknowledged_at, acknowledged_by, status, created_at
-       FROM disciplinary_records WHERE id=? AND tenant_id=?`, [req.params.recId, req.tenantId]
+      `SELECT d.id, d.staff_id, d.type, d.severity, d.title, d.description, d.incident_date, d.action_taken,
+              d.issued_by, d.acknowledged_at, d.acknowledged_by, d.status, d.created_at, ${DEDUCTION_COLUMNS}
+       FROM disciplinary_records d ${DEDUCTION_JOIN} WHERE d.id=? AND d.tenant_id=?`, [req.params.recId, req.tenantId]
     );
     await conn.commit();
     transactionStarted = false;
-    res.json(row);
+    res.json(shownDeduction(req, row));
   } catch (e) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[hr/disciplinary/update]', e.message);
@@ -793,10 +833,10 @@ router.get('/api/staff/me/disciplinary', requireAuth, async (req, res) => {
     const staff = await _resolveStaffByUser(req);
     if (!staff) return res.json([]);
     const [rows] = await pool.query(
-      `SELECT id,type,severity,title,description,incident_date,action_taken,appeal_note,
-              acknowledged_at,status,created_at,updated_at
-         FROM disciplinary_records
-        WHERE staff_id=? AND tenant_id=? ORDER BY created_at DESC`,
+      `SELECT d.id,d.type,d.severity,d.title,d.description,d.incident_date,d.action_taken,d.appeal_note,
+              d.acknowledged_at,d.status,d.created_at,d.updated_at, ${DEDUCTION_COLUMNS}
+         FROM disciplinary_records d ${DEDUCTION_JOIN}
+        WHERE d.staff_id=? AND d.tenant_id=? ORDER BY d.created_at DESC`,
       [staff.id, req.tenantId]
     );
     res.json(rows);

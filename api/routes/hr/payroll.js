@@ -15,7 +15,7 @@ const { readDeviceSheet } = require('../../lib/attendanceSheet');
 const { importAttendanceMonth } = require('../../lib/attendanceImport');
 const { freeDaysFor, normalizePolicy } = require('../../lib/attendancePolicy');
 const { closedMonthRefusal } = require('../../lib/payrollMonthLock');
-const { departmentOf, lecturerOffPayroll, LECTURER_ROLES } = require('../../lib/staffDepartment');
+const { departmentOf, lecturerOffPayroll } = require('../../lib/staffDepartment');
 const { leaveBalances } = require('../../lib/leaveBalance');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 const { computeMonthlyBonuses } = require('../../lib/monthlyBonuses');
@@ -29,6 +29,8 @@ const { withdraw } = require('../../lib/boxWithdrawals');
 const { BOXES_BUSY, acquireBoxLock, payScopeRefusal, releaseBoxLock } = require('../../lib/boxLock');
 const { SALARY_ACCOUNT } = require('../../lib/salaryPayout');
 const { clearCarry, writeCarry } = require('../../lib/payrollCarry');
+const { changedSinceCalculationOf, inactiveWithActivityOf, payrollReadiness } = require('../../lib/payrollReadiness');
+const { advanceClash } = require('../../lib/hrDeductions');
 
 // Every money column on a payslip, including the aliases this file's SELECTs
 // add. The panel adds four deductions together and totals the column; against
@@ -190,7 +192,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
 
     // Get all active staff with salary structures
     const [employees] = await conn.query(`
-      SELECT s.id AS staff_id, s.name, s.role, s.department_id, s.base_salary AS staff_base_salary, s.hire_date, s.termination_date, s.is_active,
+      SELECT s.id AS staff_id, s.name, s.role, s.department_id, s.base_salary AS staff_base_salary, s.hire_date, s.termination_date, s.is_active, s.attendance_exempt,
         ss.base_salary, ss.housing_allowance, ss.transport_allowance,
         ss.food_allowance, ss.other_fixed, ss.deduction_social_insurance, ss.deduction_tax, ss.is_insured,
         ss.other_allowances_json,ss.currency AS salary_currency
@@ -390,7 +392,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
       // for most of a closed month calculates exactly like one who attended every
       // day. It is reported here instead of being deducted: marking absences by
       // itself would dock pay for anyone not using the check-in yet.
-      if (isClosedMonth) {
+      if (isClosedMonth && !Number(emp.attendance_exempt)) {
         const unmarkedDays = Math.max(0, Math.floor((Number(workDaysPerMonth) || 26) * window.paidDays / 30) - (Number(attStats.logged_days) || 0));
         if (unmarkedDays > 0) attendanceWarnings.push({ staffId: emp.staff_id, name: emp.name, unmarkedDays });
       }
@@ -511,21 +513,7 @@ router.post('/api/admin/hr/payroll/calculate', requireAuth, requireAdminOrStaff,
 
     // Inactive with no leaving date is outside the run (it takes the active and those who left during the month), yet he may have worked days in it: named here, so HR sets his
     // leaving date (or reactivates him) and calculates again instead of his month's pay silently never appearing.
-    const [inactiveRows] = await conn.query(
-      `SELECT s.id AS staff_id, s.name,
-              (SELECT COUNT(*) FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date >= ? AND a.date < ?) AS days
-         FROM staff s
-        WHERE s.tenant_id=? AND s.deleted_at IS NULL AND s.is_active=0 AND s.termination_date IS NULL AND (?='branch-all' OR s.branch_id=?)
-          -- A lecturer with no salary is not on the payroll (lib/staffDepartment.js lecturerOffPayroll): their fees are the lecturers' tab's.
-          AND NOT (LOWER(s.role) IN (?) AND COALESCE(s.base_salary, 0) <= 0
-                   AND NOT EXISTS (SELECT 1 FROM salary_structures ss0 WHERE ss0.tenant_id=s.tenant_id AND ss0.staff_id=s.id AND ss0.status='APPROVED'))
-          AND (s.hire_date IS NULL OR s.hire_date < ?)
-          AND (EXISTS (SELECT 1 FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date >= ? AND a.date < ?)
-            OR EXISTS (SELECT 1 FROM employee_bonuses b WHERE b.tenant_id=s.tenant_id AND b.staff_id=s.id AND b.for_month=? AND b.for_year=? AND b.status='APPROVED')
-            OR EXISTS (SELECT 1 FROM instructor_fees f WHERE f.tenant_id=s.tenant_id AND f.staff_id=s.id AND f.period_month=? AND f.period_year=? AND f.status='approved'))
-        ORDER BY s.name`,
-      [monthStart, nextMonthStart, tenantId, branchId, branchId, LECTURER_ROLES, nextMonthStart, monthStart, nextMonthStart, m, y, m, y]);
-    const inactiveWithActivity = inactiveRows.map(row => ({ staffId: row.staff_id, name: row.name, days: Number(row.days) || 0 }));
+    const inactiveWithActivity = await inactiveWithActivityOf(conn, tenantId, { month: m, year: y, branch_id: branchId });
 
     await conn.commit();
     transactionStarted = false;
@@ -556,7 +544,7 @@ router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, req
     const { runId } = req.params;
     const [[run]] = await pool.query(
       `SELECT id, month, year, status, total_amount, employee_count, currency, notes,
-              calculated_by, approved_by, paid_by, calculated_at, approved_at, paid_at, created_at
+              calculated_by, approved_by, paid_by, calculated_at, approved_at, paid_at, created_at, branch_id
        FROM payroll_runs WHERE id=? AND tenant_id=?`, [runId, req.tenantId]
     );
     if (!run) return res.status(404).json({ error: 'Not found' });
@@ -577,34 +565,12 @@ router.get('/api/admin/hr/payroll/:runId', requireAuth, requireAdminOrStaff, req
     `, [runId, req.tenantId]);
     // A run is a snapshot: an attendance day edited, or a bonus approved, after it was calculated is not in it. Said here so the screen can tell HR to recalculate
     // (a calculated run) or that the figures moved on after approval (an approved or paid one), instead of the sheet and the payslip silently disagreeing.
-    const periodStart = `${run.year}-${String(run.month).padStart(2, '0')}-01`;
-    const [[changed]] = await pool.query(
-      `SELECT
-         (SELECT COUNT(DISTINCT a.staff_id) FROM attendance_logs a
-            JOIN payroll_items pi ON pi.staff_id=a.staff_id AND pi.tenant_id=a.tenant_id AND pi.payroll_run_id=?
-            JOIN payroll_runs pr ON pr.id=pi.payroll_run_id AND pr.tenant_id=pi.tenant_id
-           WHERE a.tenant_id=? AND a.date >= ? AND a.date < ? + INTERVAL 1 MONTH AND a.updated_at > pr.calculated_at) AS attendance_staff,
-         (SELECT COUNT(DISTINCT b.staff_id) FROM employee_bonuses b
-            JOIN payroll_items pi ON pi.staff_id=b.staff_id AND pi.tenant_id=b.tenant_id AND pi.payroll_run_id=?
-            JOIN payroll_runs pr ON pr.id=pi.payroll_run_id AND pr.tenant_id=pi.tenant_id
-           WHERE b.tenant_id=? AND b.for_month=? AND b.for_year=? AND b.status='APPROVED' AND COALESCE(b.approved_at, b.created_at) > pr.calculated_at) AS bonus_staff`,
-      [runId, req.tenantId, periodStart, periodStart, runId, req.tenantId, run.month, run.year]);
-    // 3 Dec 2026, the owner: «عدلت مرتب الموظفين ولكن التعديل ظاهر في شهر ديسمبر» — November had been calculated on 30 Nov and the salaries were typed after.
-    // The basic salary the month would take now (its approved structure, else the file's, as the calculation reads it) against the one in the run.
-    const [salaryChanged] = await pool.query(
-      `SELECT s.id, s.name, pi.base_salary AS in_run, COALESCE(ss.base_salary, NULLIF(s.base_salary, 0)) AS now_salary
-         FROM payroll_items pi
-         JOIN staff s ON s.id=pi.staff_id AND s.tenant_id=pi.tenant_id
-         LEFT JOIN salary_structures ss ON ${STRUCTURE_FOR_MONTH_ON}
-        WHERE pi.payroll_run_id=? AND pi.tenant_id=? AND COALESCE(ss.currency, 'EGP')='EGP'
-          AND ROUND(COALESCE(ss.base_salary, NULLIF(s.base_salary, 0), 0), 2) <> ROUND(pi.base_salary, 2)`,
-      [...structureParams(run.year, run.month), runId, req.tenantId]);
+    const changedSinceCalculation = await changedSinceCalculationOf(pool, req.tenantId, run);
+    // What is still missing before the run can be trusted, named: shown on the sheet, and asked about when it is approved.
+    const readiness = ['DRAFT', 'CALCULATED'].includes(run.status) ? await payrollReadiness(pool, req.tenantId, run, changedSinceCalculation) : [];
     res.json({
       run: toNumbers(run, PAYROLL_RUN_MONEY), items: items.map(item => toNumbers(item, PAYROLL_ITEM_MONEY)),
-      changedSinceCalculation: {
-        attendanceStaff: Number(changed?.attendance_staff) || 0, bonusStaff: Number(changed?.bonus_staff) || 0,
-        salaryStaff: salaryChanged.map(row => ({ id: row.id, name: row.name, inRun: Number(row.in_run) || 0, now: Number(row.now_salary) || 0 })),
-      },
+      changedSinceCalculation, readiness,
     });
   } catch (e) { logger.error('[hr/payroll]', e.message); hrError(res, e); }
 });
@@ -685,6 +651,14 @@ router.put('/api/admin/hr/payroll/:runId/status', requireAuth, requireAdminOrSta
         await conn.rollback(); transactionStarted = false;
         const lines = overrides.map(row => `• ${row.name || '—'}: مكافأة ${Number(row.bonus) || 0}${row.bonus_note ? ` (${row.bonus_note})` : ''}، خصم ${Number(row.other_deductions) || 0}${row.deductions_note ? ` (${row.deductions_note})` : ''}`);
         return res.status(409).json({ error: `في ${overrides.length} بند اتعدّل بإيده في المسير ده — راجعهم قبل الاعتماد:\n${lines.join('\n')}`, code: 'PAYROLL_MANUAL_OVERRIDES' });
+      }
+    }
+    // What is missing or has moved on since the run was calculated (19 Dec 2026, the HR review) is named to whoever approves, who may go on once they have seen it.
+    if (status === 'APPROVED' && req.body?.checksSeen !== true) {
+      const open = await payrollReadiness(conn, tenantId, prevRun);
+      if (open.length) {
+        await conn.rollback(); transactionStarted = false;
+        return res.status(409).json({ error: `راجع البيانات دي قبل ما تعتمد المسير:\n${open.map(check => `• ${check.text}`).join('\n')}`, code: 'PAYROLL_NOT_READY', checks: open });
       }
     }
     if (status === 'PAID' && !alone && String(prevRun.approved_by || '') === String(actorId)) {
@@ -868,6 +842,13 @@ router.put('/api/admin/hr/payroll/items/:itemId', requireAuth, requireAdminOrSta
     if ((bonusChanged && !String(bonus_note || '').trim()) || (deductionChanged && !String(deductions_note || '').trim())) {
       await conn.rollback(); transactionStarted = false;
       return res.status(400).json({ error: 'اكتب سبب المكافأة أو الخصم اللي اتغيّر — التعديل اليدوي على بند المسير لازم يبقى بسبب.', code: 'PAYROLL_OVERRIDE_REASON' });
+    }
+    if (od > (Number(item.other_deductions) || 0)) {
+      const [[period]] = await conn.query('SELECT month, year FROM payroll_runs WHERE id=? AND tenant_id=?', [item.payroll_run_id, req.tenantId]);
+      const clash = await advanceClash(conn, {
+        tenantId: req.tenantId, staffId: item.staff_id, ...period, amount: od - (Number(item.other_deductions) || 0), reason: deductions_note, confirmed: req.body?.notAdvance === true,
+      });
+      if (clash) { await conn.rollback(); transactionStarted = false; return res.status(409).json(clash); }
     }
     // Include instructor earnings stored at calculation time — otherwise a manual
     // override silently drops them from the net.

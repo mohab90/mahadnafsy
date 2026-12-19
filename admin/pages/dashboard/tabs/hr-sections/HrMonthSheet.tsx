@@ -31,6 +31,9 @@ type AttendanceRow = {
   /** The month's bonus-plan figures: the rounds of a sales rep, the collector's level (null for an employee on no scheme). */
   bonus_plan?: SheetBonusPlan | null;
 };
+/** What is open before the run can be approved (api/lib/payrollReadiness.js); the server asks about the same list on approval. */
+type Check = { key: string; count: number; text: string };
+const SHOWN_AS_CHANGED = ['attendanceChanged', 'bonusChanged', 'salaryChanged'];
 type Changed = { attendanceStaff: number; bonusStaff: number; salaryStaff?: { id: string; name: string; inRun: number; now: number }[] };
 type Run = { id: string; month: number | string; year: number | string; status: string; employee_count?: number };
 type Item = {
@@ -56,6 +59,8 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
   const [run, setRun] = useState<Run | null>(null);
   // What changed after the run was calculated (attendance edited, a bonus approved): the run does not have it until it is calculated again.
   const [changed, setChanged] = useState<Changed | null>(null);
+  const [checks, setChecks] = useState<Check[]>([]);
+  const openChecks = checks.filter(check => !SHOWN_AS_CHANGED.includes(check.key));
   const [loading, setLoading] = useState(false);
   const [calculating, setCalculating] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
@@ -80,13 +85,14 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
       const monthRuns = runs.status === 'fulfilled' && Array.isArray(runs.value)
         ? runs.value.filter(r => Number(r.month) === parseInt(m, 10) && Number(r.year) === Number(y) && r.status !== 'CANCELLED')
         : [];
-      const details = await Promise.allSettled(monthRuns.map(r => mysqlAdmin.adminGet<{ items?: Item[]; changedSinceCalculation?: Changed }>(`/admin/hr/payroll/${encodeURIComponent(r.id)}`)
-        .then(data => ({ items: data.items || [], changed: data.changedSinceCalculation || null }))));
+      const details = await Promise.allSettled(monthRuns.map(r => mysqlAdmin.adminGet<{ items?: Item[]; changedSinceCalculation?: Changed; readiness?: Check[] }>(`/admin/hr/payroll/${encodeURIComponent(r.id)}`)
+        .then(data => ({ items: data.items || [], changed: data.changedSinceCalculation || null, readiness: data.readiness || [] }))));
       const byStaff = new Map<string, Item>();
       for (const result of details) if (result.status === 'fulfilled') for (const item of result.value.items) byStaff.set(item.staff_id, item);
       setItems(byStaff);
       const firstDetail = details[0];
       setChanged(firstDetail?.status === 'fulfilled' ? firstDetail.value.changed : null);
+      setChecks(firstDetail?.status === 'fulfilled' ? firstDetail.value.readiness : []);
       setRun(monthRuns[0] || null);
       if (summary.status === 'rejected') notify('error', 'تعذر تحميل حضور الشهر');
     } finally { setLoading(false); }
@@ -134,11 +140,15 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
     const send = (extra: Record<string, unknown> = {}) =>
       mysqlAdmin.adminPut(`/admin/hr/payroll/${encodeURIComponent(run.id)}/status`, status === 'PAID' ? { status, box: payBox, currency: 'EGP' } : { status, ...extra });
     try {
-      try { await send(); } catch (error) {
-        // Lines changed by hand are approved only after the approver has seen them (7 Dec 2026 review, S7).
-        if ((error as { code?: string })?.code !== 'PAYROLL_MANUAL_OVERRIDES') throw error;
-        if (!await confirmDialog({ title: 'بنود اتعدّلت بإيدها', message: (error as Error).message, confirmLabel: 'راجعتهم — اعتمد', tone: 'normal' })) return;
-        await send({ overridesSeen: true });
+      // Lines changed by hand (7 Dec 2026 review, S7) and data still missing (api/lib/payrollReadiness.js) are approved only after the approver has seen them.
+      const seen: Record<string, boolean> = {};
+      for (;;) {
+        try { await send(seen); break; } catch (error) {
+          const ask = { PAYROLL_MANUAL_OVERRIDES: ['overridesSeen', 'بنود اتعدّلت بإيدها'], PAYROLL_NOT_READY: ['checksSeen', 'بيانات محتاجة مراجعة'] }[(error as { code?: string })?.code || ''];
+          if (!ask || seen[ask[0]]) throw error;
+          if (!await confirmDialog({ title: ask[1], message: (error as Error).message, confirmLabel: 'راجعتهم — اعتمد', tone: 'normal' })) return;
+          seen[ask[0]] = true;
+        }
       }
       notify('success', `المسير بقى «${PAYROLL_STATUS_LABELS[status] || status}»`);
       await load();
@@ -221,6 +231,12 @@ export default function HrMonthSheet({ notify, canManageFinance, canManagePayrol
         {items.size > 0 && <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700"><Wallet size={12} /> صافي المرتبات {fmtMoney(totals.net)}</span>}
       </div>
 
+      {run && openChecks.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <p className="font-extrabold">راجع قبل ما تعتمد المسير ({n(openChecks.length)})</p>
+          <ul className="mt-1 list-disc space-y-0.5 pr-4">{openChecks.map(check => <li key={check.key}>{check.text}</li>)}</ul>
+        </div>
+      )}
       {run && changed && (changed.attendanceStaff > 0 || changed.bonusStaff > 0 || (changed.salaryStaff?.length ?? 0) > 0) && (
         <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
           المسير اتحسب قبل تعديلات حصلت بعده{changed.attendanceStaff > 0 ? ` — حضور ${n(changed.attendanceStaff)} موظف اتعدّل` : ''}{changed.bonusStaff > 0 ? ` — مكافآت ${n(changed.bonusStaff)} موظف اتعتمدت` : ''}{changed.salaryStaff?.length ? ` — الراتب الأساسي اتغيّر لـ ${n(changed.salaryStaff.length)} موظف (${changed.salaryStaff.slice(0, 6).map(row => `${row.name} كان ${fmtMoney(row.inRun)} وبقى ${fmtMoney(row.now)}`).join('، ')}${changed.salaryStaff.length > 6 ? '…' : ''})` : ''}.

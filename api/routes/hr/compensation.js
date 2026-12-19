@@ -9,7 +9,7 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { toNumbers } = require('../../lib/mappers');
 const { cairoToday, cairoYearMonth } = require('../../lib/dates');
 const { notifyBranchManagers } = require('../../lib/branchHr');
-const { dayPayEgp } = require('../../lib/payrollSalary');
+const { DISCIPLINARY_SOURCE, advanceClash, createDeduction, openMonthFrom } = require('../../lib/hrDeductions');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { holdsOwnerPowers } = require('../../middleware/auth');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
@@ -286,6 +286,10 @@ router.post('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdmi
     const now = cairoYearMonth();
     const forMonth = hasMonth ? Number(for_month) : now.month;
     const forYear = hasYear ? Number(for_year) : now.year;
+    if (type === 'deduction') {
+      const clash = await advanceClash(pool, { tenantId: req.tenantId, staffId: req.params.staffId, month: forMonth, year: forYear, amount, reason, confirmed: req.body.notAdvance === true });
+      if (clash) return res.status(409).json(clash);
+    }
     const id = uuidv4();
     const [created] = await pool.query(
       `INSERT INTO employee_bonuses
@@ -319,34 +323,21 @@ router.post('/api/admin/hr/month-penalties', requireAuth, requireAdminOrStaff, r
     const period = sheetMonth(req.body || {});
     const staffId = String(req.body?.staffId || '');
     const reason = String(req.body?.reason ?? '').trim().slice(0, 500);
-    const days = req.body?.days === '' || req.body?.days == null ? null : Number(req.body.days);
-    const given = req.body?.amount === '' || req.body?.amount == null ? null : Number(req.body.amount);
     if (!period || !staffId) return res.status(400).json({ error: 'اختار الشهر والموظف' });
     if (!reason) return res.status(400).json({ error: 'اكتب سبب الجزاء' });
-    if ((given === null) === (days === null)) return res.status(400).json({ error: 'اكتب مبلغ أو عدد أيام، مش الاتنين' });
-    if (given !== null && !(Number.isFinite(given) && given > 0 && given <= 10_000_000)) return res.status(400).json({ error: 'المبلغ لازم يكون رقم أكبر من صفر' });
-    if (days !== null && !(Number.isFinite(days) && days > 0 && days <= 31)) return res.status(400).json({ error: 'عدد الأيام لازم يكون من ربع يوم لحد 31' });
     if (isSelfMutation(req, staffId)) return res.status(409).json({ error: 'لا يجوز إضافة مكافأة أو خصم لنفسك', code: 'HR_SELF_MUTATION' });
-    const [[staff]] = await pool.query(
-      'SELECT id, name FROM staff WHERE tenant_id=? AND id=? AND is_active=1 AND deleted_at IS NULL LIMIT 1', [req.tenantId, staffId]);
-    if (!staff) return res.status(404).json({ error: 'الموظف مش موجود' });
-    // The day is priced at the salary the payroll run will use for that month (lib/payrollSalary.js): the approved structure's basic when one covers it, else the file's.
-    const dayPay = days !== null ? await dayPayEgp(pool, req.tenantId, staffId, period.year, period.month, await getFxToEgp(req.tenantId)) : null;
-    if (days !== null && !(dayPay > 0)) return res.status(409).json({ error: `الراتب الأساسي لـ ${staff.name} فاضي — اكتب مبلغ بدل الأيام` });
-    const amount = given ?? Math.round(dayPay * days * 100) / 100;
-    const actor = req.staffRecord?.id || req.user?.uid || null;
     const approved = holdsOwnerPowers(req);
-    const id = uuidv4();
-    await pool.query(
-      `INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, currency, reason, for_month, for_year, created_by, status, approved_by, approved_at, source)
-       VALUES (?,?,?,'deduction',?,'EGP',?,?,?,?,?,?,?,?)`,
-      [id, req.tenantId, staffId, amount, days !== null ? `${reason} (${days} يوم)` : reason, period.month, period.year, req.staffRecord?.id || null,
-        approved ? 'APPROVED' : 'PENDING', approved ? actor : null, approved ? new Date() : null, 'MANAGER_PENALTY']);
+    const written = await createDeduction(pool, {
+      tenantId: req.tenantId, staffId, ...period, amount: req.body?.amount, days: req.body?.days, reason, source: 'MANAGER_PENALTY',
+      createdBy: req.staffRecord?.id || null, actor: req.staffRecord?.id || req.user?.uid || null, approved, notAdvance: req.body?.notAdvance === true,
+    });
+    if (written.refusal) return res.status(written.refusal.statusCode).json(written.refusal.body);
+    const { id, amount } = written;
     await writeAuditEvent({
       action: 'hr.manager_penalty.created', entityType: 'employee_bonus', entityId: id, severity: 'warning',
-      metadata: { staff_id: staffId, amount, days, month: period.month, year: period.year, approved }, req,
+      metadata: { staff_id: staffId, amount, days: req.body?.days ?? null, month: written.month, year: written.year, approved }, req,
     });
-    res.json({ ok: true, id, amount, status: approved ? 'APPROVED' : 'PENDING' });
+    res.json({ ok: true, id, amount, status: written.status, ...(written.movedTo ? { movedTo: written.movedTo } : {}) });
   } catch (error) {
     logger.error('[hr/month-penalties]', error.message);
     hrError(res, error);
@@ -362,7 +353,7 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
     await conn.beginTransaction();
     transactionStarted = true;
     const [[bonus]] = await conn.query(
-      `SELECT id,staff_id,status,created_by,for_month,for_year FROM employee_bonuses
+      `SELECT id,staff_id,status,created_by,for_month,for_year,type,amount,reason,source FROM employee_bonuses
         WHERE tenant_id=? AND id=? LIMIT 1 FOR UPDATE`,
       [req.tenantId, req.params.id]
     );
@@ -378,6 +369,14 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
     if (!actor || [bonus.staff_id, bonus.created_by].map(String).includes(String(actor))) {
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'فصل المهام يمنع صاحب البند أو منشئه من اعتماده', code: 'BONUS_SOD' });
+    }
+    if (status === 'APPROVED' && bonus.type === 'deduction') {
+      // Its amount was asked about when it was typed; one that says it is an advance is refused here as well (it may predate the advance).
+      const clash = await advanceClash(conn, { tenantId: req.tenantId, staffId: bonus.staff_id, month: bonus.for_month, year: bonus.for_year, amount: bonus.amount, reason: bonus.reason, confirmed: true });
+      const [[appealed]] = bonus.source === DISCIPLINARY_SOURCE
+        ? await conn.query("SELECT 1 AS hit FROM disciplinary_records WHERE id=? AND tenant_id=? AND status='appealed'", [bonus.id, req.tenantId]) : [[]];
+      const refusal = clash || (appealed ? { error: 'الموظف متظلّم من الجزاء ده — اقفل التظلّم الأول وبعدين اعتمد الخصم', code: 'DISCIPLINARY_APPEALED' } : null);
+      if (refusal) { await conn.rollback(); transactionStarted = false; return res.status(409).json(refusal); }
     }
     await conn.query(
       'UPDATE employee_bonuses SET status=?,approved_by=?,approved_at=NOW() WHERE tenant_id=? AND id=?',
@@ -396,13 +395,8 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
     // whose run is not closed yet, and the answer says which.
     let movedTo = null;
     if (status === 'APPROVED') {
-      let month = Number(bonus.for_month); let year = Number(bonus.for_year);
-      for (let step = 0; step < 24; step += 1) {
-        const [[closed]] = await conn.query("SELECT status FROM payroll_runs WHERE tenant_id=? AND month=? AND year=? AND status IN ('APPROVED','PAID') LIMIT 1", [req.tenantId, month, year]);
-        if (!closed) break;
-        month += 1; if (month > 12) { month = 1; year += 1; }
-      }
-      if (month !== Number(bonus.for_month) || year !== Number(bonus.for_year)) {
+      const { month, year, moved } = await openMonthFrom(conn, req.tenantId, bonus.for_month, bonus.for_year);
+      if (moved) {
         await conn.query('UPDATE employee_bonuses SET for_month=?, for_year=? WHERE tenant_id=? AND id=?', [month, year, req.tenantId, bonus.id]);
         movedTo = { month, year };
       }
