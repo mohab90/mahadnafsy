@@ -12,6 +12,7 @@
  */
 
 const { cairoToday } = require('./dates');
+const { normalizeBranch } = require('./branches');
 
 const TYPES = new Set(['INSTRUCTOR', 'CONSULTANT', 'EMPLOYEE']);
 
@@ -36,6 +37,34 @@ function resolveApplicationKind({ form, type, jobId } = {}) {
   if (TYPES.has(sentType)) return { type: sentType, sourceForm: sentType === 'EMPLOYEE' ? 'staff' : 'teaching' };
   if (jobId) return { type: 'EMPLOYEE', sourceForm: 'staff' };
   return { type: 'INSTRUCTOR', sourceForm: 'teaching' };
+}
+
+/**
+ * «مش لاقي وظيفتي، سجّلني في قاعدة المتقدمين» on /join-us — the owner (18 Dec 2026): it stays on the page, it is sent, and it shows on
+ * «طلبات انضمام الموظفين» like any other application. Its value in the job list was "" on a required select, so the browser never sent it.
+ * It is sent as this value; the application goes to the talent pool (no posting) and, when the applicant named no job of their own, is
+ * filed under GENERAL_POOL_SPECIALTY so the card says what it is.
+ */
+const GENERAL_POOL_CHOICE = 'general-pool';
+const GENERAL_POOL_SPECIALTY = 'قاعدة المتقدمين — مش على وظيفة معلنة';
+
+/** True when the job the applicant chose is the general pool, not a posting. */
+const isGeneralPoolChoice = jobId => String(jobId || '').trim().toLowerCase() === GENERAL_POOL_CHOICE;
+
+/** A branch key as forms and postings spell it ('DAQQI', 'online-egypt', 'tanta_admin'), for comparing: lower case, '-' as '_'. */
+const branchKey = value => {
+  const known = normalizeBranch(value, null);
+  return known ? known.toLowerCase() : String(value || '').trim().toLowerCase().replace(/[-\s]+/g, '_');
+};
+
+/**
+ * Whether an application's branch fits the posting it is for (17 Dec 2026 live test: a Tanta job with the Dokki branch was taken). A posting
+ * with no branch takes any; an application with no branch takes the posting's.
+ */
+function branchFitsJob(applicationBranch, jobBranch) {
+  const job = branchKey(jobBranch);
+  const chosen = branchKey(applicationBranch);
+  return !job || !chosen || job === chosen;
 }
 
 /** A yes/no answer as 1/0; anything else (unanswered) is null. */
@@ -133,6 +162,7 @@ function webAddress(value) {
 }
 
 module.exports = {
-  FIRST_CALL_TAGS, MAX_PROGRAMS,
+  FIRST_CALL_TAGS, MAX_PROGRAMS, GENERAL_POOL_CHOICE, GENERAL_POOL_SPECIALTY,
+  branchFitsJob, branchKey, isGeneralPoolChoice,
   parseFirstCall, parseInterviewAt, parseYesNo, programIdsFrom, readPrograms, resolveApplicationKind, webAddress,
 };

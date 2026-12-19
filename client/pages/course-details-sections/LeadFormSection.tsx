@@ -1,7 +1,7 @@
 import React from 'react';
 import { Check, MessageCircle, PhoneCall, Send } from 'lucide-react';
 import { instituteWhatsApp } from '../../../shared/links/whatsappLink';
-import { CUSTOMER_BRANCH_CHOICES } from '../../../shared/branchLabels';
+import { CUSTOMER_BRANCH_CHOICES, branchChoiceLabel, branchOpen } from '../../../shared/branchLabels';
 
 interface LeadFormSectionProps {
   content: Record<string, string>;
@@ -73,8 +73,8 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
             <select value={leadBranch} onChange={(e) => setLeadBranch(e.target.value)} className={field}>
                 <option value="">{content['courseDetails.lead.branchPlaceholder'] || 'اختر الفرع الأقرب إليك'}</option>
                 {branchOptions.length > 0
-                  ? branchOptions.map(b => <option key={b.id} value={b.id}>{b.label}</option>)
-                  : CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
+                  ? branchOptions.map(b => <option key={b.id} value={b.id} disabled={!branchOpen(b.id)}>{branchOpen(b.id) ? b.label : branchChoiceLabel(b.id, b.label)}</option>)
+                  : CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id} disabled={!b.open}>{b.label}</option>)}
             </select>
             {leadNotice && <div role="status" className="rounded-xl bg-paper px-3 py-2.5 text-sm font-bold text-muted-strong ring-1 ring-line">{leadNotice}</div>}
 

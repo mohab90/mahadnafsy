@@ -7,7 +7,6 @@ import { LECTURER_ROLES } from '../constants/permissions';
 import { EmailCodeStep } from '../../shared/ui/EmailCodeStep';
 
 const Auth: React.FC = () => {
-  const [isLogin, setIsLogin] = useState(true);
   const [forgotMode, setForgotMode] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
@@ -19,10 +18,6 @@ const Auth: React.FC = () => {
   const [showNewPassword, setShowNewPassword] = useState(false);
   // The emailed sign-in code (api/lib/loginEmailCode.js): set once the password (or the WhatsApp code) has been accepted for an important account.
   const [codeStep, setCodeStep] = useState<{ pendingToken: string; hint: string; resendAfterSeconds: number } | null>(null);
-    const [fullName, setFullName] = useState('');
-        const [phone, setPhone] = useState('');
-        const [country, setCountry] = useState('مصر');
-        const [interest, setInterest] = useState('علاج نفسي');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);  const [showPassword, setShowPassword] = useState(false);    const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -110,44 +105,18 @@ const Auth: React.FC = () => {
         if (!email.trim() || !password.trim()) {
             setNotice({ type: 'error', text: 'يرجى إدخال البريد الإلكتروني وكلمة المرور.' });
             return;
-        }        if (!isLogin) {
-            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-            if (!emailRegex.test(email.trim())) {
-                setNotice({ type: 'error', text: 'يرجى إدخال بريد إلكتروني صحيح (example@domain.com).' });
-                return;
-            }
-            if (!fullName.trim()) {
-                setNotice({ type: 'error', text: 'يرجى إدخال الاسم الكامل.' });
-                return;
-            }
-            if (password.length < 8) {
-                setNotice({ type: 'error', text: 'يجب أن تكون كلمة المرور 8 أحرف على الأقل.' });
-                return;
-            }
         }
 
         setLoading(true);
         setNotice(null);
         try {
-            if (isLogin) {
-                const result = await mysqlAuth.login(email.trim(), password);
-                if (result.emailCodeRequired) {
-                    if (!result.pendingToken) throw new Error('Missing sign-in session');
-                    setCodeStep({ pendingToken: result.pendingToken, hint: result.emailHint || '', resendAfterSeconds: result.resendAfterSeconds ?? 45 });
-                    return;
-                }
-                setNotice({ type: 'success', text: 'تم تسجيل الدخول بنجاح.' });
-            } else {
-                await mysqlAuth.register({
-                    email: email.trim(),
-                    password,
-                    name: fullName.trim(),
-                    phone: phone.trim(),
-                    country,
-                    interest,
-                });
-                setNotice({ type: 'success', text: 'تم إنشاء الحساب وتسجيل الدخول.' });
+            const result = await mysqlAuth.login(email.trim(), password);
+            if (result.emailCodeRequired) {
+                if (!result.pendingToken) throw new Error('Missing sign-in session');
+                setCodeStep({ pendingToken: result.pendingToken, hint: result.emailHint || '', resendAfterSeconds: result.resendAfterSeconds ?? 45 });
+                return;
             }
+            setNotice({ type: 'success', text: 'تم تسجيل الدخول بنجاح.' });
             // Refresh auth state so isAdmin and authUser update immediately
             refreshAuth();
             // Navigation handled by useEffect above when authUser updates
@@ -197,7 +166,7 @@ const Auth: React.FC = () => {
               ن
            </div>
            <h2 className="text-2xl font-bold text-gray-900">
-             {codeStep ? 'كود الدخول' : forgotMode ? 'استعادة كلمة المرور' : isLogin ? 'تسجيل الدخول إلى حسابك' : 'إنشاء حساب جديد'}
+             {codeStep ? 'كود الدخول' : forgotMode ? 'استعادة كلمة المرور' : 'تسجيل الدخول إلى حسابك'}
            </h2>
            <p className="text-gray-500 text-sm mt-2">مرحباً بك في مجتمع معهد الدراسات النفسية</p>
         </div>
@@ -223,7 +192,7 @@ const Auth: React.FC = () => {
                   <p className="text-sm text-gray-600">يمكنك الآن تسجيل الدخول بكلمة المرور الجديدة.</p>
                 </div>
                 <button
-                  onClick={() => { setForgotMode(false); setForgotSent(false); setForgotEmail(''); setOtpCode(''); setResetToken(''); setNewPassword(''); setOtpStep(0); setIsLogin(true); }}
+                  onClick={() => { setForgotMode(false); setForgotSent(false); setForgotEmail(''); setOtpCode(''); setResetToken(''); setNewPassword(''); setOtpStep(0); }}
                   className="w-full bg-primary-600 hover:bg-primary-700 text-white font-bold py-3 rounded-lg transition"
                 >
                   العودة لتسجيل الدخول
@@ -315,45 +284,6 @@ const Auth: React.FC = () => {
         ) : (
           <>
                 <form className="space-y-4 animate-fade-in" onSubmit={handleSubmit}>
-           {!isLogin && (
-               <>
-                   <div>
-                       <label className="block text-sm font-medium text-gray-700 mb-1">الاسم الكامل</label>
-                                             <input
-                                                 type="text"
-                                                 value={fullName}
-                                                 onChange={(e) => setFullName(e.target.value)}
-                                                 className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 outline-none"
-                                                 placeholder="الاسم الثلاثي"
-                                             />
-                   </div>
-                   <div>
-                       <label className="block text-sm font-medium text-gray-700 mb-1">رقم الهاتف</label>
-                       <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 outline-none" placeholder="+20 10xxxxxxxxx" />
-                   </div>
-                   <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">الدولة</label>
-                            <select value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 outline-none bg-white">
-                                <option>مصر</option>
-                                <option>السعودية</option>
-                                <option>الإمارات</option>
-                                <option>الكويت</option>
-                                <option>أخرى</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">الاهتمام</label>
-                            <select value={interest} onChange={(e) => setInterest(e.target.value)} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 outline-none bg-white">
-                                <option>علاج نفسي</option>
-                                <option>إرشاد أسري</option>
-                                <option>أطفال</option>
-                                <option>تطوير ذات</option>
-                            </select>
-                        </div>
-                   </div>
-               </>
-           )}
            <div>
                <label className="block text-sm font-medium text-gray-700 mb-1">البريد الإلكتروني</label>
                              <input
@@ -382,17 +312,15 @@ const Auth: React.FC = () => {
                  </button>
                </div>
            </div>
-           {isLogin && (
-             <div className="text-left">
-               <button
-                 type="button"
-                 onClick={() => { setForgotMode(true); setNotice(null); }}
-                 className="text-sm text-primary-600 hover:underline"
-               >
-                 نسيت كلمة المرور؟
-               </button>
-             </div>
-           )}
+           <div className="text-left">
+             <button
+               type="button"
+               onClick={() => { setForgotMode(true); setNotice(null); }}
+               className="text-sm text-primary-600 hover:underline"
+             >
+               نسيت كلمة المرور؟
+             </button>
+           </div>
 
                      {notice && (
                          <div
@@ -407,18 +335,12 @@ const Auth: React.FC = () => {
                          disabled={loading}
                          className="w-full bg-primary-600 hover:bg-primary-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3 rounded-lg transition mt-4 shadow-lg shadow-primary-500/20"
                      >
-                             {loading ? 'جاري التنفيذ...' : isLogin ? 'دخول' : 'تسجيل حساب جديد'}
+                             {loading ? 'جاري التنفيذ...' : 'دخول'}
            </button>
         </form>
 
-        <div className="mt-6 text-center text-sm">
-            <p className="text-gray-600">
-                {isLogin ? 'ليس لديك حساب؟' : 'لديك حساب بالفعل؟'} {' '}
-                <button onClick={() => setIsLogin(!isLogin)} className="text-primary-600 font-bold hover:underline">
-                    {isLogin ? 'أنشئ حساباً' : 'سجل دخولك'}
-                </button>
-            </p>
-        </div>
+        {/* The staff login only: «أنشئ حساباً» here opened the CUSTOMER sign-up on admin.mahadnafsy.com (17 Dec 2026 live test). A client
+            signs up on the site; a staff account is made by the institute in الموارد البشرية. */}
           </>
         )}
       </div>

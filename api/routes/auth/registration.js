@@ -31,7 +31,8 @@ const {
   resetOtpLimiter,
 } = require('./_shared');
 
-const { toIdentity } = require('../../lib/phoneNumber');
+const { toIdentity, phoneProblem } = require('../../lib/phoneNumber');
+const { emailProblem } = require('../../lib/emailAddress');
 const { attributionFromRequest } = require('../../lib/visitAttribution');
 const { publicSiteUrl } = require('../../lib/siteUrl');
 const {
@@ -89,6 +90,10 @@ async function signup(req, res) {
       return res.status(503).json({ error: 'تعذر تحديد الدولة بأمان؛ حاول مرة أخرى', code: 'LOCATION_UNAVAILABLE' });
     }
     const branch = clientContext.branch;
+    // The door check every public form makes (17 Dec 2026 live test: «+999 …» and «…@example.com» were taken): a number someone can be reached
+    // on, with a real country code, and an address that is not a placeholder.
+    const badContact = phoneProblem(phone, branch) || emailProblem(email);
+    if (badContact) return res.status(400).json(badContact);
     const session = createSessionBinding(req);
     conn = await pool.getConnection();
     if (hasEmail) {

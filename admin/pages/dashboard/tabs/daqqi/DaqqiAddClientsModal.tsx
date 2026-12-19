@@ -84,7 +84,7 @@ export function DaqqiAddClientsModal({
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <div className="relative min-w-[200px] flex-1">
                 <Search size={13} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input value={search} onChange={event => setSearch(event.target.value)} placeholder="بحث بالاسم أو رقم التليفون أو الكود"
+                <input autoComplete="off" value={search} onChange={event => setSearch(event.target.value)} placeholder="بحث بالاسم أو رقم التليفون أو الكود"
                   className="w-full rounded-lg border border-gray-200 py-1.5 pl-3 pr-8 text-xs focus:border-primary-400 focus:outline-none" />
               </div>
               <select value={courseFilter} onChange={event => setCourseFilter(event.target.value)}

@@ -407,7 +407,7 @@ export default function CustomerInboxTab({ notify }: { notify: NotifyFn }) {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
           <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو التليفون أو الكود أو النص"
+          <input autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو التليفون أو الكود أو النص"
             className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-9 pl-3 text-xs outline-none focus:ring-2 focus:ring-indigo-200" />
         </div>
         {/* On a phone the filters fold under one button, so the problems come first (2 Dec 2026). */}

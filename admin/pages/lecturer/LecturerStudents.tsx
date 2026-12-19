@@ -37,7 +37,7 @@ export function LecturerStudents({ notify }: { notify: Notify }) {
       </div>
       <div className="relative">
         <Search size={15} className="pointer-events-none absolute right-3 top-3 text-gray-400" />
-        <input className={`${field} pr-9`} placeholder="ابحث باسم الطالب أو الكورس أو الروند" value={query} onChange={e => setQuery(e.target.value)} />
+        <input autoComplete="off" className={`${field} pr-9`} placeholder="ابحث باسم الطالب أو الكورس أو الروند" value={query} onChange={e => setQuery(e.target.value)} />
       </div>
 
       <Card title="رونداتي" icon={<GraduationCap size={18} className="text-violet-600" />}>

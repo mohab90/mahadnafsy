@@ -27,8 +27,28 @@ const NOTE_KIND: Record<string, string> = {
  */
 export function jobLabel(app: JoinUsApplication): string {
   if (!app.jobId) return '';
-  if (app.jobId.startsWith('talent-')) return 'طلب عام — مش على وظيفة محددة';
+  if (app.jobId.startsWith('talent-')) return GENERAL_POOL_LABEL;
   return app.jobTitle || 'وظيفة محذوفة';
+}
+
+/**
+ * «مش لاقي وظيفتي، سجّلني في قاعدة المتقدمين» on /join-us (the owner, 18 Dec 2026: it is sent and shows here like any other application).
+ * Such an application sits on the talent-pool job; with no job of their own typed, its specialty is the server's
+ * GENERAL_POOL_SPECIALTY (api/lib/joinApplication.js, held equal by api/tests/aJobApplicationCardSaysItOnce.test.js).
+ */
+export const GENERAL_POOL_LABEL = 'قاعدة المتقدمين — مش على وظيفة معلنة';
+export const GENERAL_POOL_SPECIALTY = 'قاعدة المتقدمين — مش على وظيفة معلنة';
+
+/**
+ * The card's second line, said once: what they applied as, then the posting. The staff page fills the specialty with the posting's
+ * title, so «محاسب · محاسب» was printed (17 Dec 2026 live test); the same words are not said twice.
+ */
+export function applicationHeadline(app: JoinUsApplication): { specialty: string; job: string } {
+  const job = jobLabel(app);
+  const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
+  const typed = String(app.specialty || '');
+  const specialty = !typed.trim() || same(typed, GENERAL_POOL_SPECIALTY) || (job && same(typed, job)) ? '' : typed.trim();
+  return { specialty, job };
 }
 
 export interface CardActions {
@@ -76,7 +96,7 @@ const ApplicationCard: React.FC<{
   const wa = waLink(app.phone, `أهلاً ${app.name}، معاك فريق الموارد البشرية في معهد الدراسات النفسية بخصوص طلب الانضمام.`);
   const shownPhone = toDisplay(app.phone) || app.phone;
   const decided = status === 'accepted' || status === 'rejected';
-  const job = jobLabel(app);
+  const { specialty, job } = applicationHeadline(app);
   const hasAnswers = (kind !== 'staff' && (app.lecturedBefore != null || app.sessionsBefore != null
     || (app.programs?.length || 0) > 0 || Boolean(app.programsOther)))
     || Boolean(app.experienceYears || app.education || app.experiencePlaces || app.message);
@@ -96,8 +116,8 @@ const ApplicationCard: React.FC<{
             )}
           </div>
           <p className="mt-1 text-sm font-bold text-gray-600">
-            {app.specialty}
-            {job && <span className="font-normal text-gray-400"> · {job}</span>}
+            {specialty}
+            {job && <span className={specialty ? 'font-normal text-gray-400' : ''}>{specialty ? ' · ' : ''}{job}</span>}
           </p>
           <p className="mt-0.5 flex items-center gap-1 text-[11px] text-gray-400"><Clock size={11} /> قدّم {cairoDay(app.createdAt)}</p>
         </div>

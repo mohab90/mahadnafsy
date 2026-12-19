@@ -246,7 +246,7 @@ export default function ShippingSheetPanel({ notify }: { notify: NotifyFn }) {
         </select>
         <label className="flex items-center gap-1 text-xs text-gray-500">من <input type="date" className={select} value={from} onChange={event => setFrom(event.target.value)} /></label>
         <label className="flex items-center gap-1 text-xs text-gray-500">إلى <input type="date" className={select} value={to} onChange={event => setTo(event.target.value)} /></label>
-        <input type="search" aria-label="بحث" placeholder="اسم، موبايل، كود، عنوان" className={`${select} w-44`} value={search} onChange={event => setSearch(event.target.value)} />
+        <input autoComplete="off" type="search" aria-label="بحث" placeholder="اسم، موبايل، كود، عنوان" className={`${select} w-44`} value={search} onChange={event => setSearch(event.target.value)} />
         <label className="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" checked={unlinked} onChange={event => setUnlinked(event.target.checked)} /> مش مربوطة بعميل</label>
         <span className="text-xs text-gray-500">{(sheet?.parcels ?? sheet?.total ?? 0).toLocaleString('ar-EG-u-nu-latn')} شحنة لعميل · {(sheet?.total ?? 0).toLocaleString('ar-EG-u-nu-latn')} قطعة</span>
       </div>

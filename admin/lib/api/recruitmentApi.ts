@@ -32,6 +32,9 @@ export const recruitmentApi = {
   updateHrApplicant: (id: string, o: AR) => put(`/admin/hr/applicants/${encodeURIComponent(id)}`, o),
   hireHrApplicant:  (id: string, o: AR = {}) => post(`/admin/hr/applicants/${encodeURIComponent(id)}/hire`, o),
   deleteHrApplicant: (id: string) => del(`/admin/hr/applicants/${encodeURIComponent(id)}`),
+  /** «لسه متقدّم — من غير طلب»: candidates still at «applied» whose website application was deleted (api/lib/recruitmentLink.js). */
+  listUnheldApplicants: () =>
+    apiFetch<Array<{ id: string; job_id: string | null; job_title: string | null; name: string; phone: string | null; email: string | null; specialty: string | null; applicant_type: string | null; branch: string | null; source: string | null; created_at: string }>>('/admin/hr/applicants/unheld', {}, A),
   moveJoinUsToInterview: (id: string, interviewAt?: string) =>
     post(`/admin/hr/join-us/${encodeURIComponent(id)}/to-interview`, interviewAt ? { interviewAt } : {}),
   // Recruitment workflow: the call, the decision it leads to, and the grades.

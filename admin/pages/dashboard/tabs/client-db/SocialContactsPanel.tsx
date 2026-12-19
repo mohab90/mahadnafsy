@@ -74,7 +74,7 @@ export function SocialContactsPanel({ notify, courses, onAdded }: { notify: Noti
         </div>
         <div className="relative mr-auto min-w-[200px]">
           <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="دوّر باسم أو رقم"
+          <input autoComplete="off" value={search} onChange={e => setSearch(e.target.value)} placeholder="دوّر باسم أو رقم"
             className="w-full rounded-xl border border-gray-200 py-1.5 pl-3 pr-9 text-sm focus:border-emerald-400 focus:outline-none" />
         </div>
       </div>

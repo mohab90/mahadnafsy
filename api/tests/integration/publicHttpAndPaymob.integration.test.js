@@ -24,7 +24,7 @@ const TENANT = 'tenant-ops-http-it';
 const COURSE = 'co-ops-http-1';
 const ORDER = 'ord-ops-http-1';
 const HMAC_SECRET = 'ops-http-it-hmac-secret';
-const EMAIL = 'ops.http.it@example.test';
+const EMAIL = 'ops.http.it@mahad-it.com';
 let pool; let server; let base;
 
 const TABLES = ['journal_entry_lines', 'journal_entries', 'payment_audit_log', 'financial_audit_log', 'finance_outbox', 'message_outbox',

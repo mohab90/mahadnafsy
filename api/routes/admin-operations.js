@@ -32,7 +32,7 @@ const { STOPPED_BRANCH_MESSAGE, isStoppedBranch } = require('../lib/enabledBranc
 const { BOXES_BUSY, acquireBoxLock, releaseBoxLock } = require('../lib/boxLock');
 const { cleanIdempotencyKey, isDuplicateKey } = require('../lib/idempotency');
 const { advanceToInterview, convertJoinUs } = require('./hr/talent');
-const { applicantFollowsApplication } = require('../lib/recruitmentLink');
+const { applicantFollowsApplication, removeOrUnlinkApplicant } = require('../lib/recruitmentLink');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requireAnyPermission, requirePermission } = require('../middleware/auth');
 const { requireRecruiting, joinUsReachSql, joinUsInReach, outOfRecruitReach } = require('../lib/branchHr');
 const { readPrograms } = require('../lib/joinApplication');
@@ -857,26 +857,34 @@ router.delete('/api/admin/join-us/:id', requireAuth, requireAdminOrStaff, requir
     // through. The link is cleared instead, so the applicant survives as a
     // normally-sourced candidate and nothing is left pointing at a row that no
     // longer exists.
-    if (application.converted_applicant_id) {
-      await conn.query(
-        "UPDATE job_applicants SET source='manual', source_id=NULL, updated_by=? WHERE id=? AND tenant_id=?",
-        [req.staffRecord?.id || null, application.converted_applicant_id, scopedTenantId(req)]
-      );
-    }
+    //
+    // Except a candidate nobody has worked yet (17 Dec 2026 live test): every application makes its candidate the moment it arrives
+    // (stage «applied»), so deleting a test or duplicate submission left that candidate behind, turned into source=manual, on no screen and
+    // with no delete. A candidate still at «applied» has no interview, grade or offer to keep: it goes with its application. One at
+    // interview, offer or later keeps the old rule (unlinked, kept). lib/recruitmentLink.js removeOrUnlinkApplicant says which.
+    let applicantRemoved = false;
     await conn.query(
       'DELETE FROM join_us_applications WHERE id=? AND tenant_id=?',
       [req.params.id, scopedTenantId(req)]
     );
+    if (application.converted_applicant_id) {
+      applicantRemoved = await removeOrUnlinkApplicant(conn, {
+        tenantId: scopedTenantId(req), applicantId: application.converted_applicant_id, actorId: req.staffRecord?.id || null,
+      });
+    }
     await writeAuditEvent({
       action: 'hr.join_application.deleted',
       entityType: 'join_us_application',
       entityId: req.params.id,
       severity: 'warning',
+      metadata: application.converted_applicant_id
+        ? { applicant_id: application.converted_applicant_id, applicant_removed: applicantRemoved }
+        : undefined,
       req,
       db: conn,
     });
     await conn.commit();
-    res.json({ ok: true });
+    res.json({ ok: true, applicantRemoved });
   } catch (e) {
     await conn.rollback().catch(() => {});
     routeError(res, e);

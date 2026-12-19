@@ -21,6 +21,8 @@ type BoardProps = {
   group: Group;
   /** Bumped when something changed (an action, «تحديث»): the list is read again. */
   version: number;
+  /** Applications deleted on this page: off the list at once, whatever the next read brings. */
+  removed?: ReadonlySet<string>;
   counts: Counts | null;
   busyId: string | null;
   actions: CardActions;
@@ -34,7 +36,7 @@ type BoardProps = {
  * PAGE_SIZE rows it draws and for the next PAGE_SIZE when told to, instead of holding
  * every application and sifting them here.
  */
-export default function ApplicationsBoard({ group, version, counts, busyId, actions, notify }: BoardProps) {
+export default function ApplicationsBoard({ group, version, removed, counts, busyId, actions, notify }: BoardProps) {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [status, setStatus] = useState<Status | 'all'>('all');
@@ -51,6 +53,8 @@ export default function ApplicationsBoard({ group, version, counts, busyId, acti
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [facets, setFacets] = useState<Facets | null>(null);
+  const shown = useMemo(() => (removed?.size ? rows.filter(app => !removed.has(app.id)) : rows), [rows, removed]);
+  const shownTotal = Math.max(0, total - (rows.length - shown.length));
 
   // A search is sent once typing pauses, not with every key.
   useEffect(() => {
@@ -154,7 +158,7 @@ export default function ApplicationsBoard({ group, version, counts, busyId, acti
         <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto md:overflow-visible md:[&_select]:w-auto md:[&_select]:min-w-0 md:[&_select]:max-w-[170px] md:[&_select]:flex-1 md:[&_select]:shrink">
           <span className="relative min-w-[150px] flex-1 md:min-w-[110px]">
             <Search size={12} className="absolute right-2 top-2 text-gray-400" />
-            <input value={search} onChange={event => setSearch(event.target.value)} aria-label="بحث"
+            <input autoComplete="off" value={search} onChange={event => setSearch(event.target.value)} aria-label="بحث"
               placeholder={teaching ? 'بحث: اسم، تليفون، تخصص، برنامج' : 'بحث: اسم، تليفون، إيميل، تخصص'}
               className={`${field} pr-7`} />
           </span>
@@ -204,23 +208,23 @@ export default function ApplicationsBoard({ group, version, counts, busyId, acti
 
       {loading ? (
         <div className="rounded-2xl border border-gray-100 bg-white py-12 text-center text-sm font-bold text-gray-400">جاري التحميل...</div>
-      ) : rows.length === 0 ? (
+      ) : shown.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-12 text-center text-sm text-gray-400">
           {filtersActive ? 'مفيش طلبات مطابقة للفلاتر.' : `مفيش ${TITLES[group].title} لسه.`}
         </div>
       ) : (
         <>
           <div className="grid items-start gap-3 lg:grid-cols-2">
-            {rows.map(app => (
+            {shown.map(app => (
               <ApplicationCard key={app.id} app={app} busy={busyId === app.id} actions={actions} />
             ))}
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs font-bold text-gray-500">
-            <span>ظاهر {rows.length.toLocaleString('ar-EG-u-nu-latn')} من {total.toLocaleString('ar-EG-u-nu-latn')}</span>
-            {total > rows.length && (
+            <span>ظاهر {shown.length.toLocaleString('ar-EG-u-nu-latn')} من {shownTotal.toLocaleString('ar-EG-u-nu-latn')}</span>
+            {shownTotal > shown.length && (
               <button onClick={() => { void more(); }} disabled={loadingMore}
                 className="rounded-xl bg-gray-900 px-4 py-2 text-white hover:bg-gray-700 disabled:opacity-50">
-                {loadingMore ? 'جاري التحميل...' : `عرض ${Math.min(PAGE_SIZE, total - rows.length).toLocaleString('ar-EG-u-nu-latn')} طلب كمان`}
+                {loadingMore ? 'جاري التحميل...' : `عرض ${Math.min(PAGE_SIZE, shownTotal - shown.length).toLocaleString('ar-EG-u-nu-latn')} طلب كمان`}
               </button>
             )}
           </div>

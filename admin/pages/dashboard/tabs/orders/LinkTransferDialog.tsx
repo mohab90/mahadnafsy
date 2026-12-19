@@ -104,7 +104,7 @@ export function LinkTransferDialog({ title, customerName, amount, currency, meth
             <p className="rounded-xl bg-gray-50 py-6 text-center text-xs text-gray-400">مفيش تحويلات متسجلة لسه — سجّل اللي وصل من «تحويل وصل دلوقتي».</p>
           ) : (
             <div className="space-y-1.5">
-            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="بحث برقم العملية أو المحوِّل أو الاسم أو المبلغ…"
+            <input autoComplete="off" value={query} onChange={e => setQuery(e.target.value)} placeholder="بحث برقم العملية أو المحوِّل أو الاسم أو المبلغ…"
               className="w-full rounded-xl border border-gray-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-violet-200" />
             <div className="max-h-64 space-y-1.5 overflow-y-auto">
               {sorted.length === 0 && <p className="py-4 text-center text-xs text-gray-400">مفيش تحويل بالبحث ده</p>}

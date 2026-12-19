@@ -14,7 +14,7 @@ export function ActivityFilters({ draft, onField, onClear, actors }: Props) {
       <div className="grid gap-3 md:grid-cols-4">
         <label className="relative md:col-span-2">
           <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input value={draft.q} onChange={set('q')} placeholder="بحث في السجل — اسم، عميل، كود، إجراء..."
+          <input autoComplete="off" value={draft.q} onChange={set('q')} placeholder="بحث في السجل — اسم، عميل، كود، إجراء..."
             className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-3 pr-9 text-sm outline-none focus:border-indigo-400" />
         </label>
         <select value={draft.actor} onChange={set('actor')} className={field} aria-label="المسئول">

@@ -5,7 +5,8 @@ import { useSiteData } from '../context/SiteDataContext';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
 import { useSeo } from '../lib/useSeo';
 import { instituteFigures } from '../../shared/instituteFigures';
-import { TAGAMOA_PUBLIC_LABEL } from '../../shared/branchLabels';
+import { JOB_BRANCH_CHOICES } from '../../shared/branchLabels';
+import { emailProblem, phoneProblem } from '../../shared/contactCheck';
 
 // Split out of the old single JoinUs.tsx (which toggled instructor/consultant/
 // employee copy in place with the same layout) per the owner's explicit
@@ -49,6 +50,9 @@ const JoinTeaching: React.FC = () => {
       document.getElementById('join-experience-questions')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
+    // The same door check the server makes (shared/contactCheck.ts), said before sending rather than after.
+    const contactProblem = phoneProblem(form.phone) || emailProblem(form.email);
+    if (contactProblem) { setSubmitError(contactProblem); return; }
     setSubmitting(true);
     setSubmitError('');
     try {
@@ -76,9 +80,10 @@ const JoinTeaching: React.FC = () => {
       });
       setSubmitted(true);
     } catch (error) {
-      // The same person on the same opening is refused (13 Dec 2026): say so, rather than «try again», which would only be refused again.
-      const already = (error as { code?: string } | null)?.code === 'ALREADY_APPLIED';
-      setSubmitError(already ? (error as Error).message : 'تعذر إرسال طلبك حاليًا. لم يتم حفظه، يرجى المحاولة مرة أخرى.');
+      // A refusal the server words for the applicant (the same person on the same opening, a wrong number, a branch not open yet) is said
+      // as it is, rather than «try again», which would only be refused again.
+      const coded = Boolean((error as { code?: string } | null)?.code);
+      setSubmitError(coded ? (error as Error).message : 'تعذر إرسال طلبك حاليًا. لم يتم حفظه، يرجى المحاولة مرة أخرى.');
     } finally {
       setSubmitting(false);
     }
@@ -244,7 +249,7 @@ const JoinTeaching: React.FC = () => {
 
                   <div>
                     <label className={labelCls}>البريد الإلكتروني *</label>
-                    <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="مثال: name@example.com" className={inputCls} />
+                    <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="مثال: name@gmail.com" className={inputCls} />
                   </div>
                 </div>
 
@@ -275,10 +280,12 @@ const JoinTeaching: React.FC = () => {
                       <label className={labelCls}>الفرع اللي تفضّل تحاضر فيه *</label>
                       <select required value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} className={inputCls}>
                         <option value="">اختر الفرع</option>
-                        <option value="daqqi">فرع الدقي</option>
-                        <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
-                        <option value="tanta_admin">الفرع الإداري — طنطا</option>
-                        <option value="online_egypt">أونلاين — تصوير عن بُعد</option>
+                        {/* A branch not open yet is listed as coming, not offered (shared/branchLabels.ts). */}
+                        {JOB_BRANCH_CHOICES.map(choice => (
+                          <option key={choice.id} value={choice.id} disabled={!choice.open}>
+                            {choice.id === 'online_egypt' ? 'أونلاين — تصوير عن بُعد' : choice.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>

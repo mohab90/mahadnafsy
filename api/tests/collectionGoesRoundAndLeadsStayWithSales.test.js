@@ -94,11 +94,11 @@ test('every path that makes a client says which branch it is for', () => {
 
 const staffRouter = require('../routes/staff');
 const saveStaff = handlerOf(staffRouter, 'post', '/api/admin/staff');
-const employee = role => ({ id: 'staff-yasmin', name: 'Yasmin Farid', email: 'yasmin@example.com', role });
+const employee = role => ({ id: 'staff-yasmin', name: 'Yasmin Farid', email: 'yasmin@mahad-it.com', role });
 const releases = () => db.all(/^UPDATE leads SET assigned_sales_id=NULL, assigned_sales_name=NULL/);
 
 test('a rep moved out of sales hands their leads back to «محلي جديد»', async () => {
-  db.reset([[/SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id, is_active FROM staff WHERE id=\?/,
+  db.reset([[/SELECT id, tenant_id, email, phone, role, permissions_json, data_scope, branch_id, is_active FROM staff WHERE id=\?/,
     [[{ id: 'staff-yasmin', tenant_id: 'tenant-default', role: 'SALES', permissions_json: null, data_scope: null, branch_id: null, is_active: 1 }]]]]);
   const res = await call(saveStaff, employee('collection'));
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
@@ -108,7 +108,7 @@ test('a rep moved out of sales hands their leads back to «محلي جديد»',
 });
 
 test('saving a rep who stays in sales, or a new employee, touches no lead', async () => {
-  db.reset([[/SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id, is_active FROM staff WHERE id=\?/,
+  db.reset([[/SELECT id, tenant_id, email, phone, role, permissions_json, data_scope, branch_id, is_active FROM staff WHERE id=\?/,
     [[{ id: 'staff-yasmin', tenant_id: 'tenant-default', role: 'SALES', permissions_json: null, data_scope: null, branch_id: null, is_active: 1 }]]]]);
   assert.equal((await call(saveStaff, employee('sales'))).statusCode, 200);
   assert.equal(releases().length, 0, 'still sales');

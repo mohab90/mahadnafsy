@@ -69,11 +69,11 @@ test('an anonymous form with a client\'s number adds a note; it does not rename 
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   }).then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) }));
 
-  const first = await post({ name: 'Victim Real', phone: '01066665555', email: 'victim@it.test', interestedCourseIds: ['c-1'] });
+  const first = await post({ name: 'Victim Real', phone: '01066665555', email: 'victim@it-mail.com', interestedCourseIds: ['c-1'] });
   if (first.status === 503) return; // this machine cannot resolve a visitor's country
   assert.equal(first.status, 200);
   const second = await post({
-    name: '<b>HACKED</b>', phone: '+201066665555', email: 'attacker@evil.test',
+    name: '<b>HACKED</b>', phone: '+201066665555', email: 'attacker@evil-it.com',
     stage: 'paid', isPaid: true, assignedSalesId: 'someone', interestedCourseIds: ['c-2'],
   });
   assert.equal(second.status, 200);
@@ -81,7 +81,7 @@ test('an anonymous form with a client\'s number adds a note; it does not rename 
 
   const [[lead]] = await pool.query('SELECT name, email, notes, crm_json FROM leads WHERE id=? AND tenant_id=?', [first.body.id, T]);
   assert.equal(lead.name, 'Victim Real');
-  assert.equal(lead.email, 'victim@it.test');
+  assert.equal(lead.email, 'victim@it-mail.com');
   assert.match(lead.notes, /HACKED/);
   const crm = JSON.parse(lead.crm_json);
   assert.equal(crm.isPaid, undefined);

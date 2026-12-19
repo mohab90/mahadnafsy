@@ -7,7 +7,7 @@ const { requireRecruiting, applicantReachSql, applicantInReach, outOfRecruitReac
 const { parseInterviewAt, webAddress } = require('../../lib/joinApplication');
 const { existingApplicant, lockApplicant, releaseApplicant, ALREADY_APPLIED } = require('../../lib/sameApplicant');
 const { cairoToday } = require('../../lib/dates');
-const { applicationFollowsApplicant } = require('../../lib/recruitmentLink');
+const { applicationFollowsApplicant, UNHELD_APPLIED_SQL } = require('../../lib/recruitmentLink');
 const { interviewFilterSql, interviewFormSql, interviewHeldSql, pageOf } = require('../../lib/recruitmentFilters');
 
 const EMPLOYMENT_TYPES = new Set(['full_time', 'part_time', 'contract', 'intern']);
@@ -665,12 +665,31 @@ router.put('/api/admin/hr/applicants/:appId', requireAuth, requireAdminOrStaff, 
   } finally { conn.release(); }
 });
 
-// Delete applicant
+// «لسه متقدّم — من غير طلب»: candidates still at «applied» whose website application is gone (UNHELD_APPLIED_SQL, lib/recruitmentLink.js).
+// Deleting an application left them on no screen and with no delete (17 Dec 2026 live test); the interviews screen lists them here to look
+// at and remove. Read-only; the delete below takes them.
+router.get('/api/admin/hr/applicants/unheld', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT a.id, a.job_id, a.name, a.phone, a.email, a.specialty, a.applicant_type, a.branch, a.source, a.created_at, p.title AS job_title
+         FROM job_applicants a
+         LEFT JOIN job_postings p ON p.id=a.job_id AND p.tenant_id=a.tenant_id
+        WHERE a.tenant_id=? AND ${UNHELD_APPLIED_SQL}
+        ORDER BY a.created_at DESC LIMIT 200`,
+      [req.tenantId]
+    );
+    res.json(rows);
+  } catch (e) { hrError(res, e); }
+});
+
+// Delete applicant. A website candidate is part of the HR trail and stays — unless it is still at «applied» and its application is gone
+// (nothing to keep: the «لسه متقدّم — من غير طلب» list above).
 router.delete('/api/admin/hr/applicants/:appId', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
     const [deleted] = await pool.query(
-      `DELETE FROM job_applicants
-        WHERE id=? AND tenant_id=? AND hired_staff_id IS NULL AND stage<>'hired' AND source<>'website'`,
+      `DELETE a FROM job_applicants a
+        WHERE a.id=? AND a.tenant_id=? AND a.hired_staff_id IS NULL AND a.stage<>'hired'
+          AND (a.source<>'website' OR (${UNHELD_APPLIED_SQL}))`,
       [req.params.appId, req.tenantId]
     );
     if (!deleted.affectedRows) {

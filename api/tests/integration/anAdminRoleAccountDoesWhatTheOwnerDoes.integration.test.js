@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 for (const key of ['HOST', 'PORT', 'USER', 'PASSWORD', 'NAME']) {
   if (process.env[`TEST_DB_${key}`]) process.env[`DB_${key}`] = process.env[`TEST_DB_${key}`];
 }
-process.env.ADMIN_EMAILS = 'the-owner-ad@example.test';
+process.env.ADMIN_EMAILS = 'the-owner-ad@mahad-it.com';
 const ENABLED = !!(process.env.DB_USER && process.env.DB_NAME);
 const skip = !ENABLED && 'no DB_* configured';
 const { startApp, signInStaff, ensureTenant } = require('./support/http');
@@ -26,7 +26,7 @@ before(async () => {
   if (!ENABLED) return;
   ({ pool } = require('../../lib/db'));
   await ensureTenant(pool, T);
-  await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active) VALUES ('sub-ad-1', ?, 'عميل', '1019700051', 'sub-ad-1@example.test', 'ONLINE_EGYPT', 'branch-online-egypt', 1)", [T]);
+  await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active) VALUES ('sub-ad-1', ?, 'عميل', '1019700051', 'sub-ad-1@mahad-it.com', 'ONLINE_EGYPT', 'branch-online-egypt', 1)", [T]);
   await pool.query("INSERT INTO leads (id, tenant_id, name, phone, status, source, hidden) VALUES ('lead-ad-1', ?, 'عميل محتمل', '1019700052', 'new', 'test', 0)", [T]);
   await pool.query(
     `INSERT INTO payments (id, tenant_id, subscriber_id, amount, amount_egp, currency, status, payment_type, payment_method, date, branch_id, created_at)
@@ -37,8 +37,8 @@ before(async () => {
   await pool.query("UPDATE staff SET permissions_json = NULL WHERE id = 'st-ad-walid'");
   const { saveDeleteRights } = require('../../lib/deleteRights');
   await saveDeleteRights(T, ['st-ad-walid']);
-  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('st-ad-owner', ?, 'المالك', 'the-owner-ad@example.test', '1019700061', 'ADMIN', 1, NOW())", [T]);
-  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('st-ad-emp', ?, 'موظف', 'emp-ad@example.test', '1019700062', 'SALES', 1, NOW())", [T]);
+  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('st-ad-owner', ?, 'المالك', 'the-owner-ad@mahad-it.com', '1019700061', 'ADMIN', 1, NOW())", [T]);
+  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES ('st-ad-emp', ?, 'موظف', 'emp-ad@mahad-it.com', '1019700062', 'SALES', 1, NOW())", [T]);
 });
 after(async () => {
   if (!ENABLED) return;
@@ -67,11 +67,11 @@ test('the ADMIN role without a grid deletes a client and a lead (he is on the sa
 });
 
 test('the ADMIN role makes and changes other administrators\' accounts, which a MANAGER role cannot; the owner\'s own file stays the owner\'s', { skip }, async () => {
-  const made = await call(walid, 'POST', '/api/admin/staff', { name: 'أدمن جديد', email: 'new-admin-ad@example.test', role: 'ADMIN' });
+  const made = await call(walid, 'POST', '/api/admin/staff', { name: 'أدمن جديد', email: 'new-admin-ad@mahad-it.com', role: 'ADMIN' });
   assert.equal(made.status, 200, `create an admin: ${made.text}`);
-  const refused = await call(manager, 'POST', '/api/admin/staff', { name: 'أدمن تاني', email: 'other-admin-ad@example.test', role: 'ADMIN' });
+  const refused = await call(manager, 'POST', '/api/admin/staff', { name: 'أدمن تاني', email: 'other-admin-ad@mahad-it.com', role: 'ADMIN' });
   assert.equal(refused.status, 403, 'a manager is not the owner');
-  const touchOwner = await call(walid, 'POST', '/api/admin/staff', { id: 'st-ad-owner', name: 'تغيير', email: 'the-owner-ad@example.test', role: 'ADMIN' });
+  const touchOwner = await call(walid, 'POST', '/api/admin/staff', { id: 'st-ad-owner', name: 'تغيير', email: 'the-owner-ad@mahad-it.com', role: 'ADMIN' });
   assert.equal(touchOwner.status, 403, touchOwner.text);
   assert.equal(touchOwner.body.code, 'OWNER_FILE');
   // set-password and toggle-active are requireSuperAdmin routes, which already admit the ADMIN and MANAGER roles (they answer 503 for a tenant other than the default one, so not run here)

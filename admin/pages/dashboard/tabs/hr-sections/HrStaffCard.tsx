@@ -10,6 +10,9 @@ import { fmtMoney } from './hrFormat';
 import { cdnImg } from '../../../../../shared/img';
 import { roleLabel } from '../../../../constants/permissions';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
+import { waLink } from '../../../../../shared/links/whatsappLink';
+import { serviceLengthLabel } from '../../../../../shared/serviceLength';
+import { phoneProblem } from '../../../../../shared/contactCheck';
 
 export type StaffBasics = { id: string; branchId?: string | null; baseSalary?: number | null; biometricNo?: string };
 export type StaffMonth = {
@@ -20,6 +23,8 @@ export type StaffMonth = {
 export type StaffBoardRow = {
   metric: { label: string; unit: 'egp' | 'count' };
   target: number; actual: number; pct: number | null; trendPct: number | null; status: 'ahead' | 'on_track' | 'behind' | null; rank: number | null;
+  /** How many of the same team are ranked (api/lib/staffTargetBoard.js): the rank is within the team, not the whole board. */
+  rankOf?: number | null;
   today: { status: string; checkIn: string | null } | null;
   /** The month's leads and how many converted (api/lib/leadFunnel.js): the same «معدل التحويل» the employee's own home shows. */
   extras?: { leads?: number; converted?: number; conversionRate?: number | null };
@@ -45,20 +50,26 @@ const branchLabel = (branchId?: string | null) => {
   const key = normalizeBranch(String(branchId || '').replace(/^branch-/, ''));
   return key ? BRANCH_LABELS_AR[key] : null;
 };
-const digits = (phone: string) => phone.replace(/\D/g, '');
-const whatsappOf = (phone: string) => {
-  const d = digits(phone);
-  return d.startsWith('0') && d.length === 11 ? `20${d.slice(1)}` : d;
-};
 
-function serviceLength(joinedAt: string) {
-  const ms = Date.now() - new Date(joinedAt).getTime();
-  if (!Number.isFinite(ms) || ms < 0) return null;
-  const months = ms / (30.4 * 86400000);
-  if (months < 1) return `${Math.round(ms / 86400000)} يوم`;
-  if (months < 12) return `${Math.round(months)} شهر`;
-  const y = Math.floor(months / 12); const m = Math.round(months % 12);
-  return m > 0 ? `${y} سنة و${m} شهر` : `${y} سنة`;
+/**
+ * «بيانات ناقصة» (17 Dec 2026 live test of the HR cards: employees with no branch, fingerprint number or salary, and a phone «23456»). What an
+ * employee's record lacks for payroll, attendance and reaching them; the data is the owner's to correct, the card only says what is missing.
+ * Branch, salary and fingerprint are read from the HR basics, so they are judged only once those have loaded.
+ */
+export function missingStaffData({ phone, branchId, salary, biometricNo, basicsKnown, payKnown = true }: {
+  phone?: string | null; branchId?: string | null; salary?: number | null; biometricNo?: string | null; basicsKnown: boolean;
+  /** Whether this reader is shown the pay at all: a salary hidden from them is not a missing one. */
+  payKnown?: boolean;
+}): string[] {
+  const gaps: string[] = [];
+  if (!String(phone || '').trim() || phoneProblem(phone)) gaps.push('موبايل');
+  if (basicsKnown) {
+    // «branch-other» is what a save with no branch chosen files an employee under (routes/staff.js): no branch.
+    if (!branchLabel(branchId) || /^(branch-)?other$/i.test(String(branchId || ''))) gaps.push('فرع');
+    if (payKnown && !(Number(salary) > 0)) gaps.push('مرتب');
+    if (!String(biometricNo || '').trim()) gaps.push('رقم بصمة');
+  }
+  return gaps;
 }
 
 export default function HrStaffCard({ member, basics, month, board, showPay, onOpen, onEdit, onPay, onMessage, onPreview }: {
@@ -78,11 +89,12 @@ export default function HrStaffCard({ member, basics, month, board, showPay, onO
 }) {
   const active = member.status === 'active';
   const branch = branchLabel(basics?.branchId);
-  const service = member.joinedAt ? serviceLength(member.joinedAt) : null;
+  const service = serviceLengthLabel(member.joinedAt) || null;
   const st = board?.status ? STATUS[board.status] : null;
   const [todayText, todayTone] = todayChip(board?.today);
   const figure = (value: number) => (board?.metric.unit === 'egp' ? fmtMoney(value) : n(value));
   const salary = basics?.baseSalary ?? member.salary ?? null;
+  const gaps = missingStaffData({ phone: member.phone, branchId: basics?.branchId, salary, biometricNo: basics?.biometricNo, basicsKnown: Boolean(basics), payKnown: showPay });
 
   return (
     <article data-touch className={`flex flex-col overflow-hidden rounded-2xl border bg-white transition-shadow hover:shadow-lg hover:shadow-slate-200/60 ${active ? 'border-gray-200' : 'border-amber-200'}`}>
@@ -101,6 +113,11 @@ export default function HrStaffCard({ member, basics, month, board, showPay, onO
               <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-amber-500'}`} />{active ? 'نشط' : 'غير نشط'}
             </span>
             {active && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${todayTone}`}>{todayText}</span>}
+            {gaps.length > 0 && (
+              <span title={`ناقص: ${gaps.join('، ')}`} className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700 ring-1 ring-red-200">
+                بيانات ناقصة: {gaps.join('، ')}
+              </span>
+            )}
           </div>
         </div>
         {onPay && (
@@ -117,7 +134,11 @@ export default function HrStaffCard({ member, basics, month, board, showPay, onO
           {member.phone ? (
             <>
               <span dir="ltr" className="select-all tabular-nums">{phoneShown(member.phone)}</span>
-              <a href={`https://wa.me/${whatsappOf(member.phone)}`} target="_blank" rel="noreferrer" className="mr-auto rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100">واتساب</a>
+              {/* The customers' wa.me builder (shared/links/whatsappLink.ts): a number kept as 1019386248 went to wa.me/1019386248, without
+                  Egypt's 20 (17 Dec 2026 live test). A number WhatsApp cannot take gets no button. */}
+              {waLink(member.phone) && (
+                <a href={waLink(member.phone) || undefined} target="_blank" rel="noreferrer" className="mr-auto rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100">واتساب</a>
+              )}
             </>
           ) : <span className="text-gray-400">بدون موبايل</span>}
         </div>
@@ -161,7 +182,7 @@ export default function HrStaffCard({ member, basics, month, board, showPay, onO
       {board && (
         <div className="px-4 pb-3">
           <div className="mb-1 flex items-center justify-between gap-2 text-[10px]">
-            <span className="truncate text-gray-500">{board.metric.label}{board.rank ? ` · رقم ${board.rank}` : ''}</span>
+            <span className="truncate text-gray-500">{board.metric.label}{board.rank ? ` · رقم ${board.rank}${board.rankOf ? ` من ${board.rankOf}` : ''}` : ''}</span>
             {st && <span className={`shrink-0 rounded-full px-2 py-0.5 font-extrabold ${st.badge}`}>{st.label}</span>}
           </div>
           <div className="flex items-baseline justify-between text-[11px]">

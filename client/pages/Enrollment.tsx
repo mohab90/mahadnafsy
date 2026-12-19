@@ -16,6 +16,8 @@ import { useSeo } from '../lib/useSeo';
 import { trackCompleteRegistration, trackLead } from '../lib/tracking';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
 import { CUSTOMER_BRANCH_CHOICES } from '../../shared/branchLabels';
+import { emailProblem, phoneProblem } from '../../shared/contactCheck';
+import { clashWith, firstClash } from '../../shared/enrollmentOverlap';
 
 // ── Payment type ──────────────────────────────────────────────────────────────
 type PayType = 'cash' | 'installment';
@@ -136,6 +138,13 @@ const Enrollment: React.FC = () => {
 
   // Keys already chosen (to prevent duplicates in dropdowns)
   const chosenIds = new Set(selectedIds.filter(Boolean));
+  // A course a chosen track already holds, or a track holding a chosen course, is not offered beside it (shared/enrollmentOverlap.ts):
+  // the course would be quoted and paid twice. The other slots are what an option is checked against, not the slot it sits in.
+  const clashIn = (key: string, slotId: string): boolean => {
+    const candidate = getItem(key);
+    return Boolean(candidate && clashWith(candidate, chosenCourses.filter(item => item.key !== slotId)));
+  };
+  const overlap = firstClash(chosenCourses);
 
   const setSlot = (idx: number, id: string) => {
     setSelectedIds(prev => prev.map((v, i) => i === idx ? id : v));
@@ -247,10 +256,14 @@ const Enrollment: React.FC = () => {
   // is what made "سجّل وادفع الآن" impossible to press.
   // Said under the button while it is off (16 Nov 2026 report, suggestion 9): a grey button with no word left visitors guessing.
   const payBlock = chosenCourses.length === 0 ? 'اختار كورس واحد على الأقل'
+    // A pair seeded from a link (?course= and ?bundle=) is still said here; the server refuses it too.
+    : overlap ? `«${overlap[0].title}» و«${overlap[1].title}» فيهم نفس الكورس — شيل واحد منهم`
     : !pricesAvailable ? 'السعر مش متاح في دولتك دلوقتي — كلّم الدعم'
     : isSignedIn ? ''
     : !fullName.trim() ? 'اكتب اسمك' : !phone.trim() ? 'اكتب رقم موبايلك' : !email.trim() ? 'اكتب إيميلك'
-    : password.length < 8 ? 'كلمة السر لازم تكون 8 حروف أو أرقام على الأقل' : '';
+    // The door check the server makes (shared/contactCheck.ts, 17 Dec 2026 live test): said under the button, not after pressing it.
+    : phoneProblem(phone, branch) || emailProblem(email)
+    || (password.length < 8 ? 'كلمة السر لازم تكون 8 حروف أو أرقام على الأقل' : '');
   const canPay = !payBlock;
 
   const field = 'min-h-[50px] w-full rounded-xl border border-line-strong bg-paper px-4 text-[15px] text-ink outline-none transition placeholder:text-muted-faint focus:border-primary-600 focus:bg-white focus:ring-4 focus:ring-primary-600/10';
@@ -328,7 +341,7 @@ const Enrollment: React.FC = () => {
                               {availableBundles.map(b => {
                                 const key = `bundle:${b.id}`;
                                 return (
-                                  <option key={b.id} value={key} disabled={chosenIds.has(key) && key !== slotId}>
+                                  <option key={b.id} value={key} disabled={(chosenIds.has(key) && key !== slotId) || clashIn(key, slotId)}>
                                     {b.title}
                                   </option>
                                 );
@@ -339,7 +352,7 @@ const Enrollment: React.FC = () => {
                             {availableCourses.map(c => {
                               const key = `course:${c.id}`;
                               return (
-                                <option key={c.id} value={key} disabled={chosenIds.has(key) && key !== slotId}>
+                                <option key={c.id} value={key} disabled={(chosenIds.has(key) && key !== slotId) || clashIn(key, slotId)}>
                                   {c.title}
                                 </option>
                               );
@@ -634,7 +647,7 @@ const Enrollment: React.FC = () => {
                     className={field}
                   >
                     <option value="">— اختر الفرع —</option>
-                    {CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
+                    {CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id} disabled={!b.open}>{b.label}</option>)}
                   </select>
                 </div>
 

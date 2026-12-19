@@ -21,7 +21,7 @@ async function call(router, method, path, { params = {}, body = {} } = {}) {
   assert.ok(layer, `${method} ${path}`);
   const handle = layer.route.stack[layer.route.stack.length - 1].handle;
   const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(payload) { this.body = payload; return this; } };
-  await handle({ params, body, query: {}, headers: {}, tenantId: T, isSuperAdmin: true, staffRecord: { id: 'ca-boss', name: 'المدير' }, user: { email: 'boss-ca@example.test' }, get: () => undefined }, res);
+  await handle({ params, body, query: {}, headers: {}, tenantId: T, isSuperAdmin: true, staffRecord: { id: 'ca-boss', name: 'المدير' }, user: { email: 'boss-ca@mahad-it.com' }, get: () => undefined }, res);
   return res;
 }
 
@@ -38,8 +38,8 @@ before(async () => {
   await pool.query("INSERT IGNORE INTO tenants (id, slug, name, status) VALUES (?, ?, 'IT', 'active')", [T, T]);
   await pool.query(
     `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, branch_id) VALUES
-       ('ca-menna', ?, 'منة', 'menna-ca@example.test', '1019500001', 'SALES', 1, '2024-01-01', 'branch-daqqi'),
-       ('ca-sara', ?, 'سارة', 'sara-ca@example.test', '1019500002', 'SALES', 1, '2024-01-01', 'branch-daqqi')`, [T, T]);
+       ('ca-menna', ?, 'منة', 'menna-ca@mahad-it.com', '1019500001', 'SALES', 1, '2024-01-01', 'branch-daqqi'),
+       ('ca-sara', ?, 'سارة', 'sara-ca@mahad-it.com', '1019500002', 'SALES', 1, '2024-01-01', 'branch-daqqi')`, [T, T]);
   await pool.query(
     `INSERT INTO leads (id, tenant_id, name, phone, source, status, assigned_sales_id, assigned_sales_name) VALUES
        ('ca-l1', ?, 'ليد مفتوح', '1019501001', 'test', 'contacted', 'ca-menna', 'منة'),
@@ -69,7 +69,7 @@ test('the toggle closes the account and its open leads wait in «داتا متا
 
 test('saving an employee as not active does the same', { skip }, async () => {
   const res = await call(require('../../routes/staff'), 'post', '/api/admin/staff', {
-    body: { id: 'ca-sara', name: 'سارة', email: 'sara-ca@example.test', role: 'sales', status: 'inactive', branch_id: 'branch-daqqi' },
+    body: { id: 'ca-sara', name: 'سارة', email: 'sara-ca@mahad-it.com', role: 'sales', status: 'inactive', branch_id: 'branch-daqqi' },
   });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.equal(res.body.handedBack.leads, 1);

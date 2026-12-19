@@ -22,7 +22,7 @@ before(async () => {
   await ensureTenant(pool, T);
   await pool.query(
     `INSERT INTO subscribers (id, tenant_id, name, phone, email, branch, branch_id, is_active, created_at)
-     VALUES ('sub-fa-1', ?, 'عميل الاسترداد', '01099990011', 'fa1@example.test', 'ONLINE_EGYPT', 'branch-online-egypt', 1, UTC_TIMESTAMP())`, [T]);
+     VALUES ('sub-fa-1', ?, 'عميل الاسترداد', '01099990011', 'fa1@mahad-it.com', 'ONLINE_EGYPT', 'branch-online-egypt', 1, UTC_TIMESTAMP())`, [T]);
   app = await startApp(pool);
   admin = await signInStaff(pool, app, { tenantId: T, id: 'st-fa-admin', role: 'ADMIN', name: 'الأدمن' });
   accountant = await signInStaff(pool, app, { tenantId: T, id: 'st-fa-acc', role: 'ACCOUNTANT', name: 'المحاسب' });
@@ -371,9 +371,9 @@ test('a ticket has a code from its first moment, the refund it becomes carries i
 test('the owner\'s tool marks the test accounts, switches off the Tagamoa ones, moves what they hold, and can put it all back', { skip }, async () => {
   await pool.query(
     `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at) VALUES
-       ('st-fa-qa', ?, 'QA دور TRAINER', 'qa-trainer@example.test', '1012349001', 'TRAINER', 1, NOW()),
-       ('st-fa-tg', ?, 'مدير التجمع', 'tg@example.test', '1012349002', 'TAGAMOA_MANAGER', 1, NOW()),
-       ('st-fa-home', ?, 'المسئول الجديد', 'home@example.test', '1012349003', 'SALES', 1, NOW())`, [T, T, T]);
+       ('st-fa-qa', ?, 'QA دور TRAINER', 'qa-trainer@mahad-it.com', '1012349001', 'TRAINER', 1, NOW()),
+       ('st-fa-tg', ?, 'مدير التجمع', 'tg@mahad-it.com', '1012349002', 'TAGAMOA_MANAGER', 1, NOW()),
+       ('st-fa-home', ?, 'المسئول الجديد', 'home@mahad-it.com', '1012349003', 'SALES', 1, NOW())`, [T, T, T]);
   await pool.query(
     `INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id, is_active, assigned_sales_id, assigned_sales_name, created_at)
      VALUES ('sub-fa-e1', ?, 'عميل حساب الاختبار', '1055500081', 'ONLINE_EGYPT', 'branch-online-egypt', 1, 'st-fa-qa', 'QA دور TRAINER', UTC_TIMESTAMP())`, [T]);
@@ -434,8 +434,8 @@ test('the bell puts what needs someone now first, counts it apart, and says the 
 test('the permissions review lists who can take data out or move money, marks a right set by hand, and leaves test accounts out', { skip }, async () => {
   await pool.query(
     `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, is_test, permissions_json, joined_at) VALUES
-       ('st-fa-hrx', ?, 'موارد بصلاحيات', 'hrx@example.test', '1012349011', 'HR', 1, 0, '["view_hr","manage_hr","export_leads"]', NOW()),
-       ('st-fa-tst', ?, 'حساب تجربة', 'tst@example.test', '1012349012', 'SALES', 1, 1, NULL, NOW())`, [T, T]);
+       ('st-fa-hrx', ?, 'موارد بصلاحيات', 'hrx@mahad-it.com', '1012349011', 'HR', 1, 0, '["view_hr","manage_hr","export_leads"]', NOW()),
+       ('st-fa-tst', ?, 'حساب تجربة', 'tst@mahad-it.com', '1012349012', 'SALES', 1, 1, NULL, NOW())`, [T, T]);
   const review = await app.call('GET', '/api/admin/permissions-review', { session: admin });
   assert.equal(review.status, 200, review.text);
   const hr = review.body.rows.find(row => row.id === 'st-fa-hrx');

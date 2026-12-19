@@ -156,7 +156,17 @@ async function buildStaffTargetBoard(tenantId, { month = cairoToday().slice(0, 7
     });
   // Ranked by achievement, then by what they did; those with no target after them.
   rows.sort((a, c) => (c.pct ?? -1) - (a.pct ?? -1) || c.actual - a.actual || String(a.name).localeCompare(String(c.name), 'ar'));
-  rows = rows.map((row, index) => ({ ...row, rank: row.pct === null ? null : index + 1 }));
+  // Ranked within the team that is measured the same way (KIND of the role: sales by money, collection, support, reception): a sales rep read
+  // «رقم 10» among 6 reps (17 Dec 2026 live test) because the place was counted over everyone on the board. rankOf is how many are ranked.
+  const teamOf = row => KIND[row.role] || 'other';
+  const placed = new Map();
+  rows = rows.map(row => {
+    if (row.pct === null) return { ...row, rank: null, rankOf: null };
+    const place = (placed.get(teamOf(row)) || 0) + 1;
+    placed.set(teamOf(row), place);
+    return { ...row, rank: place };
+  });
+  rows = rows.map(row => (row.rank === null ? row : { ...row, rankOf: placed.get(teamOf(row)) }));
   const rated = rows.filter(row => row.pct !== null);
   return {
     month, elapsed: Math.round(elapsed * 100) / 100, previousMonth: monthBefore(month),
