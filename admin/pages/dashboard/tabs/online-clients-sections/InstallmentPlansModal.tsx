@@ -5,6 +5,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { cairoDateOnly, cairoDaysAhead } from '../../../../../shared/cairoDate';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { planProgress } from '../../../../lib/installmentProgress';
 import { mapServerInstallmentPlan } from '../../../unified-client/installmentPlanMapper';
 import type { Bundle, Course, Currency, InstallmentPlan, SubscriberItem } from '../../../../types';
 import { moneyItemsOf, moneyLineTitle } from '../../../../lib/agreedPrice';
@@ -185,7 +186,7 @@ export function InstallmentPlansModal({ subscriber, courses, bundles, paymentBox
           <p className="rounded-xl bg-gray-50 p-3 text-sm text-gray-500">مفيش خطة أقساط للعميل ده.</p>
         ) : plans.map(plan => {
           const paidAny = plan.entries.some(entry => entry.paidAt);
-          const planPaid = plan.entries.filter(entry => entry.paidAt).reduce((sum, entry) => sum + (entry.paidAmount ?? entry.amount), 0);
+          const planPaid = planProgress(plan).paid; // parts of an instalment count too (lib/installmentProgress.ts)
           const course = items.find(item => item.item === plan.courseId);
           return (
             <div key={plan.id} className="rounded-xl border border-gray-200 p-3">

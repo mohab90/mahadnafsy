@@ -6,7 +6,7 @@ const { isValidDateOnly } = require('./dates');
 //
 // An entry is a plan's i-th instalment that has a due date (lib/installmentMath.js planEntries): paid when its paid date is set; a part-payment leaves it unpaid, as the plan does.
 
-const { planEntries, tryJsonArr } = require('./installmentMath');
+const { entryOutstandingOf, planEntries, tryJsonArr } = require('./installmentMath');
 
 const COUNT_CAP = 10000;
 
@@ -74,13 +74,14 @@ async function dueFromEntries(pool, tenantId, scope, today, soonUntil, limit = 2
        STRAIGHT_JOIN installment_plans ip ON ip.id = e.plan_id`;
   const where = range => `WHERE e.tenant_id = ? AND e.paid = 0 AND ${range} AND s.deleted_at IS NULL AND (${scope.where})`;
   const rowsOf = (range, params) => pool.query(
-    `SELECT e.due_date, e.amount, ip.currency, ip.title, s.id AS client_id, s.name, s.phone, COALESCE(c.title, b.title) AS course_title
+    `SELECT e.due_date, e.amount, e.seq, ip.paid_amounts, ip.currency, ip.title, s.id AS client_id, s.name, s.phone, COALESCE(c.title, b.title) AS course_title
        ${from}
        LEFT JOIN courses c ON c.id = ip.course_id AND c.tenant_id = ip.tenant_id
        LEFT JOIN bundles b ON b.id = ip.bundle_id AND b.tenant_id = ip.tenant_id
       ${where(range)} ORDER BY e.due_date, e.id LIMIT ?`, params).then(([rows]) => rows.map(row => ({
     clientId: row.client_id, name: row.name, phone: row.phone || '', courseTitle: row.course_title || row.title || '',
-    amount: Number(row.amount) || 0, currency: row.currency || 'EGP', dueDate: String(row.due_date instanceof Date ? row.due_date.toISOString() : row.due_date).slice(0, 10),
+    // what is still asked of it: a part already paid comes off (lib/installmentMath.js entryOutstandingOf)
+    amount: entryOutstandingOf(row.amount, row.seq, row.paid_amounts), currency: row.currency || 'EGP', dueDate: String(row.due_date instanceof Date ? row.due_date.toISOString() : row.due_date).slice(0, 10),
   })));
   const [[counts], overdue, upcoming] = await Promise.all([
     // counted up to COUNT_CAP unpaid instalments: a badge that reads «10,000+» does not need the exact size of a backlog that large

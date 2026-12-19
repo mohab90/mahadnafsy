@@ -40,6 +40,7 @@ import { followUpOf, statusOfDate } from '../../../../lib/clientFollowUp';
 import { whatsAppBubbleMounted } from '../../../../lib/whatsappBubbleBus';
 import { LazySelect } from '../../../../components/LazySelect';
 import { isCollectionJob } from '../../../../constants/permissions';
+import { entryOutstanding } from '../../../../lib/installmentProgress';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type HousingInfo = { roundId: string; roundCode: string; receptionId: string; receptionName: string };
@@ -136,7 +137,7 @@ export function ClientsTable({
               expected: item.expected, paid: item.paid, pending: item.pending, remaining: item.remaining, cur: item.currency,
             }));
             const instPlans = row.installmentPlans || [];
-            const nextInst = instPlans.flatMap(p => (p.entries||[]).filter(e=>!e.paidAt).map(e=>({dueDate:e.dueDate,amount:e.amount,currency:p.currency,note:e.note||p.courseTitle||''}))).sort((a,b)=>a.dueDate.localeCompare(b.dueDate))[0] || null;
+            const nextInst = instPlans.flatMap(p => (p.entries||[]).filter(e=>!e.paidAt && entryOutstanding(e) > 0).map(e=>({dueDate:e.dueDate,amount:entryOutstanding(e),currency:p.currency,note:e.note||p.courseTitle||''}))).sort((a,b)=>a.dueDate.localeCompare(b.dueDate))[0] || null;
             const instOverdue = !!(nextInst && nextInst.dueDate < todayOnlineStr);
             const instToday  = !!(nextInst && nextInst.dueDate === todayOnlineStr);
             const instSoon   = !!(nextInst && !instOverdue && !instToday && nextInst.dueDate <= in3daysOnlineStr);

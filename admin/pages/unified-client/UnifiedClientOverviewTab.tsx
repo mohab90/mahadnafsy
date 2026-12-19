@@ -1,5 +1,6 @@
 import { leadSourceLabel } from '../../../shared/leadSourceLabel';
 import { itemTitle } from '../../lib/itemTitle';
+import { overdueOutstanding } from '../../lib/installmentProgress';
 import { useEffect, useState } from 'react';
 import { cairoDateOnly, cairoDay } from '../../../shared/cairoDate';
 import { Activity, BookOpen, CheckCircle, Clock, CreditCard, Info, MessageSquare } from 'lucide-react';
@@ -101,7 +102,7 @@ export function UnifiedClientOverviewTab({
     
                         const pulsePct = totalLec > 0 ? Math.round((doneLec / totalLec) * 100) : null;
     
-                        const overdueAmt = isSub ? subInstallmentPlans.filter(p => p.currency === settlementCurrency).flatMap(p => p.entries.filter(e => !e.paidAt && e.dueDate < _todayStr)).reduce((s, e) => s + e.amount, 0) : 0;
+                        const overdueAmt = isSub ? overdueOutstanding(subInstallmentPlans.filter(p => p.currency === settlementCurrency), _todayStr) : 0;
                         return (
     
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

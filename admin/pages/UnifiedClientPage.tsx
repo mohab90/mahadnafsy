@@ -311,6 +311,7 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
               {/* ══ 📅 الأقساط ══ */}
               {isSub && activeTab === 'installments' && subscriber && (
                 <UnifiedClientInstallmentsPanel
+                  subscriberId={subscriber.id}
                   plans={subInstallmentPlans}
                   courses={courses}
                   todayStr={_todayStr}

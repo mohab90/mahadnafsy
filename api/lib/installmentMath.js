@@ -170,4 +170,13 @@ function reopenEntriesOfPayment(plan, { paymentId, amount }) {
   return { changed, paidDates, paymentIds, paidAmounts, paidCount, status: paidCount >= amounts.length ? 'completed' : 'active' };
 }
 
-module.exports = { editInstallmentEntry, reopenEntriesOfPayment, applyInstallmentPayment, removeInstallmentEntry, tryJsonArr, planEntries, mapInstallmentPlan };
+/**
+ * What an unpaid instalment still asks for: its amount less the part already paid on it (the plan's paid_amounts at its place). installment_entries keeps the
+ * whole amount, so a list read from it shows 1,000 late on an instalment that has 100 in (18 Dec 2026 live test). `seq` is the entry's place in the plan (0-based).
+ */
+function entryOutstandingOf(amount, seq, paidAmountsJson) {
+  const part = Number(tryJsonArr(paidAmountsJson)[Number(seq)]) || 0;
+  return Math.max(0, Math.round(((Number(amount) || 0) - part) * 100)) / 100;
+}
+
+module.exports = { entryOutstandingOf, editInstallmentEntry, reopenEntriesOfPayment, applyInstallmentPayment, removeInstallmentEntry, tryJsonArr, planEntries, mapInstallmentPlan };
