@@ -105,6 +105,14 @@ test('the boxes panel shows each box’s balance (a negative one in red), its wi
   assert.match(drawnRaw('BoxesReportPanel.tsx', 'BoxesReportPanel', { useReport: reportHook() }), /aria-label="تصفير"/, 'a manager gets the reset button on a box');
 });
 
+test('«أخرى» (money on box names that are not registered, here only expenses) is named for that, not «دفعات من غير وسيلة دفع» (17 Dec 2026 live test)', t => {
+  const other = { ...report, boxes: [...report.boxes, box('أخرى', 'EGP', { review: true, balance: -27242 })] };
+  const text = drawn('BoxesReportPanel.tsx', 'BoxesReportPanel', { useReport: reportHook({ report: other }) });
+  if (text === null) return t.skip('admin dependencies are not installed here');
+  assert.match(text, /فلوس على خزن مش متسجلة مش خزنة — دفعات ومصروفات اتسجلت على اسم خزنة مش موجودة/);
+  assert.match(text, /-27,242 ج\.م/);
+});
+
 test('whoever may not manage the books sees no box button; a branch sees the cash balance and no table of balances', t => {
   const viewer = { ...report, balances: { ...report.balances, canManage: false } };
   const text = drawn('BoxesReportPanel.tsx', 'BoxesReportPanel', { useReport: reportHook({ report: viewer }) });
