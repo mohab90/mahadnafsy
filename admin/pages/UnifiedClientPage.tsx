@@ -30,6 +30,7 @@ import { useToast } from '../../shared/ui/Toast';
 import { cairoDay } from '../../shared/cairoDate';
 import { phoneShown } from '../../shared/phoneDisplay';
 
+import { canManageCertificates } from './dashboard/tabs/cert-requests/certRequestModel';
 const UnifiedClientCertificatesPanel = React.lazy(() => import('./unified-client/UnifiedClientCertificatesPanel').then(module => ({ default: module.UnifiedClientCertificatesPanel })));
 const UnifiedClientCommunicationsPanel = React.lazy(() => import('./unified-client/UnifiedClientCommunicationsPanel').then(module => ({ default: module.UnifiedClientCommunicationsPanel })));
 const UnifiedClientConsultationsPanel = React.lazy(() => import('./unified-client/UnifiedClientConsultationsPanel').then(module => ({ default: module.UnifiedClientConsultationsPanel })));
@@ -301,7 +302,8 @@ const UnifiedClientPage: React.FC<UnifiedClientPageProps> = ({ lead, subscriber 
                   onRevokeCertificate={(certificateId) => void handleCertificateLifecycle(certificateId, 'revoke')}
                   onReissueCertificate={(certificateId) => void handleCertificateLifecycle(certificateId, 'reissue')}
                   onDeleteCertificate={(certificateId) => void handleCertificateLifecycle(certificateId, 'delete')}
-                  notify={notify} onCertificateDataSaved={reloadSubscribers} />
+                  notify={notify} onCertificateDataSaved={reloadSubscribers}
+                  canDeleteRequests={canManageCertificates(isAdmin, currentStaff?.role)} />
               )}
 
               {isSub && isAdmin && activeTab === 'loyalty' && subscriber && (

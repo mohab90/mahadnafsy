@@ -19,6 +19,7 @@ const ITEM_MONEY = `COALESCE(payment_type, '') IN ('', ${ITEM_PAYMENT_TYPES.map(
 const { logClientEvent } = require('./clientHistory');
 const { ITEM_ID_SQL, datesOfItem, itemOfRequest, setItemDates } = require('./certificateData');
 const { closeItemPlans } = require('./planFollowsMoney');
+const { itemOffClient, certificatesText: offCertificatesText } = require('./itemOffClient');
 const { trackOfCourse, trackRequestOf } = require('./trackCertificates');
 
 /** «للمديرين»: the owner, the managers, and the two branch managers. */
@@ -149,12 +150,13 @@ async function removeClientCourse(db, { tenantId, subscriber, item, reason, acto
   if (!enrolments.length) throw fail(404, 'العميل مش مشترك في الكورس ده');
   const title = await itemTitle(db, tenantId, target) || itemKey(target);
   await dropEnrolments(db, { tenantId, subscriberId: subscriber.id, enrolments, actor, reason, source: 'desk_remove' });
-  const closed = await closeItemPlans(db, { tenantId, subscriberId: subscriber.id, ...target });
+  // Its plans close, and its certificate requests follow it (lib/itemOffClient.js): one nothing was paid on goes, one with money on it is marked for the desk.
+  const off = await itemOffClient(db, { tenantId, subscriberId: subscriber.id, ...target, title });
   const released = await releaseItemMoney(db, { tenantId, subscriberId: subscriber.id, from: target });
   await logClientEvent(db, {
     tenantId, subscriberId: subscriber.id, action: 'course_removed', actor,
     label: `اتمسح «${title}» من العميل — ${reason}`
-      + (released.priorPaid ? ` · كان مسجّل له مدفوع قبل السيستم ${money(released.priorPaid)}` : '') + closedText(closed),
+      + (released.priorPaid ? ` · كان مسجّل له مدفوع قبل السيستم ${money(released.priorPaid)}` : '') + closedText(off.closed) + offCertificatesText(off),
   });
   return { removed: enrolments.length, title };
 }

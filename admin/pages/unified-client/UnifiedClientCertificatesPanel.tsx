@@ -7,6 +7,8 @@ import { CertificatePriorPaid } from './CertificatePriorPaid';
 import type { Course, ExtraCertificateRequest, SubscriberCertificate, SubscriberItem } from '../../types';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { cairoStamp } from '../../../shared/cairoDate';
+import { confirmDialog } from '../../../shared/ui/confirmDialog';
+import { mysqlAdmin } from '../../lib/mysqlapi';
 
 interface UnifiedClientCertificatesPanelProps {
   subscriber: SubscriberItem;
@@ -19,6 +21,9 @@ interface UnifiedClientCertificatesPanelProps {
   onDeleteCertificate: (certificateId: string) => void;
   notify?: (type: 'success' | 'error' | 'info', text: string) => void;
   onCertificateDataSaved?: () => void | Promise<void>;
+  /** The managers' delete of a request (routes/certificates.js DELETE /admin/certificate-requests/:id, managers only, a paid one refused there). 18 Dec 2026
+   *  live test: a request left «بانتظار الدفع» for a course the client no longer held had no way off the client's file. */
+  canDeleteRequests?: boolean;
 }
 
 function extraStatusClass(status?: string) {
@@ -61,11 +66,31 @@ export function UnifiedClientCertificatesPanel({
   onDeleteCertificate,
   notify = () => {},
   onCertificateDataSaved = () => {},
+  canDeleteRequests = false,
 }: UnifiedClientCertificatesPanelProps) {
   const certCatalog = useCertificateCatalog();
   // «زر تعديل لبيانات شهاده العميل» for customer service and collection: the
   // name printed on it, the English name and the national ID (PUT …/client-data).
   const [editing, setEditing] = useState<CertDataRow | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const deleteRequest = async (request: ExtraCertificateRequest) => {
+    const paid = Number(request.paidAmount) > 0;
+    if (!await confirmDialog({
+      title: 'مسح طلب الشهادة',
+      message: `مسح «${certCatalog.label(request.type, request.customName)}» من ملف العميل؟${paid ? '\nعليها فلوس — السيستم هيرفض المسح، اعمل استرداد أو انقل الدفعة الأول.' : ''}`,
+      confirmLabel: 'امسح الطلب',
+    })) return;
+    setDeleting(request.id);
+    try {
+      await mysqlAdmin.deleteCertificateRequest(request.id);
+      notify('success', 'اتمسح طلب الشهادة');
+      await onCertificateDataSaved();
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر مسح الطلب');
+    } finally {
+      setDeleting(null);
+    }
+  };
   return (
     <div id="section-certificates" className="space-y-3">
       <div className="flex items-center gap-3 mb-4">
@@ -167,6 +192,12 @@ export function UnifiedClientCertificatesPanel({
                     <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${extraStatusBadge(request.status)}`}>
                       {extraStatusLabel(request.status)}
                     </span>
+                    {canDeleteRequests && request.status !== 'issued' && (
+                      <button type="button" disabled={deleting === request.id} onClick={() => void deleteRequest(request)}
+                        className="flex items-center gap-1 rounded-lg border border-red-300 bg-white px-2 py-0.5 text-[11px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                        <Trash2 size={11} /> مسح الطلب
+                      </button>
+                    )}
                   </div>
                 </div>
                 <p className="mt-1 text-xs text-gray-700">الاسم على الشهادة: <b>{request.nameAr || '—'}</b>{request.nameEn ? <span dir="ltr" className="mr-2 text-gray-500">{request.nameEn}</span> : <span className="mr-2 text-amber-600">بدون اسم إنجليزي</span>}</p>

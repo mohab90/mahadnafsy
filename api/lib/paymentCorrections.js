@@ -36,6 +36,8 @@ const { netPaymentLines, mirrorOf } = require('./paymentJournalNet');
 const { assertWritable, closedPeriodFor } = require('./periodLock');
 const { optionalStep, ignoreUnlessFatal } = require('./optionalStep');
 const { itemRemaining, planFollowsMoney } = require('./planFollowsMoney');
+const { itemOffClient, certificatesText } = require('./itemOffClient');
+const { logClientEvent } = require('./clientHistory');
 const { normalizeBranch, branchIdForBranch } = require('./branches');
 const { dateOnlyInTimeZone } = require('./dates');
 const { clawBackPaidCommission, rejectRetentionBonus, revokeAccessWithoutOtherGrant } = require('./refunds');
@@ -226,6 +228,14 @@ async function voidPayment(conn, { tenantId, paymentId, actor, reason }) {
         await conn.query(
           `UPDATE instructor_fees SET status='rejected' WHERE tenant_id=? AND source_key=? AND status IN ('pending','approved')`,
           [tenantId, `booking:${pay.subscriber_id}:${itemId}`]);
+        // The item is off the client: its plan asks for nothing more, and a certificate request for it nothing was paid on goes (lib/itemOffClient.js, 18 Dec 2026 live test).
+        const off = await itemOffClient(conn, { tenantId, subscriberId: pay.subscriber_id, courseId: pay.bundle_id ? null : pay.course_id, bundleId: pay.bundle_id || null, today });
+        if (off.closed.length || off.removedCertificates.length || off.flaggedCertificates.length) {
+          await logClientEvent(conn, {
+            tenantId, subscriberId: pay.subscriber_id, action: 'item_off_by_payment_delete', actor,
+            label: `الكورس اتشال مع مسح آخر دفعة ليه${off.closed.length ? ` · اتقفلت خطة الأقساط (${off.closed.length} قسط مفتوح)` : ''}${certificatesText(off)}`,
+          }).catch(ignoreUnlessFatal);
+        }
       }
     }
   }
