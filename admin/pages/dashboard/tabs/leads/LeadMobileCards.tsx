@@ -7,6 +7,7 @@ import type { Bundle, LeadItem, LeadStatus } from '../../../../types';
 import { STATUS_CFG, communicationsNewestFirst } from '../leadUtils';
 import { crmStatusLabels } from '../../dashboardShared';
 import { courseBadgeLabel, isRawCourse } from './leadCourseLabel';
+import { leadStatusLabel } from '../../../../../shared/leadStatuses';
 
 /**
  * The leads table on a phone: one card per lead, drawn for a thumb (23 Nov 2026, «محلي جديد على الموبايل وحش جدا»).
@@ -70,7 +71,7 @@ export function LeadMobileCards(props: Props) {
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <p className="break-words text-base font-extrabold text-gray-900">{row.name}</p>
                   <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold ${STATUS_CFG[row.status as LeadStatus]?.color || 'bg-gray-100 border-gray-200 text-gray-600'}`}>
-                    {crmStatusLabels[row.status] || row.status}
+                    {crmStatusLabels[row.status] || leadStatusLabel(row.status)}
                   </span>
                 </div>
                 <a href={telHref(row.phone)} dir="ltr" className="mt-1 inline-flex min-h-11 min-w-11 items-center gap-2 text-right font-mono text-base font-bold text-blue-700">

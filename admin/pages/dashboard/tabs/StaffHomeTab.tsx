@@ -21,6 +21,7 @@ import { useStaffHomeSummary } from '../useStaffHomeSummary';
 import { useAccess } from '../../../hooks/useAccess';
 import { roleLabel } from '../../../constants/permissions';
 import { phoneShown } from '../../../../shared/phoneDisplay';
+import { leadStatusLabel } from '../../../../shared/leadStatuses';
 
 type TabKey = string;
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -41,11 +42,6 @@ interface StaffHomeTabProps {
 }
 
 
-const STATUS_LABEL: Record<string, string> = {
-  new: 'جديد', contacted: 'تم التواصل', interested: 'مهتم',
-  converted: 'محوّل', lost: 'مفقود', no_answer: 'لا يرد',
-  not_interested_hidden: 'غير مهتم',
-};
 const STATUS_COLOR: Record<string, string> = {
   new: 'bg-blue-100 text-blue-700',
   contacted: 'bg-amber-100 text-amber-700',
@@ -438,7 +434,7 @@ export default function StaffHomeTab({ staff, notify, onNavigate, hideHeader = f
                       <p className="text-xs text-gray-400 truncate">{phoneShown(lead.phone)}</p>
                     </div>
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${STATUS_COLOR[lead.status || ''] || 'bg-gray-100 text-gray-600'}`}>
-                      {STATUS_LABEL[lead.status || ''] || lead.status}
+                      {leadStatusLabel(lead.status)}
                     </span>
                   </div>
                 ))}

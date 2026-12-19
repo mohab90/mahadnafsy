@@ -19,6 +19,7 @@ import { toDialable } from '../../../shared/links/whatsappLink';
 import { useCanDelete } from '../../hooks/useCanDelete';
 import { rejectedPaymentOf, rejectedPaymentTitle } from '../../lib/rejectedPayment';
 import SiteAccountBadge from '../../components/SiteAccountBadge';
+import { leadStatusLabel } from '../../../shared/leadStatuses';
 
 type Props = {
   lead?: LeadItem;
@@ -121,7 +122,7 @@ export function UnifiedClientHeroHeader({
                 </span>
               ) : lead && (
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border bg-slate-600/50 text-slate-300 border-slate-500/30">
-                  {statusLabels[lead.status] || lead.status}
+                  {statusLabels[lead.status] || leadStatusLabel(lead.status)}
                 </span>
               )}
               {(() => {

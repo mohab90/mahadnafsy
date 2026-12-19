@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { BookOpen, CalendarClock, ExternalLink, GraduationCap, UserRound, Wallet } from 'lucide-react';
 import { branchLabels, normBranchKey } from '../pages/unified-client/constants';
 import { cairoDay } from '../../shared/cairoDate';
+import { leadStatusLabel } from '../../shared/leadStatuses';
 
 // What the system knows about a WhatsApp number, as a card above the chat — «أي رقم يكون مربوط بالسيستم ياخد بياناته ويبقى
 // مسجل اسم العميل وفوق يظهر اسم الكورس المهتم بيه وتفاصيله» (19 Oct 2026). Served by GET /api/staff/whatsapp-web/context.
@@ -50,7 +51,7 @@ export function WhatsAppContextCard({ context, compact = false }: { context: WaC
           <p className="truncate text-sm font-extrabold text-gray-900">{name || '—'}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-1">
             {subscriber && <span className={`${chip} bg-blue-100 text-blue-800`}>عميل</span>}
-            {lead && <span className={`${chip} bg-amber-100 text-amber-800`}>{lastLead ? 'عميل محتمل' : 'كان عميل محتمل'}{lead.status ? ` · ${LEAD_STATUS[lead.status] || lead.status}` : ''}</span>}
+            {lead && <span className={`${chip} bg-amber-100 text-amber-800`}>{lastLead ? 'عميل محتمل' : 'كان عميل محتمل'}{lead.status ? ` · ${LEAD_STATUS[lead.status] || leadStatusLabel(lead.status)}` : ''}</span>}
             {code && <span className={`${chip} bg-gray-100 text-gray-600`} dir="ltr">{code}</span>}
             {branch && <span className={`${chip} bg-teal-50 text-teal-700`}>{branch}</span>}
             {owner && <span className={`${chip} bg-indigo-50 text-indigo-700`}>المسئول: {owner}</span>}

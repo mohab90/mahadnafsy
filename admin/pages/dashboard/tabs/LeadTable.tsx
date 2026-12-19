@@ -7,7 +7,7 @@ import type { BranchType, Bundle, LeadItem, LeadStatus, SubscriberItem } from '.
 import { BRANCH_ENUM_LABELS, ROTTEN_CFG, STALE_BADGES_SHOWN, STATUS_CFG, getRottenLevel, communicationsNewestFirst } from './leadUtils';
 import { crmStatusLabels } from '../dashboardShared';
 import { courseBadgeLabel, isRawCourse } from './leads/leadCourseLabel';
-import { isOpenLeadStatus } from '../../../../shared/leadStatuses';
+import { isOpenLeadStatus, leadStatusLabel } from '../../../../shared/leadStatuses';
 import { useToast } from '../../../../shared/ui/Toast';
 import { useCanDelete } from '../../../hooks/useCanDelete';
 import { useAccess } from '../../../hooks/useAccess';
@@ -485,7 +485,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({ rows, showCourseCol, cours
                   {/* ── Status ── */}
                   <td className="px-3 py-2 border border-gray-200 min-w-[130px]">
                     <span className={`inline-flex items-center text-[11px] font-bold px-2 py-0.5 rounded-full border ${LEAD_STATUS_CFG[row.status as LeadStatus]?.color || 'bg-gray-100 border-gray-200 text-gray-600'}`}>
-                      {crmStatusLabels[row.status] || row.status}
+                      {crmStatusLabels[row.status] || leadStatusLabel(row.status)}
                     </span>
                     {commCount > 0 && (
                       <button onClick={() => { void openHistory(row); }}
