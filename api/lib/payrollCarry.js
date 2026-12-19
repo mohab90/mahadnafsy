@@ -12,7 +12,7 @@ const CARRY_SOURCE = 'PAYROLL_CARRY';
 const nextMonthOf = (month, year) => (Number(month) === 12 ? { month: 1, year: Number(year) + 1 } : { month: Number(month) + 1, year: Number(year) });
 
 function carryUsedError() {
-  const error = new Error('الخصم اللي اترحّل من الشهر ده دخل في مسير الشهر اللي بعده واتعتمد — رجّع مسير الشهر اللي بعده لـ«محسوب» الأول');
+  const error = new Error('الخصم اللي اترحّل من الشهر ده دخل في مسير الشهر اللي بعده واتعتمد — لو مسير الشهر اللي بعده لسه ماتصرفش الغيه الأول، ولو اتصرف سجّل الفرق على شهر مفتوح');
   error.statusCode = 409;
   error.status = 409;
   error.code = 'PAYROLL_CARRY_USED';

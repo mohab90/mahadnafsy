@@ -2,8 +2,9 @@
 // A month whose payroll run is approved or paid is closed for attendance (19 Dec 2026, the HR review). Its slips were drawn from its
 // attendance: a day changed after that (a manual entry, a fingerprint upload, a leave approved on its days, an official holiday added)
 // changed the attendance screens and the employee's month page and left the slip as it was, with nothing to say they now disagree.
-// The one rule for every writer of attendance_logs. To correct a closed month, HR sends its run back to «محسوب» first (that refuses
-// a paid run with payouts out of a box), corrects, and recalculates.
+// The one rule for every writer of attendance_logs. To correct a closed month, the approved run is cancelled first (that refuses
+// a run with payouts out of a box), corrected, and calculated again. A paid run cannot be reopened (routes/hr/payroll.js transitions):
+// its difference goes into the next month.
 
 const CLOSED = "('APPROVED','PAID')";
 
@@ -23,7 +24,7 @@ async function closedMonthsAmong(db, tenantId, days) {
 const refusalFor = ym => {
   const [year, month] = ym.split('-').map(Number);
   return {
-    error: `مرتبات شهر ${month}/${year} اتعتمدت — حضور الشهر ده اتقفل عشان القسيمة متختلفش عن الحضور. لو محتاج تصلّح، رجّع المسير لـ«محسوب» الأول وبعدين صلّح واحسبه تاني.`,
+    error: `مرتبات شهر ${month}/${year} اتعتمدت — حضور الشهر ده اتقفل عشان القسيمة متختلفش عن الحضور. لو المسير معتمد ولسه ماتصرفش: الغيه، صلّح الحضور، واحسبه من جديد. ولو اتصرف: سجّل الفرق مكافأة أو خصم على الشهر اللي بعده.`,
     code: 'PAYROLL_MONTH_CLOSED', month, year,
   };
 };

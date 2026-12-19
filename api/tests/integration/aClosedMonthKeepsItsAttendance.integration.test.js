@@ -51,6 +51,9 @@ test('a day in a month whose payroll is approved is refused; one in a month only
   assert.equal(closed.status, 409, closed.text);
   assert.equal(closed.body.code, 'PAYROLL_MONTH_CLOSED');
   assert.match(closed.body.error, /10\/2026/);
+  // The message names a step the run allows: an approved run is cancelled and calculated again; nothing sends it back to «محسوب».
+  assert.match(closed.body.error, /الغيه/);
+  assert.doesNotMatch(closed.body.error, /محسوب/);
   assert.equal(await rowOf('2026-10-12'), null);
   const open = await day({ date: '2026-11-12', status: 'ABSENT' });
   assert.equal(open.status, 200, open.text);
