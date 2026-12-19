@@ -76,7 +76,7 @@ test('the hero names the role, the tenure, the commission and the headline figur
   const profile = { lifetime: { revenue: 50000, bookings: 12, calls: 300 }, today: { calls: 7 }, rank: { position: 2, outOf: 9 } };
   const base = { staff, profile, commissionPct: 8, canDelete: true, deleting: false, onBack() {}, onList() {}, onMessage() {}, onDelete() {} };
   const html = draw(r, 'default', base);
-  for (const text of ['منى أحمد', 'غير نشط', 'منضم منذ 1 سنة', 'عمولة 8%', 'إيراد كلي', 'مكالمة اليوم', '#2', 'من 9 في الفريق', 'حذف', 'رسالة']) assert.ok(html.includes(text), text);
+  for (const text of ['منى أحمد', 'غير نشط', 'منضم منذ سنة و', 'عمولة 8%', 'إيراد كلي', 'مكالمة اليوم', '#2', 'من 9 في الفريق', 'حذف', 'رسالة']) assert.ok(html.includes(text), text);
   assert.doesNotMatch(draw(r, 'default', { ...base, canDelete: false }), /title="حذف الموظف"/);
   assert.equal(r.module.getTenure('not a date'), '');
 });

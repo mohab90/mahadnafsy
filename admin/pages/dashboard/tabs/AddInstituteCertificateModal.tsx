@@ -90,7 +90,7 @@ export function AddInstituteCertificateModal({ onClose, onChanged, notify }: {
           <>
             <div className="relative">
               <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو التليفون أو الكود"
+              <input autoComplete="off" autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو التليفون أو الكود"
                 className="w-full rounded-xl border border-gray-200 py-2 pr-9 pl-3 text-sm outline-none focus:ring-2 focus:ring-amber-200" />
             </div>
             {searching && <p className="text-center text-xs text-gray-400">بدوّر…</p>}

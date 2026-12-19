@@ -1,20 +1,15 @@
 import { ArrowRight, Phone, Mail, ChevronRight, Trash2, MessageSquare, Trophy } from 'lucide-react';
 import { toDialable } from '../../../shared/links/whatsappLink';
+import { serviceLengthLabel } from '../../../shared/serviceLength';
 import { roleLabel } from '../../constants/permissions';
 import { ROLE_LABELS } from './staffProfileConstants';
 import type { StaffMember } from '../../types';
 import { fmtMoney as fmtMoneyEgp, fmtNum, type StaffProfileData } from './types';
 
-/** "منضم منذ سنة و3 شهور" — tenure, shown next to the name. */
+/** «منضم منذ سنة و3 شهور» — tenure, shown next to the name, in the one wording every screen uses (shared/serviceLength.ts). */
 export const getTenure = (joinedAt: string) => {
-  const ms = Date.now() - new Date(joinedAt).getTime();
-  if (!Number.isFinite(ms) || ms < 0) return '';
-  const months = ms / (30.44 * 86400000);
-  if (months < 1) return `منضم منذ ${Math.max(1, Math.round(ms / 86400000))} يوم`;
-  if (months < 12) return `منضم منذ ${Math.round(months)} شهر`;
-  const years = Math.floor(months / 12);
-  const rest = Math.round(months % 12);
-  return `منضم منذ ${years} سنة${rest > 0 ? ` و${rest} شهر` : ''}`;
+  const label = serviceLengthLabel(joinedAt);
+  return label ? `منضم منذ ${label}` : '';
 };
 
 type Props = {

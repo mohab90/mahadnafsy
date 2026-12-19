@@ -78,7 +78,7 @@ export default function HrStaffBasicsPanel({ notify, canEditSalary }: { notify: 
         </div>
         <div className="relative">
           <Search size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="دوّر باسم أو رقم بصمة" className="rounded-xl border border-gray-200 py-2 pl-3 pr-8 text-sm" />
+          <input type="search" name="hr-basics-search" autoComplete="off" value={search} onChange={e => setSearch(e.target.value)} placeholder="دوّر باسم أو رقم بصمة" className="rounded-xl border border-gray-200 py-2 pl-3 pr-8 text-sm" />
         </div>
         <button type="button" onClick={save} disabled={!changed || saving}
           className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-40">

@@ -200,7 +200,7 @@ export function AddRefundModal({ onClose, onCreated, notify, clients, lookup, fi
               <label className="text-xs text-gray-600 font-bold mb-1 block">العميل <span className="text-red-500">*</span></label>
               <div className="relative mb-2">
                 <Search size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                <input value={search} onChange={event => setSearch(event.target.value)} placeholder="ابحث بالاسم أو الهاتف أو الكود..."
+                <input autoComplete="off" value={search} onChange={event => setSearch(event.target.value)} placeholder="ابحث بالاسم أو الهاتف أو الكود..."
                   className="w-full pr-7 pl-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-rose-400" />
               </div>
               <select value={subscriberId} onChange={event => { setSubscriberId(event.target.value); setPicked(subscribers.find(item => item.id === event.target.value) || null); setPaymentId(''); setCourseItem(''); }} className={field}>

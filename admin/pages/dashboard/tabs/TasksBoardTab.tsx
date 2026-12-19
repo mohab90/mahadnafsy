@@ -185,7 +185,7 @@ const TasksBoardTab: React.FC<Props> = ({ notify }) => {
             {label} <span className="opacity-70">({counts[key]})</span>
           </button>
         ))}
-        <input type="search" value={filters.search} onChange={e => setFilter({ search: e.target.value })} placeholder="ابحث في المهام..." aria-label="بحث في المهام"
+        <input autoComplete="off" type="search" value={filters.search} onChange={e => setFilter({ search: e.target.value })} placeholder="ابحث في المهام..." aria-label="بحث في المهام"
           className="mr-auto min-w-[10rem] flex-1 sm:flex-none sm:w-56 border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
       </div>
 

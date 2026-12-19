@@ -189,7 +189,7 @@ export function ConsultationBookingsTab({ notify }: { notify: NotifyFn }) {
         </button>
         <div className="relative">
           <Search size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-          <input value={search} onChange={event => setSearch(event.target.value)} placeholder="بحث بالاسم أو الهاتف..."
+          <input autoComplete="off" value={search} onChange={event => setSearch(event.target.value)} placeholder="بحث بالاسم أو الهاتف..."
             className="pr-7 pl-3 py-1.5 border border-gray-200 rounded-lg text-xs min-w-[180px] focus:outline-none focus:border-blue-400" />
         </div>
         <select value={therapistFilter} onChange={event => setTherapistFilter(event.target.value)}

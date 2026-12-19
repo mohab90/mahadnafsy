@@ -136,7 +136,7 @@ export function CourseCohortsPanel({ courseId, courses, notify }: Props) {
             <>
               <CoursePrerequisitesPanel subjectType="cohort" subjectId={selectedId} courses={courses} notify={notify} compact />
               <div className="flex flex-col md:flex-row gap-2 mb-3">
-                <input className="flex-1 border rounded-lg px-3 py-2 text-sm" placeholder="ابحث عن عميل بالاسم أو الهاتف أو البريد" value={clientSearch} onChange={event => { setClientSearch(event.target.value); setSubscriberId(''); }} />
+                <input autoComplete="off" className="flex-1 border rounded-lg px-3 py-2 text-sm" placeholder="ابحث عن عميل بالاسم أو الهاتف أو البريد" value={clientSearch} onChange={event => { setClientSearch(event.target.value); setSubscriberId(''); }} />
                 <select className="flex-1 border rounded-lg px-3 py-2 text-sm" value={subscriberId} onChange={event => setSubscriberId(event.target.value)}>
                   <option value="">{clientSearch.trim().length < 2 ? 'اكتب حرفين على الأقل للبحث' : candidates.length ? 'اختر عميلًا لإضافته' : 'لا يوجد عميل بهذا البحث'}</option>
                   {candidates.filter(subscriber => !memberIds.has(subscriber.id)).map(subscriber => (

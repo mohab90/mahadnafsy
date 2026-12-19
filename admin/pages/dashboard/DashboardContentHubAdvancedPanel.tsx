@@ -176,7 +176,7 @@ export function DashboardContentHubAdvancedPanel({
           </button>
         </div>
         <div className="mb-4">
-          <input value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="ابحث داخل المفاتيح والقيم" className="w-full border border-gray-300 rounded-xl px-3 py-2" />
+          <input autoComplete="off" value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="ابحث داخل المفاتيح والقيم" className="w-full border border-gray-300 rounded-xl px-3 py-2" />
         </div>
         <table className="w-full text-sm">
           <thead>

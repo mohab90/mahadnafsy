@@ -16,6 +16,7 @@ import { MyRequestsSection } from './MyRequestsSection';
 import { MySettingsSection } from './MySettingsSection';
 import { useMyHr } from './useMyHr';
 import { phoneShown } from '../../../../shared/phoneDisplay';
+import { serviceLengthLabel } from '../../../../shared/serviceLength';
 
 type Notify = (kind: 'success' | 'error' | 'warning' | 'info', message: string) => void;
 type Section = 'today' | 'requests' | 'job' | 'performance' | 'messages' | 'settings';
@@ -32,15 +33,10 @@ const Spinner = () => (
   </div>
 );
 
+// In the one wording every screen uses (shared/serviceLength.ts).
 const tenure = (from: string | null | undefined) => {
-  if (!from) return '';
-  const months = Math.floor((Date.now() - new Date(from).getTime()) / (30.44 * 86400000));
-  if (!Number.isFinite(months) || months < 0) return '';
-  if (months < 1) return 'معانا من أقل من شهر';
-  if (months < 12) return `معانا من ${months} ${months <= 10 ? 'شهور' : 'شهر'}`;
-  const years = Math.floor(months / 12);
-  const rest = months % 12;
-  return `معانا من ${years === 1 ? 'سنة' : years === 2 ? 'سنتين' : `${years} سنين`}${rest ? ` و${rest} شهور` : ''}`;
+  const label = serviceLengthLabel(from);
+  return label ? `معانا من ${label}` : '';
 };
 
 interface MyProfilePageProps {

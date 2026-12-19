@@ -144,7 +144,7 @@ export default function ExtraRequestsPanel({ notify }: { notify: NotifyFn }) {
             {label} ({here.filter(row => key === 'all' || row.kind === key).length})
           </button>
         ))}
-        <input value={search} onChange={event => setSearch(event.target.value)} placeholder="بحث بالاسم أو الرقم أو الكود" className="min-w-[180px] flex-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs" />
+        <input autoComplete="off" value={search} onChange={event => setSearch(event.target.value)} placeholder="بحث بالاسم أو الرقم أو الكود" className="min-w-[180px] flex-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs" />
       </div>
 
       <SelectionExportBar picker={picker} shown={shown.length} noun="طلب" onDownload={download} notify={notify} />

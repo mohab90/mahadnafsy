@@ -91,7 +91,7 @@ export function DokkiRoundCertificatesView({ data, filter, onFilter, query, onQu
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
           <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input value={query} onChange={event => onQuery(event.target.value)} placeholder="ابحث بالاسم أو التليفون أو كود العميل" aria-label="بحث في عملاء الروند"
+          <input autoComplete="off" value={query} onChange={event => onQuery(event.target.value)} placeholder="ابحث بالاسم أو التليفون أو كود العميل" aria-label="بحث في عملاء الروند"
             className="w-full rounded-lg border border-gray-200 bg-white py-2 pr-9 pl-3 text-xs outline-none focus:ring-2 focus:ring-amber-200" />
         </div>
         <a href={data.summary.issued ? roundPrintUrl(data.round.id) : undefined} target="_blank" rel="noreferrer" aria-disabled={!data.summary.issued}

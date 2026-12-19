@@ -249,7 +249,7 @@ const HrTab: React.FC<Props> = ({ notify }) => {
           <div className="flex flex-wrap gap-2 rounded-2xl border border-gray-200 bg-white p-3">
             <div className="relative flex-1 min-w-[180px]">
               <Search size={14} className="absolute right-3 top-2.5 text-gray-400"/>
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="بحث بالاسم أو الإيميل..." className="w-full pr-8 pl-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"/>
+              <input type="search" name="hr-staff-search" autoComplete="off" aria-label="بحث في الموظفين" value={search} onChange={e => setSearch(e.target.value)} placeholder="بحث بالاسم أو الإيميل..." className="w-full pr-8 pl-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"/>
             </div>
             <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)} className="border border-gray-200 rounded-xl px-3 py-2 text-sm">
               <option value="all">كل الأدوار</option>

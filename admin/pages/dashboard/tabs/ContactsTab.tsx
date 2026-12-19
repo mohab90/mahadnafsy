@@ -36,7 +36,7 @@ const ContactsTab: React.FC = () => {
           ))}
         </div>
       </div>
-      <input value={cSearch} onChange={e => setCSearch(e.target.value)} placeholder="بحث بالاسم أو الهاتف أو الرسالة..."
+      <input autoComplete="off" value={cSearch} onChange={e => setCSearch(e.target.value)} placeholder="بحث بالاسم أو الهاتف أو الرسالة..."
         className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-400" />
       {filtered.length === 0 ? (
         <div className="text-center py-20 text-gray-400">لا توجد رسائل تواصل بعد.</div>

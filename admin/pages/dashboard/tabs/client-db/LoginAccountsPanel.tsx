@@ -188,7 +188,7 @@ export function LoginAccountsPanel({ onOpenProfile, onBookAndPay, busyId, notify
         <div className="bg-white border border-gray-200 rounded-xl p-3 flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[180px]">
             <Search size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-            <input type="text" placeholder="بحث بالاسم أو الرقم أو الكود أو البريد…" value={q} onChange={e => setQ(e.target.value)}
+            <input autoComplete="off" type="text" placeholder="بحث بالاسم أو الرقم أو الكود أو البريد…" value={q} onChange={e => setQ(e.target.value)}
               className="w-full border border-gray-200 rounded-lg pr-8 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-300" />
           </div>
           <div className="flex shrink-0 flex-nowrap whitespace-nowrap rounded-lg border border-gray-200 overflow-hidden text-xs">

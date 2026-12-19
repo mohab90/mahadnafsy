@@ -8,6 +8,7 @@ import { cairoDay, cairoMonthOnly } from '../../../../shared/cairoDate';
 import { leaveTypeLabel } from './hr-sections/hrLabels';
 import { roleLabel } from '../../../constants/permissions';
 import { phoneShown } from '../../../../shared/phoneDisplay';
+import { waLink } from '../../../../shared/links/whatsappLink';
 
 // «نضيف لحساب مدير الدقي نظام الموارد البشريه ولكن فقط علي موظفين الدقي يقدر
 // ينشأ حساب ويقدر يشوف الاذونات والغيابات» (9 Oct 2026). The branch's staff, a new
@@ -97,8 +98,8 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
             {employees.map(employee => {
               const month = summary.find(row => row.id === employee.id);
               const waiting = pending.filter(leave => leave.staff_name === employee.name).length;
-              const digits = String(employee.phone || '').replace(/\D/g, '');
-              const wa = digits ? (digits.startsWith('0') ? `2${digits}` : digits) : '';
+              // The customers' wa.me builder: a number kept without its leading 0 lost Egypt's 20 here (17 Dec 2026 live test).
+              const wa = waLink(employee.phone);
               return (
                 <div key={employee.id} className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
@@ -108,7 +109,7 @@ export default function BranchHrTab({ notify }: { notify: NotifyFn }) {
                   <div className="text-gray-500">{roleLabel(String(employee.role).toUpperCase())}</div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2 text-gray-500" dir="ltr">
                     {employee.phone && <span>{phoneShown(employee.phone)}</span>}
-                    {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" className="font-bold text-emerald-700 hover:underline">WhatsApp</a>}
+                    {wa && <a href={wa} target="_blank" rel="noreferrer" className="font-bold text-emerald-700 hover:underline">WhatsApp</a>}
                     {employee.email && <span className="truncate">{employee.email}</span>}
                   </div>
                   {month && (

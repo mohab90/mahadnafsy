@@ -315,7 +315,7 @@ export default function StaffPaymentsTab({ notify, canReview, canSeeRefunds, isS
               )}
               <div className="relative min-w-[200px] flex-1">
                 <Search size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input value={typed} onChange={e => setTyped(e.target.value)} placeholder="دوّر باسم العميل أو الكود أو رقم العملية" data-testid="search-filter"
+                <input autoComplete="off" value={typed} onChange={e => setTyped(e.target.value)} placeholder="دوّر باسم العميل أو الكود أو رقم العملية" data-testid="search-filter"
                   className="w-full rounded-xl border border-gray-200 py-1.5 pl-3 pr-8 text-xs" />
               </div>
               {filtersOn && (

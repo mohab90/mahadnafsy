@@ -358,7 +358,7 @@ export default function TeamInboxTab({ notify }: { notify: NotifyFn }) {
           <div className="border-b border-gray-100 p-3">
             <div className="relative">
               <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="دوّر باسم أو رقم"
+              <input autoComplete="off" value={search} onChange={e => setSearch(e.target.value)} placeholder="دوّر باسم أو رقم"
                 className="w-full rounded-xl border border-gray-200 py-2 pl-3 pr-9 text-sm focus:border-indigo-400 focus:outline-none" />
             </div>
           </div>

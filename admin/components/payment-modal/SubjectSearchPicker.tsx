@@ -19,7 +19,7 @@ export function SubjectSearchPicker({ subjectId, subjectName, search, onPick }: 
   return (
     <div className="space-y-1.5">
       <label className="block text-xs font-bold text-gray-700">العميل <span className="text-red-500">*</span></label>
-      <input type="text" value={term} onChange={event => setTerm(event.target.value)} placeholder="ابحث بالاسم أو رقم التليفون أو الكود"
+      <input autoComplete="off" type="text" value={term} onChange={event => setTerm(event.target.value)} placeholder="ابحث بالاسم أو رقم التليفون أو الكود"
         className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:border-primary-400 focus:outline-none" />
       <select value={subjectId} onChange={event => onPick(event.target.value)}
         className={`w-full border-2 rounded-xl px-3 py-2 text-sm font-semibold ${!subjectId ? 'border-red-400 bg-red-50 text-red-700' : 'border-gray-200 bg-white'}`}>

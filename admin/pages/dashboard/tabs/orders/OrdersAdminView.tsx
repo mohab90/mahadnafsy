@@ -620,7 +620,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                           </div>
                           <p className="text-xs text-gray-500 flex-shrink-0">اختر دفعة عميل قيد المراجعة لربطها بهذا التحويل وتأكيدها تلقائياً.</p>
                           {pendingOrders.length > 0 && (
-                            <input value={linkQuery} onChange={e => setLinkQuery(e.target.value)} placeholder="بحث باسم العميل أو الكورس أو المبلغ…"
+                            <input autoComplete="off" value={linkQuery} onChange={e => setLinkQuery(e.target.value)} placeholder="بحث باسم العميل أو الكورس أو المبلغ…"
                               className="flex-shrink-0 w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-violet-200" />
                           )}
                           <div className="overflow-y-auto flex-1 space-y-2 min-h-0">
@@ -703,7 +703,7 @@ export function OrdersAdminView({ props, actions, desk }: { props: OrdersTabProp
                           </div>
                           <p className="text-xs text-gray-500 flex-shrink-0">علّم على تحويل أو أكتر من القائمة (الدفعة ممكن تتدفع بأكتر من تحويل) لحد ما يغطوها، وبعدين اعتمدها. الأقرب (نفس الرقم/المبلغ/الاسم) فوق.</p>
                           {(linkCandidates.total > 0 || linkQuery) && (
-                            <input value={linkQuery} onChange={e => setLinkQuery(e.target.value)} placeholder="بحث برقم العملية أو المحوِّل أو الاسم أو المبلغ…"
+                            <input autoComplete="off" value={linkQuery} onChange={e => setLinkQuery(e.target.value)} placeholder="بحث برقم العملية أو المحوِّل أو الاسم أو المبلغ…"
                               className="flex-shrink-0 w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-violet-200" />
                           )}
                           <div className="overflow-y-auto flex-1 space-y-2 min-h-0">
