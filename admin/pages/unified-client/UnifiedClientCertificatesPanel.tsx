@@ -5,6 +5,7 @@ import { CertDataModal, type CertDataRow } from '../dashboard/tabs/CertDataModal
 import { CertificateItem, CertificatePending } from './CertificateItem';
 import { CertificatePriorPaid } from './CertificatePriorPaid';
 import { clientCertificateCount } from './clientDerived';
+import { MaskedId } from '../../components/MaskedId';
 import type { Course, ExtraCertificateRequest, SubscriberCertificate, SubscriberItem } from '../../types';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { cairoStamp } from '../../../shared/cairoDate';
@@ -53,7 +54,8 @@ function nationalityLabel(nationality?: string) {
   if (nationality === 'non_egyptian_egypt') return '👤 غير مصري مقيم في مصر';
   if (nationality === 'saudi_resident') return '🇸🇦 مقيم في السعودية';
   if (nationality) return '✈️ دولي';
-  return '';
+  // Never set: said so, not left blank or taken for one (18 Dec 2026 live test).
+  return 'الجنسية: غير محدد';
 }
 
 export function UnifiedClientCertificatesPanel({
@@ -215,8 +217,8 @@ export function UnifiedClientCertificatesPanel({
                   </div>
                 )}
                 <CertificatePriorPaid subscriberId={subscriber.id} requestId={request.id} priorPaid={request.priorPaid} currency={request.currency} notify={notify} onSaved={onCertificateDataSaved} />
-                {nationalityLabel(request.nationality) && <p className="text-xs text-gray-500 mt-0.5">{nationalityLabel(request.nationality)}</p>}
-                {request.idNumber && <p className="text-xs font-mono text-gray-600 mt-0.5">🪪 {request.idNumber}</p>}
+                <p className="text-xs text-gray-500 mt-0.5">{nationalityLabel(request.nationality)}</p>
+                {request.idNumber && <p className="text-xs text-gray-600 mt-0.5">🪪 <MaskedId value={request.idNumber} canReveal={canDeleteRequests} /></p>}
               </div>
             );
           })}

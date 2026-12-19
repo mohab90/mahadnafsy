@@ -460,7 +460,7 @@ export function ClientsTable({
                   {vc.value && <td className="px-2 py-2 border border-gray-200 text-center text-[11px] font-bold text-gray-700">
                     {cr.expected > 0 ? (
                       cr.paid > cr.expected ? (
-                        <span className="text-amber-700" title={`المسجَّل ${cr.expected.toLocaleString('ar-EG-u-nu-latn')} أقل من المحصَّل ${cr.paid.toLocaleString('ar-EG-u-nu-latn')} — راجع قيمة الاشتراك`}>
+                        <span className="text-amber-700" title={`المسجَّل ${cr.expected.toLocaleString('ar-EG-u-nu-latn')} أقل من المحصَّل ${cr.paid.toLocaleString('ar-EG-u-nu-latn')} — لو الزيادة فلوس زيادة من العميل فهي رصيده (200 أو أكتر)، ولو السعر نفسه غلط صححه من ملف العميل (تعديل السعر للمدير)`}>
                           {cr.expected.toLocaleString('ar-EG-u-nu-latn')} {currFmt(cr.cur)} <span className="text-[10px]">⚠</span>
                         </span>
                       ) : `${cr.expected.toLocaleString('ar-EG-u-nu-latn')} ${currFmt(cr.cur)}`

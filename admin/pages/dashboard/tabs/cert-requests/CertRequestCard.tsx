@@ -1,6 +1,7 @@
 // One request on «الشهادات الخارجية» (redesigned 29 Nov 2026, the owner): the client on top — the name opens their page — with the row's actions (تعديل، تواصل،
 // واتساب، دفع), then the certificate, the money (no payment method under the price) and the five buttons that move it, the last move (who and when) and the
 // last contact with the client. Stacked on a phone, side by side on a wide screen — nothing behind a sideways scroll.
+import { MaskedId } from '../../../../components/MaskedId';
 import { Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { cairoDay } from '../../../../../shared/cairoDate';
@@ -72,7 +73,7 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="rounded-lg bg-amber-100 px-2 py-0.5 font-extrabold text-amber-800">{typeLabel}</span>
             {row.courseTitle ? <span className="font-bold text-gray-700">{row.courseTitle}</span> : <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-600">من غير كورس</span>}
-            {row.nationality && <span className="text-[10px] text-gray-500">{NATIONALITIES[row.nationality] || row.nationality}</span>}
+            <span className="text-[10px] text-gray-500">{row.nationality ? NATIONALITIES[row.nationality] || row.nationality : 'الجنسية غير محددة'}</span>
           </div>
           {!row.nameAr && !row.nameEn && row.nameSuggested ? (
             <div className="text-gray-800">{row.nameSuggested} <span className="text-[10px] text-gray-400">(من اسم العميل)</span></div>
@@ -88,7 +89,7 @@ export function CertRequestCard({ row, typeLabel, chosen, onToggle, busy, canMan
             </div>
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-gray-600">
-            {row.idNumber && <span className="font-mono" dir="ltr">{row.idNumber}</span>}
+            {row.idNumber && <MaskedId value={row.idNumber} canReveal={canManage} />}
             {(start || end) && (
               <span className={row.courseStartDate || row.courseEndDate ? '' : 'text-gray-400'} title={row.courseStartDate ? '' : 'من السيستم — اتأكد منه'}>{start || '؟'} ← {end || '؟'}</span>
             )}

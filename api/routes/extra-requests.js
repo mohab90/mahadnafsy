@@ -20,6 +20,7 @@ const { getTenantSetting } = require('../lib/tenantSettings');
 const { actorName, logClientEvent } = require('../lib/clientHistory');
 const { lastChanges, recordStatusChange } = require('../lib/certificateStatusChanges');
 
+const { titleOfNote } = require('../lib/extraRequestTitle');
 const desk = [requireAuth, requireAdminOrStaff, requirePermission('manage_certificates')];
 const IS_EXTRA = `(p.payment_type IN ('CARNEH','BOOK') OR (p.payment_type='OTHER' AND (p.item_title LIKE '%توثيق%' OR p.note LIKE '%توثيق%')))`;
 const kindOf = row => (row.payment_type === 'CARNEH' ? 'carnet' : row.payment_type === 'BOOK' ? 'book' : 'attestation');
@@ -49,7 +50,7 @@ router.get('/api/admin/extra-requests', ...desk, async (req, res) => {
     const changes = await lastChanges(pool, { tenantId: req.tenantId, kind: 'extra', ids: rows.map(row => row.id) });
     res.json(rows.map(row => ({
       id: row.id, subscriberId: row.subscriber_id, subscriberName: row.subscriber_name || '', subscriberPhone: row.subscriber_phone || '', clientCode: row.client_code || null,
-      kind: kindOf(row), title: row.item_label || row.item_title || null, amount: Number(row.amount) || 0, currency: row.currency || 'EGP', status: row.status, date: row.date,
+      kind: kindOf(row), title: row.item_label || row.item_title || titleOfNote(row.note), amount: Number(row.amount) || 0, currency: row.currency || 'EGP', status: row.status, date: row.date,
       method: row.payment_method || null, takenBy: row.staff_name || null, branch: row.branch || row.client_branch || null, note: row.note || null,
       dokki: isDokki(row), stages: stagesOf(row).map(stage => stage.toLowerCase()),
       // A Dokki book is at the branch from the start.
