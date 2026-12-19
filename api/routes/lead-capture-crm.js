@@ -45,6 +45,7 @@ const { certificateAsk } = require('../lib/certificatePayments');
 const { scalarFields } = require('../lib/inputFields');
 const { emailProblem } = require('../lib/emailAddress');
 const { isBranchDisabled } = require('../lib/enabledBranches');
+const { enrollmentClash, clashMessage } = require('../lib/enrollmentOverlap');
 
 // A branch not open yet (Tagamoa, «تحت التجهيز»): the owner, 13 Dec 2026, «save only under Dokki». The public forms list it as «قريبًا».
 const BRANCH_NOT_OPEN = Object.freeze({ error: 'الفرع ده لسه تحت التجهيز — اختار فرع تاني أو أونلاين', code: 'BRANCH_NOT_OPEN' });
@@ -111,6 +112,9 @@ router.post('/api/registrations', publicLimiter, leadFormLimiter, scalarFields('
     if (text(item.branch, 30) && await isBranchDisabled(text(item.branch, 30), scopedTenantId(req))) {
       return res.status(400).json(BRANCH_NOT_OPEN);
     }
+    // /enroll: a course alone beside a track that already holds it is the course twice (17 Dec 2026 live test). lib/enrollmentOverlap.js.
+    const clash = await enrollmentClash(pool, tenantId, publicCrmFields(item).selectedItems || []);
+    if (clash) return res.status(400).json(clashMessage(clash));
     conn = await pool.getConnection();
     const normPhone = normalizePhone(item.phone);
     registrationLock = `registration:${crypto.createHash('sha256').update(`${tenantId}:${normPhone || phone}`).digest('hex').slice(0, 40)}`;
