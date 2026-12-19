@@ -36,11 +36,11 @@ const fill = (phone, email) => app.call('POST', '/api/registrations', {
 const leadsWith = async email => (await pool.query('SELECT id, phone, client_code, notes FROM leads WHERE tenant_id=? AND LOWER(email)=?', [T, email]))[0];
 
 test('the same email with another number adds to the lead that has it', { skip }, async () => {
-  const first = await fill('01012348201', 'Sara.Ali@Example.com');
+  const first = await fill('01012348201', 'Sara.Ali@Mahad-IT.com');
   assert.equal(first.status, 200, first.text);
-  const again = await fill('01112348202', 'sara.ali@example.com ');
+  const again = await fill('01112348202', 'sara.ali@mahad-it.com ');
   assert.equal(again.status, 200, again.text);
-  const leads = await leadsWith('sara.ali@example.com');
+  const leads = await leadsWith('sara.ali@mahad-it.com');
   assert.equal(leads.length, 1, 'one lead for one email');
   assert.equal(again.body.id, leads[0].id);
   assert.match(leads[0].phone, /1012348201$/, 'the lead keeps its own number');
@@ -48,15 +48,15 @@ test('the same email with another number adds to the lead that has it', { skip }
 });
 
 test('a client with the email and no lead gives the new lead their code', { skip }, async () => {
-  await pool.query("INSERT INTO subscribers (id, tenant_id, client_code, name, email, phone, branch) VALUES ('sub-fe-1', ?, 'C9201', 'عميلة', 'mona@example.com', '01012348299', 'ONLINE_EGYPT')", [T]);
-  const res = await fill('01512348203', 'mona@example.com');
+  await pool.query("INSERT INTO subscribers (id, tenant_id, client_code, name, email, phone, branch) VALUES ('sub-fe-1', ?, 'C9201', 'عميلة', 'mona@mahad-it.com', '01012348299', 'ONLINE_EGYPT')", [T]);
+  const res = await fill('01512348203', 'mona@mahad-it.com');
   assert.equal(res.status, 200, res.text);
   assert.equal(res.body.clientCode, 'C9201');
 });
 
 test('another email and another number is another person', { skip }, async () => {
-  const res = await fill('01212348204', 'someone.else@example.com');
+  const res = await fill('01212348204', 'someone.else@mahad-it.com');
   assert.equal(res.status, 200, res.text);
-  assert.equal((await leadsWith('someone.else@example.com')).length, 1);
-  assert.equal((await leadsWith('sara.ali@example.com')).length, 1);
+  assert.equal((await leadsWith('someone.else@mahad-it.com')).length, 1);
+  assert.equal((await leadsWith('sara.ali@mahad-it.com')).length, 1);
 });

@@ -4,7 +4,7 @@ import type { Course, Currency, LeadItem } from '../../types';
 import { cdnImg } from '../../lib/img';
 import { offerDiscountText, offerPrices, offerPriceText } from '../../../shared/siteOffers';
 import { effectivePrice, usePriceList } from '../../lib/usePrices';
-import { TAGAMOA_PUBLIC_LABEL } from '../../../shared/branchLabels';
+import { CUSTOMER_BRANCH_CHOICES, branchChoiceLabel, branchOpen } from '../../../shared/branchLabels';
 
 type Content = Record<string, string | undefined>;
 type Clock = { h: number; m: number; s: number } | null;
@@ -142,14 +142,8 @@ const OfferSpotlight: React.FC<{
                   <select value={branch} onChange={e => setBranch(e.target.value)} className={field}>
                     <option value="">{content['home.offer.formBranchPlaceholder'] || 'اختر الفرع الأقرب إليك'}</option>
                     {branches.length > 0
-                      ? branches.map(b => <option key={b.id} value={b.id}>{b.label}</option>)
-                      : (<>
-                          <option value="daqqi">فرع الدقي</option>
-                          <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
-                          <option value="online-egypt">أونلاين محلي (مصر)</option>
-                          <option value="online-saudi">أونلاين سعودي</option>
-                          <option value="online-abroad">أونلاين دولي</option>
-                        </>)}
+                      ? branches.map(b => <option key={b.id} value={b.id} disabled={!branchOpen(b.id)}>{branchOpen(b.id) ? b.label : branchChoiceLabel(b.id, b.label)}</option>)
+                      : CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id} disabled={!b.open}>{b.label}</option>)}
                   </select>
                 </label>
               </div>

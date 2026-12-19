@@ -966,6 +966,9 @@ router.post('/api/contact', contactLimiter, scalarFields('name', 'email', 'phone
     const { name, email, phone, subject, message } = req.body;
     const verr = validate(req.body, { name: 'required|120', phone: 'required|40', message: 'required|2000', email: 'optional|160', subject: 'optional|200' });
     if (verr) return res.status(400).json({ error: verr });
+    // The same door check as the other public forms: a number someone can be reached on, a real address when one is given.
+    const badContact = require('../lib/phoneNumber').phoneProblem(phone) || require('../lib/emailAddress').emailProblem(email);
+    if (badContact) return res.status(400).json(badContact);
     const id = uuidv4();
     await pool.query(
       'INSERT INTO contact_messages (id, tenant_id, branch_id, name, email, phone, subject, message) VALUES (?,?,?,?,?,?,?,?)',
@@ -990,17 +993,31 @@ router.post('/api/contact', contactLimiter, scalarFields('name', 'email', 'phone
 // POST /api/join-us  (طلب انضمام)
 router.post('/api/join-us', contactLimiter, scalarFields('name', 'email', 'phone', 'specialty', 'experience', 'type', 'linkedin', 'message', 'jobId', 'branch', 'education', 'experienceYears', 'programsOther'), async (req, res) => {
   try {
-    const { name, email, phone, specialty, experience, type, linkedin, message, jobId,
+    const { name, email, phone, experience, type, linkedin, message,
       branch, education, experiencePlaces, experienceYears, form } = req.body;
-    const verr = validate(req.body, { name: 'required|120', email: 'email|160', phone: 'required|40', specialty: 'required|160', type: 'optional|40', experience: 'optional|2000', linkedin: 'optional|300', message: 'optional|2000', programsOther: 'optional|1000', branch: 'optional|60' });
+    // «مش لاقي وظيفتي، سجّلني في قاعدة المتقدمين» (lib/joinApplication.js GENERAL_POOL_CHOICE): no posting, the talent pool, and a
+    // specialty that says so when the applicant wrote none — it is required below, and the option used to send none, so it was refused.
+    const generalPool = joinApplication.isGeneralPoolChoice(req.body.jobId);
+    const jobId = generalPool ? '' : req.body.jobId;
+    const specialty = String(req.body.specialty || '').trim() || (generalPool ? joinApplication.GENERAL_POOL_SPECIALTY : '');
+    const verr = validate({ ...req.body, specialty }, { name: 'required|120', email: 'email|160', phone: 'required|40', specialty: 'required|160', type: 'optional|40', experience: 'optional|2000', linkedin: 'optional|300', message: 'optional|2000', programsOther: 'optional|1000', branch: 'optional|60' });
     if (verr) return res.status(400).json({ error: verr });
+    // A number no one can be reached on and a placeholder address were taken (17 Dec 2026 live test: «+20 999 000 0002», «…@example.com»).
+    const badPhone = require('../lib/phoneNumber').phoneProblem(phone);
+    if (badPhone) return res.status(400).json(badPhone);
+    const badEmail = require('../lib/emailAddress').emailProblem(email);
+    if (badEmail) return res.status(400).json(badEmail);
+    // A branch that is not open yet (Tagamoa, lib/enabledBranches.js) is not one to apply to.
+    if (branch && await require('../lib/enabledBranches').isBranchDisabled(branch, req.tenantId)) {
+      return res.status(400).json({ error: 'الفرع ده لسه تحت التجهيز — اختار فرع شغال', code: 'BRANCH_NOT_OPEN' });
+    }
     const website = joinApplication.webAddress(linkedin);
     if (website === null) return res.status(400).json({ error: 'رابط LinkedIn أو الموقع لازم يكون رابط ويب (https://…)' });
     const id = uuidv4();
     // Which list the application belongs on comes from the page it was sent from,
     // not from a type that silently fell back to INSTRUCTOR — «لازم تفرق بيينهم
     // بشكل كبير» (12 Oct 2026). See lib/joinApplication.js.
-    const kind = joinApplication.resolveApplicationKind({ form, type, jobId });
+    const kind = joinApplication.resolveApplicationKind({ form, type, jobId: jobId || (generalPool ? joinApplication.GENERAL_POOL_CHOICE : '') });
     const safeType = kind.type;
     // The lecturer form's two required questions — «هل اشتغلت محاضر قبل كده؟» and
     // «هل اشتغلت في جلسات نفسية مع عملاء قبل كده؟» (12 Oct 2026). Required from the
@@ -1030,21 +1047,26 @@ router.post('/api/join-us', contactLimiter, scalarFields('name', 'email', 'phone
     // client-supplied id could otherwise attach an application to another
     // tenant's job or a closed/deleted one.
     let targetJobId = null;
+    let targetJobBranch = null;
     if (jobId) {
       const [[job]] = await pool.query(
         // NOT LIKE 'talent-%', matching how talentPoolJobId() in hr/talent.js
         // actually builds the id. The literal 'job-talent-pool' this used never
         // matched anything, so the exclusion did nothing — the same stale
         // spelling GET /api/jobs was already corrected for, left behind here.
-        `SELECT id FROM job_postings WHERE id=? AND tenant_id=? AND status='open' AND id NOT LIKE 'talent-%' LIMIT 1`,
+        `SELECT id, branch FROM job_postings WHERE id=? AND tenant_id=? AND status='open' AND id NOT LIKE 'talent-%' LIMIT 1`,
         [jobId, req.tenantId]
       ).catch(() => [[null]]);
-      if (job) targetJobId = job.id;
+      // A posting is for one branch: an application to it from another was taken with no word (a Tanta job with the Dokki branch).
+      if (job && !joinApplication.branchFitsJob(branch, job.branch)) {
+        return res.status(400).json({ error: 'الوظيفة دي لفرع تاني — اختار الفرع اللي الوظيفة عليه', code: 'BRANCH_NOT_JOB_BRANCH' });
+      }
+      if (job) { targetJobId = job.id; targetJobBranch = job.branch || null; }
     }
     const { applicantId } = await require('./hr/talent').createJoinApplication({
       id, tenant_id: req.tenantId, branch_id: req.tenantBranchId || null,
       name, email, phone, specialty, experience, type: safeType, linkedin: website, message,
-      branch, education, experiencePlaces, experienceYears,
+      branch: branch || targetJobBranch, education, experiencePlaces, experienceYears,
       job_id: targetJobId,
       source_form: kind.sourceForm,
       lectured_before: kind.sourceForm === 'teaching' ? lecturedBefore : null,

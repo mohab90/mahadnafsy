@@ -33,7 +33,7 @@ after(async () => {
 const post = (path, body, headers = {}) => app.call('POST', path, { tenantId: T, body, headers: { 'cf-ipcountry': 'EG', ...headers } });
 
 test('the sign-up says the address is waiting for proof and the number is the way in until then', { skip }, async () => {
-  const res = await post('/api/auth/register', { email: 'new.client@example.test', password: PASSWORD, name: 'عميل جديد', phone: '01077770001' });
+  const res = await post('/api/auth/register', { email: 'new.client@mahad-it.com', password: PASSWORD, name: 'عميل جديد', phone: '01077770001' });
   assert.equal(res.status, 200, res.text);
   assert.equal(res.body.emailVerificationPending, true);
   assert.match(res.body.notice, /برقم الموبايل/);
@@ -41,14 +41,14 @@ test('the sign-up says the address is waiting for proof and the number is the wa
 });
 
 test('signing in with that e-mail and the right password says why it does not work yet — the wrong password learns nothing', { skip }, async () => {
-  const right = await post('/api/auth/login', { email: 'new.client@example.test', password: PASSWORD });
+  const right = await post('/api/auth/login', { email: 'new.client@mahad-it.com', password: PASSWORD });
   assert.equal(right.status, 401, right.text);
   assert.equal(right.body.code, 'EMAIL_NOT_VERIFIED');
   assert.match(right.body.error, /ادخل برقم الموبايل/);
-  const wrong = await post('/api/auth/login', { email: 'new.client@example.test', password: 'not-the-password-1' });
+  const wrong = await post('/api/auth/login', { email: 'new.client@mahad-it.com', password: 'not-the-password-1' });
   assert.equal(wrong.status, 401);
   assert.notEqual(wrong.body.code, 'EMAIL_NOT_VERIFIED', 'a stranger guessing passwords is not told the address exists');
-  const stranger = await post('/api/auth/login', { email: 'nobody.at.all@example.test', password: PASSWORD });
+  const stranger = await post('/api/auth/login', { email: 'nobody.at.all@mahad-it.com', password: PASSWORD });
   assert.equal(stranger.status, 401);
   assert.equal(stranger.body.error, wrong.body.error, 'the same answer as an unknown address');
 });
@@ -64,8 +64,8 @@ test('an account in its first week may sign in from more devices; an older one k
   const device = n => ({ headers: { cookie: `mahadDevice=00000000-0000-4000-8000-${String(n).padStart(12, '0')}` }, get: () => 'it', res: { append() {} } });
   await pool.query(
     `INSERT INTO users (id, tenant_id, firebase_uid, email, password_hash, name, role, is_active, session_version, created_at) VALUES
-      ('u-dev-new', ?, 'u-dev-new', 'dev.new@example.test', 'x', 'جديد', 'user', 1, 1, UTC_TIMESTAMP()),
-      ('u-dev-old', ?, 'u-dev-old', 'dev.old@example.test', 'x', 'قديم', 'user', 1, 1, UTC_TIMESTAMP() - INTERVAL 30 DAY)`, [T, T]);
+      ('u-dev-new', ?, 'u-dev-new', 'dev.new@mahad-it.com', 'x', 'جديد', 'user', 1, 1, UTC_TIMESTAMP()),
+      ('u-dev-old', ?, 'u-dev-old', 'dev.old@mahad-it.com', 'x', 'قديم', 'user', 1, 1, UTC_TIMESTAMP() - INTERVAL 30 DAY)`, [T, T]);
   for (let n = 1; n <= NEW_ACCOUNT_MAX_DEVICES; n += 1) {
     await registerCustomerDevice(pool, { tenantId: T, userId: 'u-dev-new', req: device(n) });
   }

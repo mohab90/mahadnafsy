@@ -28,7 +28,7 @@ async function submit(body) {
 async function addApplicant(jobId, body) {
   const layer = recruiting.stack.find(item => item.route?.path === '/api/admin/hr/jobs/:jobId/applicants' && item.route.methods.post);
   const res = mockRes();
-  const req = { params: { jobId }, body, query: {}, headers: {}, tenantId: T, user: { uid: 'u', email: 'hr@example.test' }, staffRecord: HR, isSuperAdmin: true, ip: '127.0.0.1', get: () => undefined };
+  const req = { params: { jobId }, body, query: {}, headers: {}, tenantId: T, user: { uid: 'u', email: 'hr@mahad-it.com' }, staffRecord: HR, isSuperAdmin: true, ip: '127.0.0.1', get: () => undefined };
   for (const handle of layer.route.stack.map(entry => entry.handle).filter(fn => !['requireAuth', 'requireAdminOrStaff'].includes(fn.name))) {
     let advanced = false;
     await handle(req, res, () => { advanced = true; });
@@ -37,7 +37,7 @@ async function addApplicant(jobId, body) {
   return res;
 }
 const count = async (table, where = '1=1', params = []) => (await pool.query(`SELECT COUNT(*) n FROM ${table} WHERE tenant_id=? AND ${where}`, [T, ...params]))[0][0].n;
-const staffForm = (extra = {}) => ({ name: 'أحمد', email: 'ahmed@example.test', phone: '01011112222', specialty: 'استقبال', form: 'staff', type: 'employee', ...extra });
+const staffForm = (extra = {}) => ({ name: 'أحمد', email: 'ahmed@mahad-it.com', phone: '01011112222', specialty: 'استقبال', form: 'staff', type: 'employee', ...extra });
 
 async function clean() {
   await pool.query('UPDATE join_us_applications SET converted_applicant_id=NULL WHERE tenant_id=?', [T]).catch(() => {});
@@ -66,11 +66,11 @@ after(async () => {
 test('the same person applying twice to one job is refused, however the number is written', { skip }, async () => {
   const first = await submit(staffForm({ jobId: 'oap-job-a' }));
   assert.equal(first.statusCode, 200, JSON.stringify(first.body));
-  const again = await submit(staffForm({ jobId: 'oap-job-a', phone: '+20 101 111 2222', email: 'other@example.test' }));
+  const again = await submit(staffForm({ jobId: 'oap-job-a', phone: '+20 101 111 2222', email: 'other@mahad-it.com' }));
   assert.equal(again.statusCode, 409, JSON.stringify(again.body));
   assert.equal(again.body.code, 'ALREADY_APPLIED');
   assert.match(again.body.error, /قدّمت على الوظيفة دي قبل كده/);
-  const byEmail = await submit(staffForm({ jobId: 'oap-job-a', phone: '01099998888', email: 'AHMED@Example.test' }));
+  const byEmail = await submit(staffForm({ jobId: 'oap-job-a', phone: '01099998888', email: 'AHMED@Mahad-IT.com' }));
   assert.equal(byEmail.statusCode, 409, 'the same email in another case is the same person');
   assert.equal(await count('join_us_applications'), 1);
   assert.equal(await count('job_applicants', 'job_id=?', ['oap-job-a']), 1);
@@ -79,38 +79,38 @@ test('the same person applying twice to one job is refused, however the number i
 test('another job is another application, and the website pool keeps lecturers and staff apart', { skip }, async () => {
   const other = await submit(staffForm({ jobId: 'oap-job-b' }));
   assert.equal(other.statusCode, 200, JSON.stringify(other.body));
-  const pool1 = await submit(staffForm({ name: 'سارة', phone: '01022223333', email: 'sara@example.test' }));
+  const pool1 = await submit(staffForm({ name: 'سارة', phone: '01022223333', email: 'sara@mahad-it.com' }));
   assert.equal(pool1.statusCode, 200, JSON.stringify(pool1.body));
-  const pool2 = await submit(staffForm({ name: 'سارة', phone: '01022223333', email: 'sara@example.test' }));
+  const pool2 = await submit(staffForm({ name: 'سارة', phone: '01022223333', email: 'sara@mahad-it.com' }));
   assert.equal(pool2.statusCode, 409, 'the same staff application to the talent pool, twice');
-  const lecturer = await submit({ name: 'سارة', phone: '01022223333', email: 'sara@example.test', specialty: 'علاج معرفي', form: 'teaching', type: 'instructor', lecturedBefore: 'yes', sessionsBefore: 'no' });
+  const lecturer = await submit({ name: 'سارة', phone: '01022223333', email: 'sara@mahad-it.com', specialty: 'علاج معرفي', form: 'teaching', type: 'instructor', lecturedBefore: 'yes', sessionsBefore: 'no' });
   assert.equal(lecturer.statusCode, 200, `lecturing is another opening: ${JSON.stringify(lecturer.body)}`);
 });
 
 test('a rejected application does not stop the person applying again', { skip }, async () => {
-  const first = await submit(staffForm({ name: 'منى', phone: '01033334444', email: 'mona@example.test', jobId: 'oap-job-a' }));
+  const first = await submit(staffForm({ name: 'منى', phone: '01033334444', email: 'mona@mahad-it.com', jobId: 'oap-job-a' }));
   assert.equal(first.statusCode, 200, JSON.stringify(first.body));
   await pool.query("UPDATE join_us_applications SET status='REJECTED' WHERE id=? AND tenant_id=?", [first.body.id, T]);
   await pool.query("UPDATE job_applicants SET stage='rejected' WHERE id=? AND tenant_id=?", [first.body.applicantId, T]);
-  const again = await submit(staffForm({ name: 'منى', phone: '01033334444', email: 'mona@example.test', jobId: 'oap-job-a' }));
+  const again = await submit(staffForm({ name: 'منى', phone: '01033334444', email: 'mona@mahad-it.com', jobId: 'oap-job-a' }));
   assert.equal(again.statusCode, 200, JSON.stringify(again.body));
 });
 
 test('two presses of «قدّم» at the same moment leave one application', { skip }, async () => {
-  const body = staffForm({ name: 'كريم', phone: '01044445555', email: 'karim@example.test', jobId: 'oap-job-a' });
+  const body = staffForm({ name: 'كريم', phone: '01044445555', email: 'karim@mahad-it.com', jobId: 'oap-job-a' });
   const results = await Promise.all([submit(body), submit({ ...body }), submit({ ...body })]);
   assert.deepEqual(results.map(r => r.statusCode).sort(), [200, 409, 409]);
   assert.equal(await count('job_applicants', "REGEXP_REPLACE(phone,'[^0-9]','')='01044445555'"), 1);
 });
 
 test('HR adding the same person to the same job by hand is refused too', { skip }, async () => {
-  const added = await addApplicant('oap-job-b', { name: 'هالة', phone: '01055556666', email: 'hala@example.test' });
+  const added = await addApplicant('oap-job-b', { name: 'هالة', phone: '01055556666', email: 'hala@mahad-it.com' });
   assert.equal(added.statusCode, 200, JSON.stringify(added.body));
   const again = await addApplicant('oap-job-b', { name: 'هالة', phone: '1055556666' });
   assert.equal(again.statusCode, 409, JSON.stringify(again.body));
   assert.equal(again.body.code, 'ALREADY_APPLIED');
   assert.equal(again.body.applicantId, added.body.id);
-  const fromSite = await submit(staffForm({ name: 'هالة', phone: '01055556666', email: 'hala@example.test', jobId: 'oap-job-b' }));
+  const fromSite = await submit(staffForm({ name: 'هالة', phone: '01055556666', email: 'hala@mahad-it.com', jobId: 'oap-job-b' }));
   assert.equal(fromSite.statusCode, 409, 'the website sees the applicant HR added');
 });
 

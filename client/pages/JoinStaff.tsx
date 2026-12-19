@@ -3,12 +3,26 @@ import { Link } from 'react-router-dom';
 import { Send, Check, CheckCircle, Users, Award, Star, Heart, Briefcase, GraduationCap, MapPin, Clock } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { CAIRO_TIME_ZONE } from '../../shared/cairoDate';
-import { BRANCH_LABELS_AR, TAGAMOA_PUBLIC_LABEL } from '../../shared/branchLabels';
+import { BRANCH_LABELS_AR, JOB_BRANCH_CHOICES } from '../../shared/branchLabels';
+import { emailProblem, phoneProblem } from '../../shared/contactCheck';
 import { useSeo } from '../lib/useSeo';
 
 type JobPosting = {
   id: string; title: string; branch?: string; employment_type?: string;
   description?: string; requirements?: string; salary_min?: number; salary_max?: number; department?: string;
+};
+
+// «مش لاقي وظيفتي، سجّلني في قاعدة المتقدمين» — the owner (18 Dec 2026): it stays, it is sent, and it shows on «طلبات انضمام الموظفين» like any
+// other application. Its value was "" on a required select, so the browser refused it; the server reads this value as the talent pool
+// (api/lib/joinApplication.js GENERAL_POOL_CHOICE).
+const GENERAL_POOL = 'general-pool';
+
+/** A branch key as forms and postings spell it, for comparing ('DAQQI', 'online-egypt' → 'daqqi', 'online_egypt'). */
+const branchKey = (value?: string) => String(value || '').trim().toLowerCase().replace(/[-\s]+/g, '_');
+/** A posting's branch as one of the form's choices, or '' when the form does not list it (then any branch may be picked). */
+const listedBranch = (value?: string) => {
+  const key = branchKey(value);
+  return JOB_BRANCH_CHOICES.some(choice => choice.id === key) ? key : '';
 };
 
 const EMP_LABEL: Record<string, string> = { full_time: 'دوام كامل', part_time: 'دوام جزئي', contract: 'عقد', remote: 'عن بُعد', internship: 'تدريب' };
@@ -45,14 +59,20 @@ const JoinStaff: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
+  // A posting is for one branch: choosing it chooses that branch (17 Dec 2026 live test: a Tanta job went in with the Dokki branch).
+  const chosenJob = jobs.find(j => j.id === form.jobId);
+  const jobBranch = listedBranch(chosenJob?.branch);
   const pickJob = (j: JobPosting) => {
-    setForm(f => ({ ...f, jobId: j.id, specialty: j.title, message: f.message || `أتقدم لوظيفة: ${j.title}` }));
+    setForm(f => ({ ...f, jobId: j.id, specialty: j.title, branch: listedBranch(j.branch) || f.branch, message: f.message || `أتقدم لوظيفة: ${j.title}` }));
     document.getElementById('staff-application-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    // The same door check the server makes (shared/contactCheck.ts), said before sending rather than after.
+    const contactProblem = phoneProblem(form.phone) || emailProblem(form.email);
+    if (contactProblem) { setSubmitError(contactProblem); return; }
     setSubmitting(true);
     setSubmitError('');
     try {
@@ -80,9 +100,10 @@ const JoinStaff: React.FC = () => {
       });
       setSubmitted(true);
     } catch (error) {
-      // The same person on the same opening is refused (13 Dec 2026): say so, rather than «try again», which would only be refused again.
-      const already = (error as { code?: string } | null)?.code === 'ALREADY_APPLIED';
-      setSubmitError(already ? (error as Error).message : 'تعذر إرسال طلبك حاليًا. لم يتم حفظه، يرجى المحاولة مرة أخرى.');
+      // A refusal the server words for the applicant (the same person on the same opening, a wrong number, a branch not open yet) is said
+      // as it is, rather than «try again», which would only be refused again.
+      const coded = Boolean((error as { code?: string } | null)?.code);
+      setSubmitError(coded ? (error as Error).message : 'تعذر إرسال طلبك حاليًا. لم يتم حفظه، يرجى المحاولة مرة أخرى.');
     } finally {
       setSubmitting(false);
     }
@@ -232,7 +253,7 @@ const JoinStaff: React.FC = () => {
               <span className="text-sm font-extrabold text-gold-deep">طلب التوظيف</span>
               <h2 className="mt-2 text-3xl font-black leading-tight text-ink sm:text-4xl">قدّم طلبك الآن</h2>
               <p className="mt-3 text-base leading-relaxed text-muted-body">سيتواصل معك فريقنا خلال 3–5 أيام عمل لمراجعة طلبك.</p>
-              {form.jobId && (
+              {form.jobId && form.jobId !== GENERAL_POOL && (
                 <p className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1 text-xs font-extrabold text-primary-700 ring-1 ring-primary-100">
                   <Briefcase size={12} className="flex-none" /> طلبك مرتبط بوظيفة: {form.specialty}
                 </p>
@@ -265,7 +286,7 @@ const JoinStaff: React.FC = () => {
 
                   <div>
                     <label className={labelCls}>البريد الإلكتروني *</label>
-                    <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="مثال: name@example.com" className={inputCls} />
+                    <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="مثال: name@gmail.com" className={inputCls} />
                   </div>
                 </div>
 
@@ -277,13 +298,18 @@ const JoinStaff: React.FC = () => {
                       <select required value={form.jobId}
                         onChange={(e) => {
                           const job = jobs.find(j => j.id === e.target.value);
-                          setForm({ ...form, jobId: e.target.value, specialty: job?.title || '' });
+                          setForm({ ...form, jobId: e.target.value, specialty: job?.title || '', branch: listedBranch(job?.branch) || form.branch });
                         }}
                         className={inputCls}>
                         <option value="">اختر الوظيفة</option>
                         {jobs.map(job => (<option key={job.id} value={job.id}>{job.title}</option>))}
-                        <option value="">— مش لاقي وظيفتي، سجّلني في قاعدة المتقدمين —</option>
+                        <option value={GENERAL_POOL}>— مش لاقي وظيفتي، سجّلني في قاعدة المتقدمين —</option>
                       </select>
+                      {form.jobId === GENERAL_POOL && (
+                        <input type="text" value={form.specialty} maxLength={160}
+                          onChange={(e) => setForm({ ...form, specialty: e.target.value })}
+                          placeholder="إيه الوظيفة اللي بتدور عليها؟ (اختياري)" className={`${inputCls} mt-2`} />
+                      )}
                       {!jobs.length && !jobsLoading && (
                         <p className="mt-1 text-[12px] text-muted">مفيش وظائف معلنة دلوقتي — سجّل وهنرجعلك أول ما ينزل شاغر.</p>
                       )}
@@ -293,11 +319,12 @@ const JoinStaff: React.FC = () => {
                       <select required value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })}
                         className={inputCls}>
                         <option value="">اختر الفرع</option>
-                        <option value="daqqi">فرع الدقي</option>
-                        <option value="tagamoa">{TAGAMOA_PUBLIC_LABEL}</option>
-                        <option value="tanta_admin">الفرع الإداري — طنطا</option>
-                        <option value="online_egypt">أونلاين</option>
+                        {/* A branch not open yet is listed as coming, not offered; a posting's branch is the only one for it. */}
+                        {JOB_BRANCH_CHOICES.map(choice => (
+                          <option key={choice.id} value={choice.id} disabled={!choice.open || Boolean(jobBranch && jobBranch !== choice.id)}>{choice.label}</option>
+                        ))}
                       </select>
+                      {jobBranch && <p className="mt-1 text-[12px] text-muted">الوظيفة دي على {JOB_BRANCH_CHOICES.find(choice => choice.id === jobBranch)?.label}.</p>}
                     </div>
                   </div>
                 </div>

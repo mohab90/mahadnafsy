@@ -71,11 +71,11 @@ before(async () => {
     "INSERT INTO subscribers (id, tenant_id, name, phone, email, is_active, branch, branch_id, source) VALUES (?,?,?,?,?,1,'ONLINE_EGYPT','branch-online-egypt','test')",
     [id, TENANT, name, phone, email]);
   await add(`${MARK}-a`, 'عميلة أ', '01055500001', null);
-  await add(`${MARK}-b`, 'عميل ب', null, `${MARK}-b@example.test`);
+  await add(`${MARK}-b`, 'عميل ب', null, `${MARK}-b@mahad-it.com`);
   await add(`${MARK}-c`, 'عميل ج', '01055500003', null);
-  await add(`${MARK}-d`, 'عميل د', '01055500005', `${MARK}-d@example.test`);
+  await add(`${MARK}-d`, 'عميل د', '01055500005', `${MARK}-d@mahad-it.com`);
   // already has a login by his email, with no number on it
-  await pool.query("INSERT INTO users (id, tenant_id, email, password_hash, name, role, is_active) VALUES (?,?,?,'locked','عميل د','user',1)", [`${MARK}-user-d`, TENANT, `${MARK}-d@example.test`]);
+  await pool.query("INSERT INTO users (id, tenant_id, email, password_hash, name, role, is_active) VALUES (?,?,?,'locked','عميل د','user',1)", [`${MARK}-user-d`, TENANT, `${MARK}-d@mahad-it.com`]);
 });
 after(async () => {
   if (!ENABLED) return;
@@ -122,16 +122,16 @@ test('a client stored as 01XXXXXXXXX gets the code on WhatsApp, sets a password,
 
 test('a client with an email only gets the code on the email', { skip }, async () => {
   sentMail.length = 0; sentWa.length = 0;
-  const ask = exchange({ email: `${MARK}-b@example.test` });
+  const ask = exchange({ email: `${MARK}-b@mahad-it.com` });
   await handlerOf(reset, '/api/auth/forgot-password')(ask.req, ask.res);
   assert.ok(await waitFor(() => sentMail.length > 0), 'a code went to the email');
-  assert.equal(sentMail[0].to, `${MARK}-b@example.test`);
+  assert.equal(sentMail[0].to, `${MARK}-b@mahad-it.com`);
   assert.match(sentMail[0].code, /^\d{6}$/);
   assert.equal(sentWa.length, 0, 'not on WhatsApp');
 });
 
 test('a client who signs up with the number the institute has is not filed again as a lead, and an existing client is not made a second one', { skip }, async () => {
-  const body = { name: 'عميل ج', email: `${MARK}-c@example.test`, phone: '01055500003', password: 'Signup#Pass2026' };
+  const body = { name: 'عميل ج', email: `${MARK}-c@mahad-it.com`, phone: '01055500003', password: 'Signup#Pass2026' };
   const check = exchange(body);
   let validation = null;
   validatorOf(register, '/api/auth/register')(check.req, check.res, () => { validation = 'passed'; });
@@ -151,7 +151,7 @@ test('a sign-up needs both the email and the number', { skip }, async () => {
   for (const body of [
     { name: 'x', phone: '01055500004', password: 'Signup#Pass2026' },
     { name: 'x', email: 'not-an-email', phone: '01055500004', password: 'Signup#Pass2026' },
-    { name: 'x', email: `${MARK}-d@example.test`, password: 'Signup#Pass2026' },
+    { name: 'x', email: `${MARK}-d@mahad-it.com`, password: 'Signup#Pass2026' },
   ]) {
     const attempt = exchange(body);
     let passed = false;
@@ -181,7 +181,7 @@ test('a client whose login has an email but no number gets the code on the numbe
   await handlerOf(reset, '/api/auth/forgot-password')(ask.req, ask.res);
   assert.ok(await waitFor(() => sentWa.length > 0), 'a code went to WhatsApp');
   assert.equal(sentWa[0].to, '201055500005');
-  const [[account]] = await pool.query("SELECT id, phone FROM users WHERE tenant_id=? AND email=?", [TENANT, `${MARK}-d@example.test`]);
+  const [[account]] = await pool.query("SELECT id, phone FROM users WHERE tenant_id=? AND email=?", [TENANT, `${MARK}-d@mahad-it.com`]);
   assert.equal(account.id, `${MARK}-user-d`, 'the same login, not a second one');
   assert.equal(account.phone, '1055500005');
 });

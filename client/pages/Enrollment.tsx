@@ -16,6 +16,7 @@ import { useSeo } from '../lib/useSeo';
 import { trackCompleteRegistration, trackLead } from '../lib/tracking';
 import { effectivePrice, usePriceList } from '../lib/usePrices';
 import { CUSTOMER_BRANCH_CHOICES } from '../../shared/branchLabels';
+import { emailProblem, phoneProblem } from '../../shared/contactCheck';
 
 // ── Payment type ──────────────────────────────────────────────────────────────
 type PayType = 'cash' | 'installment';
@@ -250,7 +251,9 @@ const Enrollment: React.FC = () => {
     : !pricesAvailable ? 'السعر مش متاح في دولتك دلوقتي — كلّم الدعم'
     : isSignedIn ? ''
     : !fullName.trim() ? 'اكتب اسمك' : !phone.trim() ? 'اكتب رقم موبايلك' : !email.trim() ? 'اكتب إيميلك'
-    : password.length < 8 ? 'كلمة السر لازم تكون 8 حروف أو أرقام على الأقل' : '';
+    // The door check the server makes (shared/contactCheck.ts, 17 Dec 2026 live test): said under the button, not after pressing it.
+    : phoneProblem(phone, branch) || emailProblem(email)
+    || (password.length < 8 ? 'كلمة السر لازم تكون 8 حروف أو أرقام على الأقل' : '');
   const canPay = !payBlock;
 
   const field = 'min-h-[50px] w-full rounded-xl border border-line-strong bg-paper px-4 text-[15px] text-ink outline-none transition placeholder:text-muted-faint focus:border-primary-600 focus:bg-white focus:ring-4 focus:ring-primary-600/10';
@@ -634,7 +637,7 @@ const Enrollment: React.FC = () => {
                     className={field}
                   >
                     <option value="">— اختر الفرع —</option>
-                    {CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
+                    {CUSTOMER_BRANCH_CHOICES.map(b => <option key={b.id} value={b.id} disabled={!b.open}>{b.label}</option>)}
                   </select>
                 </div>
 

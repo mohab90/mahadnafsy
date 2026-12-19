@@ -58,7 +58,7 @@ test('a visitor whose country cannot be verified is not filed, so the lead never
 });
 
 test('a new visitor becomes a new lead in the tenant, under the branch they chose, with a client code, and the welcome is triggered after the commit', async () => {
-  const res = await register({ name: '  Hala  ', phone: '01012345678', email: 'HALA@X.TEST', branch: 'daqqi', source: 'site form' });
+  const res = await register({ name: '  Hala  ', phone: '01012345678', email: 'HALA@HALA-MAIL.COM', branch: 'daqqi', source: 'site form' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.ok(res.body.id);
   assert.equal(res.body.clientCode, 'C10042', 'the next code of the institute counter');
@@ -67,7 +67,7 @@ test('a new visitor becomes a new lead in the tenant, under the branch they chos
   assert.equal(id, res.body.id);
   assert.equal(tenant, TENANT);
   assert.equal(name, 'Hala', 'the name is trimmed');
-  assert.equal(email, 'hala@x.test', 'the email is lower-cased');
+  assert.equal(email, 'hala@hala-mail.com', 'the email is lower-cased');
   assert.equal(phone, '1012345678', 'kept in the one shape every lead has (lib/phoneNumber.js storedPhone, 2 Dec 2026)');
   assert.equal(source, 'site form');
   assert.equal(status, 'new');
@@ -206,4 +206,20 @@ test('the distribution pool excludes terminal statuses and, unless asked for all
   h.calls.length = 0;
   await run(router, 'POST', DISTRIBUTE, { as: 'owner', body: { mode: 'all' }, harness: h });
   assert.doesNotMatch(statements(/FROM leads WHERE hidden=0/)[0].sql, /assigned_sales_id IS NULL/);
+});
+
+// 17 Dec 2026 live test: /enroll took «…@example.com» and «فرع التجمع (تحت التجهيز)»; the owner: save only under Dokki, Tagamoa is under preparation.
+test('a placeholder address and a branch not open yet are refused; the short forms\' «…@lead.local» stand-in is read as no address', async () => {
+  const placeholder = await register({ name: 'Hala', phone: '01012345678', email: 'hala@example.com' });
+  assert.equal(placeholder.status, 400);
+  assert.equal(placeholder.body.code, 'EMAIL_PLACEHOLDER');
+  const tagamoa = await register({ name: 'Hala', phone: '01012345678', branch: 'tagamoa' });
+  assert.equal(tagamoa.status, 400);
+  assert.equal(tagamoa.body.code, 'BRANCH_NOT_OPEN');
+  const short = await run(router, 'POST', PUBLIC, { as: 'anonymous', body: { name: 'Hala', phone: '01012345678', branch: 'TAGAMOA' }, harness: h });
+  assert.equal(short.body.code, 'BRANCH_NOT_OPEN');
+  assert.equal(statements(/INSERT INTO leads/).length, 0);
+  const standIn = await register({ name: 'Hala', phone: '01012345678', email: '201012345678@lead.local', branch: 'daqqi' });
+  assert.equal(standIn.status, 200, JSON.stringify(standIn.body));
+  assert.equal(statements(/INSERT INTO leads/)[0].params[4], null, 'no address is stored for a form that asked for none');
 });

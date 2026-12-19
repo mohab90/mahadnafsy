@@ -198,13 +198,55 @@ function phoneShown(phone) {
 }
 
 /**
+ * The country calling codes in use (ITU-T E.164 assignments). An international number has to start with one of them: «+999 …» (17 Dec 2026 live
+ * test, /join-us) is nine to fifteen digits like any number and was taken, although 999 is no country. Mirrored in shared/contactCheck.ts (held
+ * equal by api/tests/contactCheckIsOneRule.test.js).
+ */
+const COUNTRY_CALLING_CODES = new Set(`
+1 7 20 27 30 31 32 33 34 36 39 40 41 43 44 45 46 47 48 49 51 52 53 54 55 56 57 58 60 61 62 63 64 65 66 81 82 84 86 90 91 92 93 94 95 98
+211 212 213 216 218 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 248 249
+250 251 252 253 254 255 256 257 258 260 261 262 263 264 265 266 267 268 269 290 291 297 298 299
+350 351 352 353 354 355 356 357 358 359 370 371 372 373 374 375 376 377 378 379 380 381 382 383 385 386 387 389
+420 421 423 500 501 502 503 504 505 506 507 508 509 590 591 592 593 594 595 596 597 598 599
+670 672 673 674 675 676 677 678 679 680 681 682 683 685 686 687 688 689 690 691 692
+850 852 853 855 856 880 886 960 961 962 963 964 965 966 967 968 970 971 972 973 974 975 976 977 992 993 994 995 996 998
+`.trim().split(/\s+/));
+
+/** The country calling code a full international number (digits, no «+» or 00) starts with, or '' when it starts with none. */
+function countryCallingCode(digits) {
+  const text = String(digits || '');
+  for (const size of [1, 2, 3]) {
+    const code = text.slice(0, size);
+    if (COUNTRY_CALLING_CODES.has(code)) return code;
+  }
+  return '';
+}
+
+/**
+ * Whether a number typed on a form is one a person can be reached on: an Egyptian mobile (01[0125] and 8 digits, with or without +20 / 0020),
+ * or an international number that starts with a real country code and has a plausible length after it (E.164: 15 digits at most). A Saudi
+ * client's 05… is completed first for the Saudi branch (completeForBranch). Fillers (01000000000) are refused as isRealPhone refuses them.
+ */
+function isReachablePhone(input, branch) {
+  const completed = completeForBranch(String(input == null ? '' : input).trim(), branch);
+  if (!isRealPhone(completed)) return false;
+  const dialable = toDialable(completed);
+  if (dialable.startsWith(DEFAULT_COUNTRY_CODE)) return EG_MOBILE_NATIONAL.test(dialable.slice(DEFAULT_COUNTRY_CODE.length));
+  const code = countryCallingCode(dialable);
+  if (!code) return false;
+  const national = dialable.length - code.length;
+  return national >= 6 && national <= 14;
+}
+
+/**
  * What is wrong with a phone a person typed where one is asked for (the site's lead form, «إضافة ليد», a new client), or null when it is fine or empty (the caller decides
  * whether a phone is required). The same rule that stops a payment for a client («لازم رقم حقيقي», isRealPhone): «123» and «0102» are refused on entry, not discovered at the first payment.
  */
 function phoneProblem(input, branch) {
   const typed = String(input == null ? '' : input).trim();
   if (!typed) return null;
-  if (isRealPhone(completeForBranch(typed, branch))) return null;
+  // The country code is checked too (17 Dec 2026 live test: «+999 …» and «+20 999 000 0002» on /join-us).
+  if (isReachablePhone(typed, branch)) return null;
   return { code: 'PHONE_INVALID', error: 'رقم الموبايل غير صحيح — اكتبه كامل (مثال 01012345678) أو برقم دولي ومعاه كود الدولة.' };
 }
 
@@ -240,6 +282,9 @@ function storedPhone(input, branch) {
 }
 
 module.exports = {
+  COUNTRY_CALLING_CODES,
+  countryCallingCode,
+  isReachablePhone,
   storedPhone,
   cleanImportedPhone,
   completeForBranch,

@@ -43,6 +43,11 @@ const { createNotification } = require('../lib/notification');
 const metaCapi = require('../lib/metaCapi');
 const { certificateAsk } = require('../lib/certificatePayments');
 const { scalarFields } = require('../lib/inputFields');
+const { emailProblem } = require('../lib/emailAddress');
+const { isBranchDisabled } = require('../lib/enabledBranches');
+
+// A branch not open yet (Tagamoa, «تحت التجهيز»): the owner, 13 Dec 2026, «save only under Dokki». The public forms list it as «قريبًا».
+const BRANCH_NOT_OPEN = Object.freeze({ error: 'الفرع ده لسه تحت التجهيز — اختار فرع تاني أو أونلاين', code: 'BRANCH_NOT_OPEN' });
 
 const routeError = (res, error, message = 'lead capture crm route failed') => failRoute(res, error, message);
 
@@ -83,7 +88,10 @@ router.post('/api/registrations', publicLimiter, leadFormLimiter, scalarFields('
   let registrationLock = null;
   let created = null;
   try {
-    const item = req.body || {};
+    // The site's short lead forms (a course page, the home offer) have no email box and send «<digits>@lead.local» in its place: that is no
+    // address, so it is read as none — not refused by the email check below, and not stored on the lead as if someone had typed it.
+    const sent = req.body || {};
+    const item = /@lead\.local$/i.test(String(sent.email || '').trim()) ? { ...sent, email: '' } : sent;
     const name = text(item.name, 120);
     const phone = text(item.phone, 30);
     if (!name || !phone) return res.status(400).json({ error: 'name and phone required' });
@@ -95,6 +103,14 @@ router.post('/api/registrations', publicLimiter, leadFormLimiter, scalarFields('
     // A number that is not a number is told at the form, not discovered at the first payment (16 Nov 2026 full test: «123» made a lead). A Saudi visitor's 05… is a number.
     const badPhone = phoneProblem(phone, text(item.branch, 30) || clientContext.branch);
     if (badPhone) return res.status(400).json(badPhone);
+    // «…@example.com» was taken (17 Dec 2026 live test); an address is not required here, but one given must be real.
+    const badEmail = emailProblem(item.email);
+    if (badEmail) return res.status(400).json(badEmail);
+    // /enroll is the registration of a client-to-be, and a client is not filed under a branch that is not open yet (Tagamoa, «تحت التجهيز»,
+    // lib/enabledBranches.js): the page shows it as «قريبًا» and cannot pick it; a page from before that is told here.
+    if (text(item.branch, 30) && await isBranchDisabled(text(item.branch, 30), scopedTenantId(req))) {
+      return res.status(400).json(BRANCH_NOT_OPEN);
+    }
     conn = await pool.getConnection();
     const normPhone = normalizePhone(item.phone);
     registrationLock = `registration:${crypto.createHash('sha256').update(`${tenantId}:${normPhone || phone}`).digest('hex').slice(0, 40)}`;
@@ -283,6 +299,7 @@ router.post('/api/leads-public', publicLimiter, leadFormLimiter, scalarFields('n
     if (!name || !phone) return res.status(400).json({ error: 'name and phone required' });
     const badPhone = phoneProblem(phone, branch);
     if (badPhone) return res.status(400).json(badPhone);
+    if (branch && await isBranchDisabled(branch, scopedTenantId(req))) return res.status(400).json(BRANCH_NOT_OPEN);
     // Same customer submitting again (chatbot re-visit, double-click) must not create a
     // second lead row — match the number and append the note instead.
     // (owner requirement: no duplicate data)
