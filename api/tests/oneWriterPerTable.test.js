@@ -13,16 +13,21 @@ const WRITERS = {
   attendance_logs: ['lib/attendanceDays.js'],
   employee_bonuses: ['lib/salaryAdjustments.js'],
   payroll_runs: ['routes/hr/payroll.js'],
-  // An advance is asked for, approved and paid out in records.js, recovered by salaryAdvances.js, and made due at once for a leaver in offboarding.js.
-  salary_advances: ['lib/salaryAdvances.js', 'routes/hr/offboarding.js', 'routes/hr/records.js'],
+  salary_advances: ['lib/salaryAdvances.js'],
+  performance_appraisals: ['routes/hr/compensation.js'],
 };
-const SKIP = new Set(['node_modules', 'tests', 'migrations', 'uploads', 'dist', 'docs']);
+// Adding a payment has one door; a payment already there is still changed from several files (SHARED below).
+const INSERTERS = { payments: ['lib/paymentRows.js'] };
+// Tables many files write today. Their rules are not behind one module yet, so the list may only get shorter: a new file writing one fails, and so does a name left here
+// after its file stopped writing.
+const SHARED = require('./fixtures/sharedTableWriters.json');
+// tools/ holds repairs run once by hand and the test seeds, not the running system.
+const SKIP = new Set(['tools', 'node_modules', 'tests', 'migrations', 'uploads', 'dist', 'docs']);
 
-/** The listed tables this source writes. `UPDATE VALUES(`/`FOR UPDATE` and a SELECT … FROM are not writes. */
-function tablesWritten(source) {
-  return Object.keys(WRITERS).filter(table => new RegExp(
-    `(INSERT\\s+(IGNORE\\s+)?INTO|REPLACE\\s+INTO|UPDATE(\\s+IGNORE)?|DELETE(\\s+\\w+)?\\s+FROM|TRUNCATE(\\s+TABLE)?)\\s+\`?${table}\\b`, 'i').test(source));
-}
+const INSERT = 'INSERT\\s+(IGNORE\\s+)?INTO|REPLACE\\s+INTO';
+const ANY_WRITE = `${INSERT}|UPDATE(\\s+IGNORE)?|DELETE(\\s+\\w+)?\\s+FROM|TRUNCATE(\\s+TABLE)?`;
+/** Which of `tables` this source writes. `UPDATE VALUES(`/`FOR UPDATE` and a SELECT … FROM are not writes. */
+const tablesWritten = (source, tables = Object.keys(WRITERS), verbs = ANY_WRITE) => tables.filter(table => new RegExp(`(${verbs})\\s+\`?${table}\\b`, 'i').test(source));
 
 function* sources(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -31,13 +36,26 @@ function* sources(dir) {
   }
 }
 
-test('each of these tables is written only by its own module', () => {
-  const found = {};
+/** table -> the files that write it */
+function writersOf(tables, verbs) {
+  const found = Object.fromEntries(tables.map(table => [table, []]));
   for (const file of sources(API)) {
-    const name = path.relative(API, file).replace(/\\/g, '/');
-    for (const table of tablesWritten(fs.readFileSync(file, 'utf8'))) (found[table] ||= []).push(name);
+    for (const table of tablesWritten(fs.readFileSync(file, 'utf8'), tables, verbs)) found[table].push(path.relative(API, file).replace(/\\/g, '/'));
   }
-  for (const [table, writers] of Object.entries(WRITERS)) assert.deepEqual((found[table] || []).sort(), [...writers].sort(), `who writes ${table}`);
+  for (const list of Object.values(found)) list.sort();
+  return found;
+}
+
+test('each of these tables is written only by its own module', () => {
+  assert.deepEqual(writersOf(Object.keys(WRITERS)), WRITERS);
+});
+
+test('a payment is added in one place', () => {
+  assert.deepEqual(writersOf(Object.keys(INSERTERS), INSERT), INSERTERS);
+});
+
+test('a shared table gets no new writer', () => {
+  assert.deepEqual(writersOf(Object.keys(SHARED)), SHARED);
 });
 
 test('the scan sees a write however it is laid out, and not a read', () => {

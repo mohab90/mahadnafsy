@@ -10,6 +10,7 @@ const { toNumbers } = require('../../lib/mappers');
 const { cairoToday, cairoYearMonth } = require('../../lib/dates');
 const { notifyBranchManagers } = require('../../lib/branchHr');
 const { createDeduction } = require('../../lib/hrDeductions');
+const { appraisalPayPlan, gradeOf, payForAppraisal, saveAppraisalPayPlan } = require('../../lib/appraisalPay');
 const { addAdjustment, removePendingAdjustment, reviewAdjustment } = require('../../lib/salaryAdjustments');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { holdsOwnerPowers } = require('../../middleware/auth');
@@ -794,6 +795,18 @@ router.get('/api/admin/hr/appraisals', requireAuth, requireAdminOrStaff, require
   }
 });
 
+// GET|PUT /api/admin/hr/appraisals/pay-plan — the share of the basic salary each grade adds once its appraisal is approved (lib/appraisalPay.js)
+router.get('/api/admin/hr/appraisals/pay-plan', requireAuth, requireAdminOrStaff, requirePermission('view_hr'), async (req, res) => {
+  try { res.json(await appraisalPayPlan(pool, req.tenantId)); } catch (error) { hrError(res, error); }
+});
+router.put('/api/admin/hr/appraisals/pay-plan', requireAuth, requireAdminOrStaff, requirePermission('manage_payroll'), async (req, res) => {
+  try {
+    const plan = await saveAppraisalPayPlan(pool, { tenantId: req.tenantId, plan: req.body?.plan, actorId: req.staffRecord?.id || null });
+    await writeAuditEvent({ action: 'hr.appraisal_pay.updated', entityType: 'tenant_setting', entityId: 'hr_appraisal_pay', severity: 'critical', metadata: plan, req });
+    res.json(plan);
+  } catch (error) { hrError(res, error); }
+});
+
 router.post('/api/admin/hr/appraisals', requireAuth, requireAdminOrStaff, requirePermission('manage_appraisals'), async (req, res) => {
   try {
     const { staff_id, period_month, period_year, kpi_scores, evidence_json, notes } = req.body;
@@ -821,7 +834,7 @@ router.post('/api/admin/hr/appraisals', requireAuth, requireAdminOrStaff, requir
       source_id: String(item?.source_id || '').slice(0, 120),
     })).filter(item => item.label && (item.url || item.source_id));
     const overall = normalizedScores.reduce((total, item) => total + item.score, 0) / normalizedScores.length;
-    const grade = overall >= 90 ? 'A' : overall >= 80 ? 'B' : overall >= 70 ? 'C' : overall >= 60 ? 'D' : 'F';
+    const grade = gradeOf(overall);
     const [[staff]] = await pool.query(
       'SELECT id FROM staff WHERE tenant_id=? AND id=? AND is_active=1 AND deleted_at IS NULL LIMIT 1',
       [req.tenantId, staff_id]
@@ -858,7 +871,7 @@ router.put('/api/admin/hr/appraisals/:id/status', requireAuth, requireAdminOrSta
     await conn.beginTransaction();
     transactionStarted = true;
     const [[appraisal]] = await conn.query(
-      `SELECT id,staff_id,reviewer_id,status,evidence_json FROM performance_appraisals
+      `SELECT id,staff_id,reviewer_id,status,evidence_json,grade,period_month,period_year FROM performance_appraisals
         WHERE tenant_id=? AND id=? LIMIT 1 FOR UPDATE`,
       [req.tenantId, req.params.id]
     );
@@ -890,18 +903,20 @@ router.put('/api/admin/hr/appraisals/:id/status', requireAuth, requireAdminOrSta
     await conn.query(sql, status === 'submitted'
       ? [req.tenantId, appraisal.id]
       : [actor, req.tenantId, appraisal.id]);
+    // Its grade may be worth money (lib/appraisalPay.js): raised in the reviewer's name, so whoever approved the appraisal may approve it too.
+    const bonus = status === 'approved' ? await payForAppraisal(conn, { tenantId: req.tenantId, appraisal, createdBy: appraisal.reviewer_id || null }) : null;
     await writeAuditEvent({
       action: `hr.appraisal.${status}`,
       entityType: 'performance_appraisal',
       entityId: appraisal.id,
       severity: 'warning',
-      metadata: { staff_id: appraisal.staff_id },
+      metadata: { staff_id: appraisal.staff_id, ...(bonus ? { bonus: bonus.amount, percent: bonus.percent } : {}) },
       req,
       db: conn,
     });
     await conn.commit();
     transactionStarted = false;
-    res.json({ ok: true, status });
+    res.json({ ok: true, status, ...(bonus ? { bonus } : {}) });
   } catch (error) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[hr/appraisals/status]', error.message);

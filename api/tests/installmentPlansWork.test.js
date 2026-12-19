@@ -48,8 +48,8 @@ test('every subscriber list reads them', () => {
 test('an instalment is paid into a real box, and the reminder reads the table on Cairo\'s day', () => {
   const routes = read('api/routes/installments.js');
   assert.match(routes, /if \(!method\) return res\.status\(400\)\.json\(\{ error: 'paymentMethod is required' \}\);/);
-  assert.match(routes, /payType, method,/);
-  assert.doesNotMatch(routes, /payType, 'installment',/);
+  assert.match(routes, /payment_method: method,/);
+  assert.doesNotMatch(routes, /payment_method: 'installment'/);
   const jobs = read('api/lib/scheduledJobHandlers.js');
   assert.match(jobs, /const target = addDaysToDateOnly\(cairoToday\(\), 3\);/);
   assert.match(jobs, /installmentPlansBySubscriber\(tenantId, ids, pool\)/);

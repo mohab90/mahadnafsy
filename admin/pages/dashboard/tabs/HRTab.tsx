@@ -13,6 +13,7 @@ import type { StaffMember } from '../../../types';
 import { hasPermission, type PermissionKey, type RoleKey } from '../../../constants/permissions';
 import StaffOnboardModal, { type OnboardResult } from './hr-sections/StaffOnboardModal';
 import HrAppraisalsPanel from './hr-sections/HrAppraisalsPanel';
+import HrExpiringDocuments from './hr-sections/HrExpiringDocuments';
 import HrDisciplinaryPanel from './hr-sections/HrDisciplinaryPanel';
 import HrResignationsPanel from './hr-sections/HrResignationsPanel';
 import HrPayrollPanel from './hr-sections/HrPayrollPanel';
@@ -294,7 +295,8 @@ const HrTab: React.FC<Props> = ({ notify }) => {
       {subTab === 'records' && (
         <div className="space-y-4">
           {/* The performance table is «أداء الموظفين» now; what stays here is what HR writes about a person. */}
-          <HrAppraisalsPanel staff={staffMembers} notify={notify} />
+          <HrExpiringDocuments />
+          <HrAppraisalsPanel staff={staffMembers} notify={notify} canSetPay={canManagePayroll} />
           <HrDisciplinaryPanel staff={staffMembers} notify={notify} />
           <HrResignationsPanel notify={notify} />
           <React.Suspense fallback={<div className="py-12 text-center text-sm text-gray-400">جاري التحميل…</div>}>

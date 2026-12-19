@@ -708,71 +708,8 @@ router.get('/api/admin/appraisals', requireAuth, requireAdminOrStaff, requirePer
   } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// POST /api/admin/appraisals — create appraisal
-router.post('/api/admin/appraisals', requireAuth, requireAdminOrStaff, requirePermission('manage_appraisals'), async (req, res) => {
-  try {
-    const { staff_id, period_month, period_year, kpi_scores, notes, status } = req.body;
-    if (!staff_id || !period_month || !period_year) return res.status(400).json({ error: 'staff_id, period_month, period_year required' });
-    const [[staff]] = await pool.query('SELECT id FROM staff WHERE id=? AND tenant_id=? AND is_active=1 LIMIT 1', [staff_id, req.tenantId]);
-    if (!staff) return res.status(404).json({ error: 'Staff not found' });
-
-    const kpis = Array.isArray(kpi_scores) ? kpi_scores : [];
-    // Calculate overall score: average of kpi score values
-    let overall = null;
-    if (kpis.length) {
-      const scoreSum = kpis.reduce((s, k) => s + (parseFloat(k.score) || 0), 0);
-      overall = parseFloat((scoreSum / kpis.length).toFixed(2));
-    }
-    const grade = overall === null ? null
-      : overall >= 90 ? 'A' : overall >= 75 ? 'B' : overall >= 60 ? 'C' : 'D';
-
-    const id = uuidv4();
-    await pool.query(
-      `INSERT INTO performance_appraisals (id, tenant_id, staff_id, reviewer_email, period_month, period_year, kpi_scores, overall_score, grade, notes, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, req.tenantId, staff_id, req.user.email, parseInt(period_month), parseInt(period_year),
-       JSON.stringify(kpis), overall, grade, notes || null, status || 'draft']
-    );
-    res.status(201).json({ id, overall_score: overall, grade, message: 'Appraisal created' });
-  } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
-});
-
-// PATCH /api/admin/appraisals/:id — update appraisal
-router.patch('/api/admin/appraisals/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_appraisals'), async (req, res) => {
-  try {
-    const { kpi_scores, notes, status, overall_score } = req.body;
-    const fields = []; const params = [];
-    if (kpi_scores !== undefined) {
-      const kpis = Array.isArray(kpi_scores) ? kpi_scores : [];
-      fields.push('kpi_scores = ?'); params.push(JSON.stringify(kpis));
-      // Recalculate grade
-      if (kpis.length) {
-        const scoreSum = kpis.reduce((s, k) => s + (parseFloat(k.score) || 0), 0);
-        const overall  = parseFloat((scoreSum / kpis.length).toFixed(2));
-        const grade    = overall >= 90 ? 'A' : overall >= 75 ? 'B' : overall >= 60 ? 'C' : 'D';
-        fields.push('overall_score = ?', 'grade = ?');
-        params.push(overall, grade);
-      }
-    }
-    if (notes !== undefined)         { fields.push('notes = ?');         params.push(notes); }
-    if (status !== undefined)        { fields.push('status = ?');        params.push(status); }
-    if (overall_score !== undefined) { fields.push('overall_score = ?'); params.push(parseFloat(overall_score)); }
-    if (!fields.length) return res.status(400).json({ error: 'No fields to update' });
-    params.push(req.params.id, req.tenantId);
-    const [result] = await pool.query(`UPDATE performance_appraisals SET ${fields.join(', ')} WHERE id = ? AND tenant_id=?`, params);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Appraisal not found' });
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
-});
-
-// DELETE /api/admin/appraisals/:id
-router.delete('/api/admin/appraisals/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_appraisals'), async (req, res) => {
-  try {
-    const [result] = await pool.query('DELETE FROM performance_appraisals WHERE id = ? AND tenant_id=?', [req.params.id, req.tenantId]);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Appraisal not found' });
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
-});
+// POST, PATCH and DELETE /api/admin/appraisals were removed on 19 Dec 2026: no screen called them, they graded on another scale and let one person write an appraisal
+// already approved. An appraisal is written, submitted and approved in routes/hr/compensation.js.
 
 // GET /api/staff/me/appraisals — employee views own appraisals
 // GET /api/admin/appraisals/summary?year= — team performance overview

@@ -23,6 +23,8 @@ const TYPE_AUDIENCE = Object.freeze({
   reminder: { perms: ['view_financial', 'manage_financial'] },
   warning: { perms: ['view_financial', 'manage_financial'] },
   hr: { perms: ['view_hr', 'manage_hr'] },
+  // Employees' documents running out (lib/documentExpiry.js): whoever reads the staff documents; the employee gets their own, addressed to them.
+  document_expiry: { perms: ['view_staff_documents'] },
   ticket: { perms: MANAGEMENT, roles: ['support'] },
   // A client has just written to customer service (lib/ticketAlerts.js): the team that answers, not management.
   ticket_client_message: { perms: [], roles: ['support'] },
@@ -60,7 +62,7 @@ const TYPE_AUDIENCE = Object.freeze({
 // payouts), a ticket the team escalated, and the system itself failing (an alert, a channel that is really down). A rep's own work — follow-ups, leads, messages,
 // consultations, certificates — stays with the rep and the managers who run them.
 const ADMINISTRATION_TYPES = Object.freeze([
-  'payment', 'refund', 'warning', 'hr', 'payroll',
+  'payment', 'refund', 'warning', 'hr', 'document_expiry', 'payroll',
   'ticket', 'escalation_critical', 'escalation_repeated', 'installment_late',
   'system', 'alert', 'delivery_failed',
 ]);

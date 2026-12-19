@@ -11,6 +11,8 @@ const { financialRecordMatches, resolveFinancialScope } = require('../../lib/fin
 const { dateOnlyInTimeZone } = require('../../lib/dates');
 const { requireHr, staffInReach, staffReachSql, outOfReach, notifyBranchManagers } = require('../../lib/branchHr');
 const { withdraw } = require('../../lib/boxWithdrawals');
+const { assertAdvanceStep, decideAdvance, markAdvanceDisbursed, removePendingAdvance, requestAdvance } = require('../../lib/salaryAdvances');
+const { expiringDocuments } = require('../../lib/documentExpiry');
 const { DISCIPLINARY_SOURCE, cancelDisciplinaryDeduction, createDeduction } = require('../../lib/hrDeductions');
 const { hasPermission } = require('../../constants/permissions');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
@@ -127,17 +129,11 @@ router.post('/api/admin/hr/advances', requireAuth, requireAdminOrStaff, requireP
     const id = uuidv4();
     await conn.beginTransaction();
     transactionStarted = true;
-    const [created] = await conn.query(
-      `INSERT INTO salary_advances
-        (id, tenant_id, staff_id, amount, currency, reason, requested_by, deduct_month, deduct_year, installments)
-       SELECT ?,?,?,?,?,?,?,?,?,?
-        WHERE EXISTS (
-          SELECT 1 FROM staff WHERE id=? AND tenant_id=? AND is_active=1 AND deleted_at IS NULL
-        )`,
-      [id, req.tenantId, staff_id, Number(amount), normalizedCurrency, cleanText(reason, 2000),
-        actorIdOf(req), deduct_month || null, deduct_year || null, installments ?? 1, staff_id, req.tenantId]
-    );
-    if (!created.affectedRows) {
+    const created = await requestAdvance(conn, {
+      id, tenantId: req.tenantId, staffId: staff_id, amount, currency: normalizedCurrency, reason: cleanText(reason, 2000), requestedBy: actorIdOf(req),
+      deductMonth: deduct_month || null, deductYear: deduct_year || null, installments: installments ?? 1,
+    });
+    if (!created) {
       await conn.rollback();
       transactionStarted = false;
       return res.status(404).json({ error: 'Active employee not found' });
@@ -234,12 +230,7 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
       await conn.rollback(); transactionStarted = false;
       return outOfReach(res);
     }
-    // An approved advance not paid out yet can be called off (2 Dec 2026: it could never be).
-    const transitions = { PENDING: ['APPROVED', 'REJECTED'], APPROVED: ['CANCELLED'] };
-    if (!transitions[advance.status]?.includes(status)) {
-      await conn.rollback(); transactionStarted = false;
-      return res.status(409).json({ error: `Invalid advance transition: ${advance.status} → ${status}` });
-    }
+    assertAdvanceStep(advance, status);
     const actorStaffId = String(actorIdOf(req) || '');
     const limits = status === 'APPROVED' ? await advanceLimits(conn, { tenantId: req.tenantId, staffId: advance.staff_id }) : null;
     const capRefusal = limits ? advanceCapRefusal(advance.amount, limits) : null;
@@ -264,15 +255,9 @@ router.put('/api/admin/hr/advances/:advId/status', requireAuth, requireAdminOrSt
       await conn.rollback(); transactionStarted = false;
       return res.status(400).json({ error: 'Deduction month and year are required before approval' });
     }
-    const [updated] = await conn.query(
-      `UPDATE salary_advances SET status=?,
-        approved_by=IF(?='APPROVED',?,IF(?='CANCELLED',approved_by,NULL)),approved_at=IF(?='APPROVED',NOW(),IF(?='CANCELLED',approved_at,NULL)),
-        deduct_month=COALESCE(?,deduct_month), deduct_year=COALESCE(?,deduct_year), installments=COALESCE(?,installments)
-       WHERE id=? AND tenant_id=?`,
-      [status, status, actorIdOf(req), status, status, status, deduct_month || null, deduct_year || null, installments ?? null,
-        req.params.advId, req.tenantId]
-    );
-    if (!updated.affectedRows) return res.status(404).json({ error: 'Advance not found' });
+    await decideAdvance(conn, {
+      tenantId: req.tenantId, advance, status, actor: actorIdOf(req), deductMonth: deduct_month || null, deductYear: deduct_year || null, installments: installments ?? null,
+    });
     const [[row]] = await conn.query(
       `SELECT id, staff_id, amount, recovered_amount, installments, currency, reason, status, deduct_month, deduct_year,
               approved_by, approved_at, created_at FROM salary_advances WHERE id=? AND tenant_id=?`,
@@ -362,12 +347,7 @@ router.put('/api/admin/hr/advances/:advId/disburse', requireAuth, requireAdminOr
     });
     const journalId = taken.journalId;
     if (!journalId) throw new Error('Advance journal posting failed');
-    await conn.query(
-      `UPDATE salary_advances
-          SET status='DISBURSED',disbursed_by=?,disbursed_at=NOW(),journal_entry_id=?,disbursement_no=?
-        WHERE id=? AND tenant_id=?`,
-      [actorId, journalId, await nextDisbursementNo(conn, { tenantId: req.tenantId }), advance.id, req.tenantId]
-    );
+    await markAdvanceDisbursed(conn, { tenantId: req.tenantId, advance, actor: actorId, journalId, disbursementNo: await nextDisbursementNo(conn, { tenantId: req.tenantId }) });
     await writeAuditEvent({
       action: 'hr.advance.disbursed',
       entityType: 'salary_advance',
@@ -430,7 +410,7 @@ router.delete('/api/admin/hr/advances/:advId', requireAuth, requireAdminOrStaff,
       req,
       db: conn,
     });
-    await conn.query('DELETE FROM salary_advances WHERE id=? AND tenant_id=?', [advance.id, req.tenantId]);
+    await removePendingAdvance(conn, { tenantId: req.tenantId, id: advance.id });
     await conn.commit();
     transactionStarted = false;
     res.json({ ok: true });
@@ -674,6 +654,11 @@ router.get('/api/admin/hr/documents', requireAuth, requireAdminOrStaff, requireP
   } catch (e) { hrError(res, e); }
 });
 
+// GET /api/admin/hr/documents/expiring — active employees' documents that ran out or will within a month (lib/documentExpiry.js)
+router.get('/api/admin/hr/documents/expiring', requireAuth, requireAdminOrStaff, requirePermission('view_staff_documents'), async (req, res) => {
+  try { res.json(await expiringDocuments(pool, { tenantId: req.tenantId })); } catch (e) { hrError(res, e); }
+});
+
 router.post('/api/admin/hr/documents', requireAuth, requireAdminOrStaff, requirePermission('manage_hr_documents'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
@@ -790,11 +775,7 @@ router.post('/api/staff/me/advances', requireAuth, async (req, res) => {
     const id = uuidv4();
     await conn.beginTransaction();
     transactionStarted = true;
-    await conn.query(
-      `INSERT INTO salary_advances (id, tenant_id, staff_id, amount, currency, reason, requested_by)
-       VALUES (?,?,?,?,?,?,?)`,
-      [id, req.tenantId, staff.id, Number(amount), normalizedCurrency, cleanText(reason, 2000), staff.id]
-    );
+    await requestAdvance(conn, { id, tenantId: req.tenantId, staffId: staff.id, amount, currency: normalizedCurrency, reason: cleanText(reason, 2000), requestedBy: staff.id });
     await writeAuditEvent({
       action: 'hr.advance.requested',
       entityType: 'salary_advance',

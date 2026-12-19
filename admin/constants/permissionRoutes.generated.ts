@@ -146,7 +146,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_appraisals": {
     "read": 0,
-    "write": 5
+    "write": 2
   },
   "manage_attendance": {
     "read": 0,
@@ -358,7 +358,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
   },
   "manage_payroll": {
     "read": 0,
-    "write": 5
+    "write": 6
   },
   "manage_pipeline": {
     "read": 0,
@@ -589,7 +589,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 3
   },
   "view_hr": {
-    "read": 47,
+    "read": 48,
     "write": 1
   },
   "view_join_us": {
@@ -649,7 +649,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 1
   },
   "view_salaries": {
-    "read": 16,
+    "read": 17,
     "write": 0
   },
   "view_sales_schedule": {
@@ -673,7 +673,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 0
   },
   "view_staff_documents": {
-    "read": 2,
+    "read": 3,
     "write": 0
   },
   "view_subscribers": {

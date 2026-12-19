@@ -3626,7 +3626,7 @@
    {
     "file": "api/routes/installments.js",
     "must": {
-     "source": "tenant_id, (staff_id, )?staff_name, created_at, receipt_no\\)",
+     "source": "insertPayment\\(conn, \\{[\\s\\S]*staff_id: [^\\n]*\\n\\s*staff_name: [^\\n]*\\n\\s*receipt_no: receiptNo",
      "flags": ""
     }
    }
@@ -7611,7 +7611,7 @@
    {
     "file": "api/routes/subscriber-payments.js",
     "must": {
-     "source": "INSERT INTO subscribers[\\s\\S]*INSERT INTO payments[\\s\\S]*postPaymentJournal[\\s\\S]*await conn\\.commit",
+     "source": "INSERT INTO subscribers[\\s\\S]*insertPayment\\(conn[\\s\\S]*postPaymentJournal[\\s\\S]*await conn\\.commit",
      "flags": ""
     }
    },
@@ -20383,7 +20383,7 @@
    {
     "file": "api/routes/payment-proofs.js",
     "must": {
-     "source": "tenant_id, proof_url, created_at\\)",
+     "source": "insertPayment\\(conn, \\{[\\s\\S]*proof_url: proof\\.proof_url",
      "flags": ""
     }
    },

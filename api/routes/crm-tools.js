@@ -1,5 +1,7 @@
 'use strict';
 
+const { cairoDayOf, cairoToday } = require('../lib/dates');
+const { insertPayment } = require('../lib/paymentRows');
 const express = require('express');
 const router = express.Router();
 const logger = require('../lib/logger');
@@ -76,14 +78,22 @@ router.post('/api/admin/payments/bulk-stub', requireAuth, requireAdminOrStaff, r
       await conn.beginTransaction();
       for (const row of rows) {
         const stubId = uuidv4();
-        await conn.query(
-          `INSERT INTO payments
-             (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type,
-              payment_method, date, note, status, source, tenant_id, branch_id, created_at)
-           VALUES (?,?,?,?,0,'EGP','OTHER','historical',?,'تسجيل تاريخي بدون إثبات دفع','failed','reconciliation_stub',?,?,NOW())`,
-          [stubId, row.subscriber_id, row.course_id || null, row.bundle_id || null,
-           row.enrolled_at, tenantId, row.branch_id || 'branch-other']
-        );
+        await insertPayment(conn, {
+          id: stubId,
+          subscriber_id: row.subscriber_id,
+          course_id: row.course_id || null,
+          bundle_id: row.bundle_id || null,
+          amount: 0,
+          currency: 'EGP',
+          payment_type: 'OTHER',
+          payment_method: 'historical',
+          date: cairoDayOf(row.enrolled_at) || cairoToday(),
+          note: 'تسجيل تاريخي بدون إثبات دفع',
+          status: 'failed',
+          source: 'reconciliation_stub',
+          tenant_id: tenantId,
+          branch_id: row.branch_id || 'branch-other',
+        });
         // A zero-amount pending stub is outside paid_without_audit's scope, but
         // the rule is every payments row leaves a trail, not every row the alert
         // happens to look at. A stub that appears with no provenance is exactly

@@ -240,7 +240,7 @@ test('confirmOrderPayment: converts the linked lead when the subscriber came fro
   assert.equal(leadUpdate.params[0], 'converted');
 });
 
-test('confirmOrderPayment: throws when the journal fails to post (never leaves a payment with no ledger trace)', async () => {
+test('confirmOrderPayment: an order of nothing is refused before any payment is written (lib/paymentRows.js)', async () => {
   const conn = mockConn([
     { match: 'FROM subscribers', rows: [subRow] },
     { match: 'INSERT INTO payments', rows: {} },
@@ -249,8 +249,9 @@ test('confirmOrderPayment: throws when the journal fails to post (never leaves a
 
   await assert.rejects(
     () => confirmOrderPayment({ order: zeroAmountOrder, transfer: null, linkedTransferId: null, tenantId: 't1', actorEmail: 'admin@x.com' }, conn),
-    /journal posting failed/i
+    error => error.code === 'PAYMENT_AMOUNT_INVALID'
   );
+  assert.ok(!conn.calls.some(call => /INSERT INTO payments/.test(call.sql)));
 });
 
 

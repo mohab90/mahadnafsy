@@ -1,4 +1,5 @@
 'use strict';
+const { insertPayment } = require('../../../lib/paymentRows');
 const { isSalesJob, isCollectionJob } = require('../../../constants/permissions');
 // Importing «دقي» leads from a sheet.
 // One part of routes/admin/leads.js, which puts the parts back together in order.
@@ -13,6 +14,7 @@ const {
   requireAdminOrStaff,
   requirePermission,
   cairoToday,
+  cairoDayOf,
   branchIdForBranch,
   postPaymentJournal,
   logPaymentAudit,
@@ -107,7 +109,7 @@ router.post('/api/admin/import/daqqi', requireAuth, requireAdminOrStaff, require
         const payCurrency   = VALID_CURRENCY.includes(payCurRaw) ? payCurRaw : 'EGP';
         const payMethodRaw  = String(r.payment_method || 'CASH').toUpperCase();
         const payMethod     = VALID_METHOD.includes(payMethodRaw) ? payMethodRaw : 'CASH';
-        const payDate       = r.payment_date || createdAt;
+        const payDate       = cairoDayOf(r.payment_date || createdAt);
         const transactionId = r.transaction_id ? String(r.transaction_id).substring(0,255) : null;
         const isInstallment = r.is_installment === '1' || r.is_installment === 1 ? 1 : 0;
         const payNote       = r.payment_note ? sanitize(String(r.payment_note),500) : notes;
@@ -183,11 +185,24 @@ router.post('/api/admin/import/daqqi', requireAuth, requireAdminOrStaff, require
             await assertWritable(payDate, conn, subscriberTenantId);
             const paymentId = uuidv4();
             const importedStatus = entryStatus(req, payMethod, 'paid');
-            await conn.query(
-              `INSERT INTO payments (id,subscriber_id,course_id,amount,currency,payment_type,payment_method,transaction_id,is_installment,course_expected,date,note,status,tenant_id,branch,branch_id)
-               VALUES (?,?,?,?,?,'COURSE',?,?,?,?,?,?,?,?,?,?)`,
-              [paymentId,subscriberId,courseId||null,payAmount,payCurrency,payMethod,transactionId,isInstallment,courseExpected,payDate,payNote,importedStatus,subscriberTenantId,subscriberBranch,subscriberBranchId]
-            );
+            await insertPayment(conn, {
+              id: paymentId,
+              subscriber_id: subscriberId,
+              course_id: courseId||null,
+              amount: payAmount,
+              currency: payCurrency,
+              payment_type: 'COURSE',
+              payment_method: payMethod,
+              transaction_id: transactionId,
+              is_installment: isInstallment,
+              course_expected: courseExpected,
+              date: payDate,
+              note: payNote,
+              status: importedStatus,
+              tenant_id: subscriberTenantId,
+              branch: subscriberBranch,
+              branch_id: subscriberBranchId,
+            });
             // Only cash into the Dokki box is booked as it is imported; any other payment waits for the accounts, who confirm it and post it (lib/paymentApprovalPolicy.js).
             if (importedStatus === 'paid') {
               const journalId = await postPaymentJournal({

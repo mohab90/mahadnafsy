@@ -10,6 +10,7 @@
  * series at all. These endpoints answer with just the aggregates the page
  * draws, so the page stays fast regardless of CRM size.
  */
+const { expiringDocuments } = require('../../lib/documentExpiry');
 const { seesHrPay } = require('../../lib/branchHr');
 const { signerName } = require('../../lib/staffNames');
 const { CONVERTED_SQL } = require('../../lib/leadStatuses');
@@ -1090,9 +1091,8 @@ router.get('/api/staff/me/hr-file', requireAuth, async (req, res) => {
     for (const doc of REQUIRED_DOCS) {
       if (!have.has(doc.category)) gaps.push({ kind: 'document', label: doc.label, severity: 'high' });
     }
-    for (const doc of docRows) {
-      const exp = toIsoDate(doc.expiry_date);
-      if (exp && exp < today) gaps.push({ kind: 'expired', label: `${doc.title} — منتهي في ${exp}`, severity: 'high' });
+    for (const doc of await expiringDocuments(pool, { tenantId: req.tenantId, staffId: me.id, today })) {
+      gaps.push({ kind: 'expired', label: `${doc.title} — ${doc.expired ? 'منتهي في' : 'هينتهي في'} ${doc.expiry_date}`, severity: doc.expired ? 'high' : 'medium' });
     }
     if (!profile?.phone) gaps.push({ kind: 'field', label: 'رقم الهاتف', severity: 'medium' });
     if (!profile?.email) gaps.push({ kind: 'field', label: 'البريد الإلكتروني', severity: 'medium' });

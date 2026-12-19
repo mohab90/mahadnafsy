@@ -9,23 +9,14 @@
  */
 const { lateClients, lateFigures, LATE_DAYS } = require('./unpaidClients');
 const { cairoToday } = require('./dates');
-const { uuidv4 } = require('./id');
+const { writePeriodNotice } = require('./periodNotice');
 
 const TYPE = 'installment_late';
 const TITLE = 'عملاء متأخرين في القسط';
 const CURRENCY_AR = { EGP: 'جنيه', SAR: 'ريال', USD: 'دولار' };
 const n = value => Number(value).toLocaleString('en-US');
 
-async function writeDaily(db, { tenantId, recipientStaffId, today, message, data }) {
-  const json = JSON.stringify({ day: today, ...data });
-  const [[existing]] = await db.query(
-    'SELECT id FROM notifications WHERE tenant_id = ? AND type = ? AND recipient_staff_id <=> ? AND data_json LIKE ? LIMIT 1',
-    [tenantId, TYPE, recipientStaffId, `%"day":"${today}"%`]);
-  if (existing) await db.query('UPDATE notifications SET message = ?, data_json = ? WHERE id = ? AND tenant_id = ?', [message, json, existing.id, tenantId]);
-  else await db.query(
-    'INSERT INTO notifications (id, tenant_id, recipient_staff_id, type, title, message, data_json) VALUES (?,?,?,?,?,?,?)',
-    [uuidv4(), tenantId, recipientStaffId, TYPE, TITLE, message, json]);
-}
+const writeDaily = (db, { today, ...notice }) => writePeriodNotice(db, { ...notice, day: today, type: TYPE, title: TITLE });
 
 /** Writes (or refreshes) today's notifications. Returns the number of late clients. */
 async function alertLateInstalments(db, { tenantId, today = cairoToday() }) {

@@ -3,6 +3,7 @@ import { cairoMonthOnly } from '../../../../../shared/cairoDate';
 import { ClipboardCheck, Plus } from 'lucide-react';
 import type { StaffMember } from '../../../../types';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
+import { AppraisalPayPlan } from './AppraisalPayPlan';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
 type Appraisal = {
@@ -16,7 +17,9 @@ type Appraisal = {
   reviewer_id?: string;
 };
 
-export default function HrAppraisalsPanel({ staff, notify }: { staff: StaffMember[]; notify: Notify }) {
+const STATUS_AR = { draft: 'مسودة', submitted: 'مستني الاعتماد', approved: 'معتمد' } as const;
+
+export default function HrAppraisalsPanel({ staff, notify, canSetPay = false }: { staff: StaffMember[]; notify: Notify; canSetPay?: boolean }) {
   const [rows, setRows] = useState<Appraisal[]>([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState('');
@@ -57,9 +60,10 @@ export default function HrAppraisalsPanel({ staff, notify }: { staff: StaffMembe
     const next = row.status === 'draft' ? 'submitted' : 'approved';
     setBusy(row.id);
     try {
-      await mysqlAdmin.adminPut(`/admin/hr/appraisals/${row.id}/status`, { status: next });
+      const done = await mysqlAdmin.adminPut<{ bonus?: { amount: number; month: number; year: number } }>(`/admin/hr/appraisals/${row.id}/status`, { status: next });
       await load();
-      notify('success', next === 'submitted' ? 'تم إرسال التقييم للاعتماد' : 'تم اعتماد التقييم');
+      notify('success', next === 'submitted' ? 'تم إرسال التقييم للاعتماد' : done?.bonus
+        ? `تم اعتماد التقييم، ومكافأته ${done.bonus.amount.toLocaleString('ar-EG-u-nu-latn')} ج.م لشهر ${done.bonus.month}/${done.bonus.year} مستنية الاعتماد` : 'تم اعتماد التقييم');
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تحديث التقييم');
     } finally { setBusy(''); }
@@ -71,6 +75,7 @@ export default function HrAppraisalsPanel({ staff, notify }: { staff: StaffMembe
         <h3 className="font-bold text-gray-800 flex items-center gap-2"><ClipboardCheck size={17} className="text-indigo-600" /> تقييمات موثقة</h3>
         <button onClick={() => setOpen(value => !value)} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg flex items-center gap-1"><Plus size={12} /> تقييم جديد</button>
       </div>
+      <AppraisalPayPlan notify={notify} canEdit={canSetPay} />
       {open && (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-2 mt-3 border-t pt-3">
           <select value={form.staff_id} onChange={event => setForm(value => ({ ...value, staff_id: event.target.value }))} className="border rounded-lg px-2 py-1.5 text-xs">
@@ -90,7 +95,7 @@ export default function HrAppraisalsPanel({ staff, notify }: { staff: StaffMembe
             <span className="font-bold">{row.staff_name}</span>
             <span>{row.period_month}/{row.period_year}</span>
             <span className="text-indigo-700">{row.overall_score}% ({row.grade})</span>
-            <span className="text-gray-400">{row.status}</span>
+            <span className="text-gray-400">{STATUS_AR[row.status] || row.status}</span>
             <span className="flex-1" />
             {row.status !== 'approved' && (
               <button disabled={busy === row.id} onClick={() => transition(row)} className="bg-slate-700 text-white px-2 py-1 rounded-lg disabled:opacity-50">
