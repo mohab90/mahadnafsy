@@ -30,7 +30,7 @@ export const discountRulePercent = (rule: Partial<DiscountRule>): number | null 
 export function discountRuleValueLabel(rule: Partial<DiscountRule>): string {
   if (rule.type === 'fixed') {
     const amount = finite(rule.value);
-    return amount !== null && amount > 0 ? `${amount.toLocaleString('en-US')} ج` : '—';
+    return amount !== null && amount > 0 ? `${amount.toLocaleString('ar-EG-u-nu-latn')} ج` : '—';
   }
   const percent = discountRulePercent(rule);
   return percent !== null && percent > 0 ? `${percent}%` : '—';

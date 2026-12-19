@@ -45,7 +45,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 28
   },
   "manage_channel_settings": {
-    "read": 7,
+    "read": 5,
     "write": 11
   },
   "manage_community": {
@@ -81,7 +81,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 79
   },
   "manage_hr": {
-    "read": 19,
+    "read": 17,
     "write": 71
   },
   "manage_inbox": {
@@ -121,7 +121,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 9
   },
   "manage_sales_team": {
-    "read": 4,
+    "read": 1,
     "write": 3
   },
   "manage_security": {
@@ -185,7 +185,7 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "write": 3
   },
   "view_hr": {
-    "read": 46,
+    "read": 45,
     "write": 1
   },
   "view_join_us": {
@@ -204,20 +204,12 @@ export const PERMISSION_ROUTE_COUNTS: Record<string, { read: number; write: numb
     "read": 7,
     "write": 0
   },
-  "view_perf_cx": {
-    "read": 3,
-    "write": 0
-  },
-  "view_perf_daqqi": {
-    "read": 3,
-    "write": 0
-  },
   "view_perf_online": {
-    "read": 4,
+    "read": 1,
     "write": 0
   },
   "view_perf_sales": {
-    "read": 3,
+    "read": 1,
     "write": 0
   },
   "view_presence": {
