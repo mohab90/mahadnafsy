@@ -24,7 +24,7 @@ async function call(router, method, path, { staff, query = {}, params = {} }) {
   const layer = router.stack.find(item => item.route?.path === path && item.route.methods[method]);
   assert.ok(layer, `${method} ${path}`);
   const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(payload) { this.body = payload; return this; }, set() { return this; } };
-  const req = { params, body: {}, query, headers: {}, tenantId: T, user: { uid: staff.id, email: `${staff.id}@example.test` }, staffRecord: staff, isSuperAdmin: false, ip: '127.0.0.1', get: () => undefined };
+  const req = { params, body: {}, query, headers: {}, tenantId: T, user: { uid: staff.id, email: `${staff.id}@mahad-it.com` }, staffRecord: staff, isSuperAdmin: false, ip: '127.0.0.1', get: () => undefined };
   for (const handle of layer.route.stack.map(entry => entry.handle).filter(fn => !['requireAuth', 'requireAdminOrStaff'].includes(fn.name))) {
     let advanced = false;
     await handle(req, res, () => { advanced = true; });
@@ -59,9 +59,9 @@ before(async () => {
   await clean();
   await pool.query(
     `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, base_salary, commission_rate, branch_id, permissions_json) VALUES
-       (?, ?, 'موظفة HR', 'hp-viewer@example.test', '1012340901', 'HR', 1, '2024-01-01', 6000, 0, 'branch-all', ?),
-       (?, ?, 'مدير HR', 'hp-manager@example.test', '1012340902', 'HR', 1, '2024-01-01', 9000, 0, 'branch-all', ?),
-       ('st-hp-sales', ?, 'سيلز', 'hp-sales@example.test', '1012340903', 'SALES', 1, '2024-01-01', 5000, 3, 'branch-online', NULL)`,
+       (?, ?, 'موظفة HR', 'hp-viewer@mahad-it.com', '1012340901', 'HR', 1, '2024-01-01', 6000, 0, 'branch-all', ?),
+       (?, ?, 'مدير HR', 'hp-manager@mahad-it.com', '1012340902', 'HR', 1, '2024-01-01', 9000, 0, 'branch-all', ?),
+       ('st-hp-sales', ?, 'سيلز', 'hp-sales@mahad-it.com', '1012340903', 'SALES', 1, '2024-01-01', 5000, 3, 'branch-online', NULL)`,
     [VIEWER.id, T, VIEWER.permissions_json, HR_MANAGER.id, T, HR_MANAGER.permissions_json, T]);
 });
 after(async () => {

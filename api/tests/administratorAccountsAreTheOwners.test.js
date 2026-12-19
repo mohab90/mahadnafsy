@@ -116,7 +116,7 @@ test('what a manager and the owner did before still works', { skip }, async () =
   assert.equal(reset.status, 200, 'a sales rep\'s password is still the managers\' to reset');
   assert.ok(reset.body.temporaryPassword);
   assert.equal((await call(MANAGER, 'POST', '/api/admin/staff/staff-rep/set-password', { password: 'New-Pass-12345' })).status, 200);
-  assert.equal((await call(MANAGER, 'PUT', '/api/admin/hr/employees/staff-walid', { phone: '0100' })).status, 200, 'an administrator\'s phone is not an access field');
+  assert.equal((await call(MANAGER, 'PUT', '/api/admin/hr/employees/staff-walid', { phone: '01001234567' })).status, 200, 'an administrator\'s phone is not an access field');
   assert.equal((await call(OWNER, 'POST', '/api/admin/staff/staff-walid/set-password', { password: 'New-Pass-12345' })).status, 200);
   const grid = ['view_dashboard', 'view_leads', 'manage_leads'];
   const saved = await call(OWNER, 'PUT', '/api/admin/hr/employees/staff-rep', { name: 'Rep', permissions: grid });

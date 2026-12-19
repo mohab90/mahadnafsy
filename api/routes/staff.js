@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { departmentOf } = require('../lib/staffDepartment');
+const { staffContactProblem } = require('../lib/staffContact');
 const router = express.Router();
 const { syncStaffName } = require('../lib/staffNameCopies');
 const logger = require('../lib/logger').child({ module: 'staff-route' });
@@ -209,7 +210,7 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
     // and data scope. A non-owner may not rewrite a manager's row, and what the
     // employee already holds is not a new grant (see lib/permissionGrant.js).
     const [[existingStaff]] = await pool.query(
-      'SELECT id, tenant_id, email, role, permissions_json, data_scope, branch_id, is_active FROM staff WHERE id=? AND tenant_id=? LIMIT 1',
+      'SELECT id, tenant_id, email, phone, role, permissions_json, data_scope, branch_id, is_active FROM staff WHERE id=? AND tenant_id=? LIMIT 1',
       [id, req.tenantId]);
     // A branch manager writes inside their branch. Rewriting another branch's
     // employee, or filing a new one under a branch that is not theirs, is the
@@ -316,6 +317,10 @@ router.post('/api/admin/staff', requireAuth, requireAdminOrStaff, requirePermiss
     const monthlyTargetType  = s.monthlyTargetType ?? s.monthly_target_type ?? null;
     const monthlyLeadsTarget = numOrNull(s.monthlyLeadsTarget ?? s.monthly_leads_target);
     const monthlyBonus       = numOrNull(s.monthlyBonus       ?? s.monthly_bonus);
+
+    // A phone no one can be reached on («23456») or a placeholder address, refused when it is typed (lib/staffContact.js).
+    const badContact = staffContactProblem({ phone: s.phone, email }, existingStaff || null);
+    if (badContact) return res.status(400).json(badContact);
 
     const [[foreignId]] = await pool.query(
       'SELECT tenant_id FROM staff WHERE id=? LIMIT 1', [id]

@@ -101,3 +101,27 @@ test('the performance place is counted within the team measured the same way', a
   assert.equal(byId.get('n1').rank, null, 'no target, no place');
   assert.match(read('admin/pages/dashboard/tabs/hr-sections/HrStaffCard.tsx'), /رقم \$\{board\.rank\}\$\{board\.rankOf \? ` من \$\{board\.rankOf\}` : ''\}/);
 });
+
+test('a card says what an employee\'s record lacks; the saves refuse a phone or address no one can be reached on', () => {
+  if (esbuild) {
+    const out = esbuild.buildSync({
+      entryPoints: [path.join(ROOT, 'admin/pages/dashboard/tabs/hr-sections/HrStaffCard.tsx')], bundle: true, write: false, format: 'cjs', platform: 'node',
+      logLevel: 'silent', jsx: 'automatic', nodePaths: [path.join(ROOT, 'admin', 'node_modules')], define: { 'import.meta.env': '{}' },
+    });
+    const module = { exports: {} };
+    new Function('module', 'exports', 'require', out.outputFiles[0].text)(module, module.exports, require);
+    const { missingStaffData } = module.exports;
+    assert.deepEqual(missingStaffData({ phone: '23456', branchId: null, salary: 0, biometricNo: '', basicsKnown: true }), ['موبايل', 'فرع', 'مرتب', 'رقم بصمة']);
+    assert.deepEqual(missingStaffData({ phone: '01019386248', branchId: 'branch-daqqi', salary: 6000, biometricNo: '17', basicsKnown: true }), []);
+    assert.deepEqual(missingStaffData({ phone: '01019386248', branchId: 'branch-other', salary: null, biometricNo: '17', basicsKnown: true, payKnown: false }), ['فرع'],
+      'a salary hidden from the reader is not reported missing');
+    assert.deepEqual(missingStaffData({ phone: '', basicsKnown: false }), ['موبايل'], 'the HR basics not loaded yet: only what the card has');
+  }
+  const { staffContactProblem } = require('../lib/staffContact');
+  assert.equal(staffContactProblem({ phone: '23456' })?.code, 'PHONE_INVALID');
+  assert.equal(staffContactProblem({ email: 'shahinda@example.com' })?.code, 'EMAIL_PLACEHOLDER');
+  assert.equal(staffContactProblem({ phone: '01019386248', email: 'staff@mahadnafsy.com' }), null);
+  // A bad value already on the record is not a new one: the record can still be saved while someone corrects it.
+  assert.equal(staffContactProblem({ phone: '23456', email: 'x@example.com' }, { phone: '23456', email: 'x@example.com' }), null);
+  for (const rel of ['api/routes/staff.js', 'api/routes/hr/employees.js']) assert.match(read(rel), /staffContactProblem\(/, rel);
+});

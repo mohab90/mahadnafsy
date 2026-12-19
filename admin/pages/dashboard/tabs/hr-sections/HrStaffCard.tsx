@@ -12,6 +12,7 @@ import { roleLabel } from '../../../../constants/permissions';
 import { phoneShown } from '../../../../../shared/phoneDisplay';
 import { waLink } from '../../../../../shared/links/whatsappLink';
 import { serviceLengthLabel } from '../../../../../shared/serviceLength';
+import { phoneProblem } from '../../../../../shared/contactCheck';
 
 export type StaffBasics = { id: string; branchId?: string | null; baseSalary?: number | null; biometricNo?: string };
 export type StaffMonth = {
@@ -48,6 +49,27 @@ const branchLabel = (branchId?: string | null) => {
   return key ? BRANCH_LABELS_AR[key] : null;
 };
 
+/**
+ * «بيانات ناقصة» (17 Dec 2026 live test of the HR cards: employees with no branch, fingerprint number or salary, and a phone «23456»). What an
+ * employee's record lacks for payroll, attendance and reaching them; the data is the owner's to correct, the card only says what is missing.
+ * Branch, salary and fingerprint are read from the HR basics, so they are judged only once those have loaded.
+ */
+export function missingStaffData({ phone, branchId, salary, biometricNo, basicsKnown, payKnown = true }: {
+  phone?: string | null; branchId?: string | null; salary?: number | null; biometricNo?: string | null; basicsKnown: boolean;
+  /** Whether this reader is shown the pay at all: a salary hidden from them is not a missing one. */
+  payKnown?: boolean;
+}): string[] {
+  const gaps: string[] = [];
+  if (!String(phone || '').trim() || phoneProblem(phone)) gaps.push('موبايل');
+  if (basicsKnown) {
+    // «branch-other» is what a save with no branch chosen files an employee under (routes/staff.js): no branch.
+    if (!branchLabel(branchId) || /^(branch-)?other$/i.test(String(branchId || ''))) gaps.push('فرع');
+    if (payKnown && !(Number(salary) > 0)) gaps.push('مرتب');
+    if (!String(biometricNo || '').trim()) gaps.push('رقم بصمة');
+  }
+  return gaps;
+}
+
 export default function HrStaffCard({ member, basics, month, board, showPay, onOpen, onEdit, onPay, onMessage, onPreview }: {
   member: StaffMember;
   basics?: StaffBasics;
@@ -70,6 +92,7 @@ export default function HrStaffCard({ member, basics, month, board, showPay, onO
   const [todayText, todayTone] = todayChip(board?.today);
   const figure = (value: number) => (board?.metric.unit === 'egp' ? fmtMoney(value) : n(value));
   const salary = basics?.baseSalary ?? member.salary ?? null;
+  const gaps = missingStaffData({ phone: member.phone, branchId: basics?.branchId, salary, biometricNo: basics?.biometricNo, basicsKnown: Boolean(basics), payKnown: showPay });
 
   return (
     <article data-touch className={`flex flex-col overflow-hidden rounded-2xl border bg-white transition-shadow hover:shadow-lg hover:shadow-slate-200/60 ${active ? 'border-gray-200' : 'border-amber-200'}`}>
@@ -88,6 +111,11 @@ export default function HrStaffCard({ member, basics, month, board, showPay, onO
               <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-amber-500'}`} />{active ? 'نشط' : 'غير نشط'}
             </span>
             {active && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${todayTone}`}>{todayText}</span>}
+            {gaps.length > 0 && (
+              <span title={`ناقص: ${gaps.join('، ')}`} className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700 ring-1 ring-red-200">
+                بيانات ناقصة: {gaps.join('، ')}
+              </span>
+            )}
           </div>
         </div>
         {onPay && (

@@ -21,7 +21,7 @@ before(async () => {
   await ensureTenant(pool, T);
   app = await startApp(pool);
   admin = await signInStaff(pool, app, { tenantId: T, id: 'st-or', role: 'ADMIN' });
-  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, branch_id) VALUES ('st-rep', ?, 'مندوب', 'rep.or@example.test', '1011112222', 'SALES', 1, '2025-01-01', 'branch-other')", [T]);
+  await pool.query("INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, branch_id) VALUES ('st-rep', ?, 'مندوب', 'rep.or@mahad-it.com', '1011112222', 'SALES', 1, '2025-01-01', 'branch-other')", [T]);
   await pool.query("INSERT INTO leads (id, tenant_id, name, email, phone, source, status, branch, assigned_sales_id, assigned_sales_name, hidden, created_at) VALUES ('ld-or', ?, 'ليد', '', '01066699101', 'MANUAL', 'converted', 'ONLINE_EGYPT', 'st-rep', 'مندوب', 0, NOW())", [T]);
   await pool.query("INSERT INTO subscribers (id, tenant_id, name, phone, branch, branch_id, is_active, created_at, lead_id, assigned_sales_id, assigned_sales_name, client_status, crm_json) VALUES ('sub-or', ?, 'عميلة', '01066699101', 'ONLINE_EGYPT', 'branch-online-egypt', 1, NOW(), 'ld-or', 'st-rep', 'مندوب', 'active', ?)",
     [T, JSON.stringify({ clientStatus: 'finished', communications: [{ id: 'old-blob', type: 'call', date: '2026-10-01T10:00:00.000Z', notes: 'قديم' }] })]);
@@ -44,7 +44,7 @@ test('the list\'s last contact is the newest one, on the client, on their lead o
 
 test('an employee renamed is renamed on what they own, by every route that renames', { skip }, async () => {
   const owners = async () => [(await one("SELECT assigned_sales_name AS n FROM leads WHERE id='ld-or'")).n, (await one("SELECT assigned_sales_name AS n FROM subscribers WHERE id='sub-or'")).n];
-  const res = await app.call('POST', '/api/admin/staff', { session: admin, body: { id: 'st-rep', name: 'مندوب جديد', email: 'rep.or@example.test', phone: '1011112222', role: 'SALES', isActive: true } });
+  const res = await app.call('POST', '/api/admin/staff', { session: admin, body: { id: 'st-rep', name: 'مندوب جديد', email: 'rep.or@mahad-it.com', phone: '1011112222', role: 'SALES', isActive: true } });
   assert.equal(res.status, 200, res.text);
   assert.deepEqual(await owners(), ['مندوب جديد', 'مندوب جديد']);
   await pool.query("UPDATE subscribers SET assigned_sales_name='اسم قديم' WHERE id='sub-or'");
@@ -80,7 +80,7 @@ test('the follow-up filter, its count and the daily digest read the same newest 
 test('an employee renamed is renamed on the payments they took, the messages they wrote and their replies to tickets', { skip }, async () => {
   await pool.query("INSERT INTO payments (id, tenant_id, subscriber_id, amount, currency, status, date, staff_id, staff_name) VALUES ('pay-or-name', ?, 'sub-or', 100, 'EGP', 'paid', NOW(), 'st-rep', 'اسم قديم')", [T]);
   await pool.query("INSERT INTO staff_messages (id, tenant_id, staff_id, author_staff_id, author_name, direction, body) VALUES ('sm-or', ?, 'st-or', 'st-rep', 'اسم قديم', 'from_staff', 'x')", [T]);
-  const res = await app.call('POST', '/api/admin/staff', { session: admin, body: { id: 'st-rep', name: 'مندوب باسم تالت', email: 'rep.or@example.test', phone: '1011112222', role: 'SALES', isActive: true } });
+  const res = await app.call('POST', '/api/admin/staff', { session: admin, body: { id: 'st-rep', name: 'مندوب باسم تالت', email: 'rep.or@mahad-it.com', phone: '1011112222', role: 'SALES', isActive: true } });
   assert.equal(res.status, 200, res.text);
   assert.equal((await one("SELECT staff_name AS n FROM payments WHERE id='pay-or-name'")).n, 'مندوب باسم تالت');
   assert.equal((await one("SELECT author_name AS n FROM staff_messages WHERE id='sm-or'")).n, 'مندوب باسم تالت');

@@ -1,5 +1,6 @@
 'use strict';
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
+const { staffContactProblem } = require('../../lib/staffContact');
 const { departmentOf } = require('../../lib/staffDepartment');
 const { syncStaffName } = require('../../lib/staffNameCopies');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
@@ -216,7 +217,7 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     await conn.beginTransaction();
     transactionStarted = true;
     const [[current]] = await conn.query(
-      `SELECT id,name,email,role,is_active,bank_name,national_id FROM staff
+      `SELECT id,name,email,phone,role,is_active,bank_name,national_id FROM staff
         WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1 FOR UPDATE`,
       [id, req.tenantId]
     );
@@ -272,6 +273,13 @@ router.put('/api/admin/hr/employees/:id', requireAuth, requireAdminOrStaff, requ
     if (updates.email !== undefined && String(updates.email || '').trim().toLowerCase() !== String(current.email || '').trim().toLowerCase() && !req.isSuperAdmin) {
       await conn.rollback(); transactionStarted = false;
       return res.status(403).json({ error: 'تغيير إيميل الدخول للإدارة بس', code: 'EMAIL_CHANGE_ADMIN_ONLY' });
+    }
+
+    // A phone no one can be reached on («23456») or a placeholder address, refused when it is typed (lib/staffContact.js).
+    const badContact = staffContactProblem({ phone: updates.phone, email: updates.email }, current);
+    if (badContact) {
+      await conn.rollback(); transactionStarted = false;
+      return res.status(400).json(badContact);
     }
 
     // Access control fields. The staff-profile page has shown a full permission

@@ -25,8 +25,8 @@ before(async () => {
   admin = await signInStaff(pool, app, { tenantId: T, id: 'st-sl-admin', role: 'ADMIN', name: 'الأدمن' });
   await pool.query(
     `INSERT INTO staff (id, tenant_id, name, email, phone, role, is_active, joined_at, permissions_json)
-     VALUES ('st-sl-sales', ?, 'مبيعات', 'sales-sl@example.test', '1011112223', 'SALES', 1, '2025-01-01', NULL),
-            ('st-sl-custom', ?, 'مخصص', 'custom-sl@example.test', '1011112224', 'SALES', 1, '2025-01-01', '["view_leads"]')`, [T, T]);
+     VALUES ('st-sl-sales', ?, 'مبيعات', 'sales-sl@mahad-it.com', '1011112223', 'SALES', 1, '2025-01-01', NULL),
+            ('st-sl-custom', ?, 'مخصص', 'custom-sl@mahad-it.com', '1011112224', 'SALES', 1, '2025-01-01', '["view_leads"]')`, [T, T]);
 });
 after(async () => {
   if (!ENABLED) return;
@@ -42,10 +42,10 @@ test('a staff row with an address that is not an e-mail is refused, a real one i
   }
   const [[none]] = await pool.query("SELECT COUNT(*) AS n FROM staff WHERE tenant_id=? AND id LIKE 'st-sl-bad-%'", [T]);
   assert.equal(Number(none.n), 0, 'nothing was written');
-  const ok = await app.call('POST', '/api/admin/staff', { session: admin, body: { id: 'st-sl-good', name: 'موظف سليم', email: 'Good.Staff@Example.test', role: 'sales' } });
+  const ok = await app.call('POST', '/api/admin/staff', { session: admin, body: { id: 'st-sl-good', name: 'موظف سليم', email: 'Good.Staff@Mahad-IT.com', role: 'sales' } });
   assert.equal(ok.status, 200, ok.text);
   const [[row]] = await pool.query("SELECT email FROM staff WHERE id='st-sl-good' AND tenant_id=?", [T]);
-  assert.equal(row.email, 'good.staff@example.test');
+  assert.equal(row.email, 'good.staff@mahad-it.com');
 });
 
 test('the staff list says what each account can do, not null for an account on its job defaults', { skip }, async () => {
