@@ -4,6 +4,15 @@ import { useNavigate } from 'react-router-dom';
 import { FileText, GitMerge, Pencil, RotateCcw, Trash2, ArrowDownToLine } from 'lucide-react';
 import { boxName, footTotals, LONG_WINDOWS, num, unit, currenciesOf, type Balances, type Box, type BoxesReport } from './boxesModel';
 
+/**
+ * A row to review, named for what it holds. «غير محدد» is payments with no payment method; «أخرى» is money written against a box name that is not a registered
+ * box — payments in and expenses out — and was named «دفعات» even when it held only expenses (−27,242 on 17 Dec 2026, which the summary called expenses).
+ */
+export function reviewRow(method: string) {
+  if (method === 'أخرى') return { title: 'فلوس على خزن مش متسجلة', note: 'مش خزنة — دفعات ومصروفات اتسجلت على اسم خزنة مش موجودة في الإعدادات (بالسالب لو المصروفات أكتر)، فمحتاجة تتحدد خزنتها الصح.' };
+  return { title: 'دفعات من غير وسيلة دفع', note: 'مش خزنة — دفعات اتسجلت من غير ما تتحدد وسيلة الدفع أو الخزنة، فمحتاجة مراجعة وتحديد.' };
+}
+
 const iconButton = 'rounded-lg border p-1.5 transition disabled:opacity-50';
 
 type Props = {
@@ -40,8 +49,8 @@ export function BoxesTable({ report, balances, canManage, busy, onStatement, onE
             if (box.review) {
               return (
                 <tr key={`${box.method}:${box.currency}`} className="border-t border-amber-200 bg-amber-50/70">
-                  <td className="px-3 py-2 font-bold text-amber-900">دفعات من غير وسيلة دفع
-                    <div className="text-[10px] font-normal text-amber-800">مش خزنة — دفعات اتسجلت من غير ما تتحدد وسيلة الدفع أو الخزنة، فمحتاجة مراجعة وتحديد.</div></td>
+                  <td className="px-3 py-2 font-bold text-amber-900">{reviewRow(box.method).title}
+                    <div className="text-[10px] font-normal text-amber-800">{reviewRow(box.method).note}</div></td>
                   {balances && (
                     <td className="px-3 py-2 whitespace-nowrap">
                       <span className="text-base font-extrabold text-amber-900">{num(box.balance ?? 0)} {unit(box.currency)}</span>

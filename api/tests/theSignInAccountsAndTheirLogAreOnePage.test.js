@@ -78,3 +78,14 @@ test('one page: the accounts with IP, device, status, reason and actions; the ol
   assert.match(history, /r\.reason_label/);
   assert.match(history, /STATE_META\[r\.state\]/);
 });
+
+test('the accounts list is paged: the server takes an offset and says how many match, and the screen pages through them (17 Dec 2026: «200 حساب» under 2,209)', () => {
+  const route = read('api/routes/misc/analytics.js');
+  assert.match(route, /LIMIT \? OFFSET \?`,\n\s*\[\.\.\.params, limit, offset\]/);
+  assert.match(route, /SELECT COUNT\(\*\) AS matching FROM users u LEFT JOIN subscribers s/);
+  assert.match(route, /res\.json\(\{ rows: out, stats, matching: Number\(matching\) \|\| 0, limit, offset \}\)/);
+  const panel = read('admin/pages/dashboard/tabs/client-db/LoginAccountsPanel.tsx');
+  assert.match(panel, /offset: String\(page \* ACCOUNTS_PAGE\)/);
+  assert.match(panel, /صفحة \{num\(page \+ 1\)\} من \{num\(Math\.ceil\(matching \/ ACCOUNTS_PAGE\)\)\}/);
+  assert.match(panel, /من \$\{num\(matching\)\} حساب/);
+});

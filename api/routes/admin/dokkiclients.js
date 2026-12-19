@@ -107,6 +107,20 @@ router.get('/api/admin/dokki/clients', ...guards, async (req, res) => {
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/dokki/clients]', e.message); sendRouteError(res, e); }
 });
 
+// The plans' own «متأخر» counts an instalment past its day, and the plans' days are almost all ahead, so it read 0 while 8.5 million were owed and unpaid for months
+// (17 Dec 2026 live test). Beside it the page shows the owner's rule (lib/unpaidClients.js: owes and paid nothing for LATE_DAYS), the figure «تقرير التقادم» shows.
+// Read failure leaves it out (null) rather than failing the page.
+async function lateOwing(tenantId, branch, today) {
+  try {
+    const { allOwingClients, silentFor, LATE_DAYS } = require('../../lib/unpaidClients');
+    const late = (await allOwingClients(pool, { tenantId, today })).filter(row => (!branch || row.branch === branch) && silentFor(row));
+    return { clients: late.length, egp: Math.round(late.reduce((sum, row) => sum + (Number(row.outstanding) || 0), 0)), days: LATE_DAYS };
+  } catch (error) {
+    logger.warn('[/api/admin/finance/installments] late clients not read:', error.message);
+    return null;
+  }
+}
+
 // «الحسابات» ← «الأقساط» (every branch, or ?branch=): what is owed, counted by the database over all the clients with a plan, and a page of those clients in
 // full (?limit=&offset=). The screen added up the plans of the first 500 clients it held.
 router.get('/api/admin/finance/installments', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
@@ -123,7 +137,7 @@ router.get('/api/admin/finance/installments', requireAuth, requireAdminOrStaff, 
       cached(`figures:installments:${req.tenantId}:${branch || 'all'}:${who}:${today}`, 15 * 1000, () => installmentsSummary(pool, req.tenantId, base, branch, today)),
       installmentClientIds(pool, req.tenantId, base, branch, limit, offset),
     ]);
-    res.json({ summary, rows: await staffClientTools.loadShapedByIds(req.tenantId, ids), total: summary.clients });
+    res.json({ summary, late: await lateOwing(req.tenantId, branch, today), rows: await staffClientTools.loadShapedByIds(req.tenantId, ids), total: summary.clients });
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/finance/installments]', e.message); sendRouteError(res, e); }
 });
 

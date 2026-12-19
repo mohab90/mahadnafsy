@@ -29,6 +29,23 @@ const round = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bo
 const money = (value: number, currency: string) =>
   `${Math.round(value).toLocaleString('ar-EG-u-nu-latn')} ${currency === 'SAR' ? 'ر.س' : currency === 'USD' ? '$' : 'ج.م'}`;
 
+/**
+ * The card's total, one line per currency: a Saudi client's riyals were added into the pounds («دفع 800 ج.م + 800 ج.م + 1,096 ر.س» → «الإجمالي: دفع 2,696 ج.م»,
+ * 17 Dec 2026 live test). Money in two currencies is never summed; each is shown on its own, in the order the courses come.
+ */
+export function totalsByCurrency(courses: Array<Pick<ClientCardCourse, 'paid' | 'remaining' | 'currency'>>) {
+  const totals = new Map<string, { currency: string; paid: number; owed: number }>();
+  for (const course of courses) {
+    const currency = course.currency || 'EGP';
+    const total = totals.get(currency) || { currency, paid: 0, owed: 0 };
+    total.paid += course.paid; total.owed += Math.max(0, course.remaining);
+    totals.set(currency, total);
+  }
+  return [...totals.values()];
+}
+const moneyEach = (totals: Array<{ currency: string; paid: number; owed: number }>, pick: 'paid' | 'owed') =>
+  totals.filter(total => pick === 'paid' || total.owed > 0).map(total => money(total[pick], total.currency)).join(' + ');
+
 const TONE_BADGE = {
   overdue: 'bg-red-50 text-red-600', today: 'bg-amber-50 text-amber-700', soon: 'bg-yellow-50 text-yellow-700', later: 'bg-gray-50 text-gray-500',
 } as const;
@@ -76,12 +93,11 @@ export default function ClientCard({
   const [more, setMore] = useState(false);
   const [allCourses, setAllCourses] = useState(false);
   const wa = waLink(row.phone);
-  const paid = courses.reduce((sum, course) => sum + course.paid, 0);
-  const owed = courses.reduce((sum, course) => sum + Math.max(0, course.remaining), 0);
-  const currency = courses[0]?.currency || 'EGP';
+  const totals = totalsByCurrency(courses);
+  const owed = totals.reduce((any, total) => any || total.owed > 0, false);
   const status = SUB_STATUS_CFG[(row.status || 'active') as SubStatus] || SUB_STATUS_CFG.active;
   const paused = row.clientStatus && row.clientStatus !== 'active';
-  const edge = selected ? 'border-r-blue-400' : owed > 0 ? 'border-r-amber-300' : 'border-r-emerald-400';
+  const edge = selected ? 'border-r-blue-400' : owed ? 'border-r-amber-300' : 'border-r-emerald-400';
   const shown = allCourses ? courses : courses.slice(0, COURSES_SHOWN);
 
   const icon = (action: ClientCardAction) => (
@@ -143,7 +159,7 @@ export default function ClientCard({
         )}
         {courses.length > 1 && (
           <p className="border-t border-gray-200 pt-1 text-[10px] text-gray-500">
-            الإجمالي: دفع <b className="text-emerald-700">{money(paid, currency)}</b>{owed > 0 ? <> · باقي <b className="text-red-600">{money(owed, currency)}</b></> : <b className="text-emerald-600"> · ✓ مسدّد</b>}
+            الإجمالي: دفع <b className="text-emerald-700">{moneyEach(totals, 'paid')}</b>{owed ? <> · باقي <b className="text-red-600">{moneyEach(totals, 'owed')}</b></> : <b className="text-emerald-600"> · ✓ مسدّد</b>}
           </p>
         )}
       </div>

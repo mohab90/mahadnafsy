@@ -42,7 +42,7 @@ export type StaticDataSlice = Pick<SiteDataShape,
 
 /** People, and everything that moves while the team is working. */
 export type CrmDataSlice = Pick<SiteDataShape,
-  | 'leads' | 'leadStats' | 'subscribers' | 'staffScopedLeads' | 'staffScopedSubscribers'
+  | 'leads' | 'leadStats' | 'refreshLeadStats' | 'subscribers' | 'staffScopedLeads' | 'staffScopedSubscribers'
   | 'staffMembers' | 'consultations' | 'joinUsApplications' | 'contactMessages'
   | 'inboxConversations' | 'notifications' | 'activityLogs' | 'daqqiRounds' | 'currentStaff'
 >;

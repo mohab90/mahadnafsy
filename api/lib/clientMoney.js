@@ -51,7 +51,7 @@ async function extraCatalogue(db, tenantId) {
  * }|null>} null when the client does not exist in this institute.
  */
 async function clientMoney(db, { tenantId, subscriberId }) {
-  const [[subscriber]] = await db.query('SELECT id, nationality, branch, market FROM subscribers WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [subscriberId, tenantId]);
+  const [[subscriber]] = await db.query('SELECT id, nationality, branch, market, phone FROM subscribers WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [subscriberId, tenantId]);
   if (!subscriber) return null;
 
   // The client's own data, loaded fresh, through the one rule every list row is built with (lib/clientItems.js).
@@ -59,7 +59,7 @@ async function clientMoney(db, { tenantId, subscriberId }) {
   const paymentHistory = (await loadPayments(tenantId, [subscriberId], { staffName: 'none' }, db))[subscriberId] || [];
   const holdings = (await loadHoldings(tenantId, [subscriberId], db))[subscriberId];
   const client = {
-    branch: subscriber.branch, market: subscriber.market, paymentHistory, customPrices: held.customPrices, priorPaid: held.priorPaid,
+    branch: subscriber.branch, market: subscriber.market, phone: subscriber.phone, paymentHistory, customPrices: held.customPrices, priorPaid: held.priorPaid,
     enrolledCourseIds: holdings?.ids || [], enrolledBundleIds: holdings?.bundleIds || [],
   };
   const catalogue = await loadMoneyCatalogue(db, tenantId);

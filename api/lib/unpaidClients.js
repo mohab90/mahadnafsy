@@ -4,8 +4,7 @@
 // تبدل … العميل دا من مسئول تحصيل لمسئول اخر», and the assistant's daily report of what clients owe, online and Dokki). What a client owes is the one reading every
 // screen uses (lib/outstandingBalances.js loadClientBalances → lib/clientItems.js); the last payment is their latest paid payment of any kind, else the day they joined.
 
-const { loadClientBalances } = require('./outstandingBalances');
-const { egpOf } = require('./paymentEgp');
+const { loadClientBalances, clientOwes } = require('./outstandingBalances');
 const { cairoToday, addDaysToDateOnly, safeDateOnly } = require('./dates');
 
 const ONLINE_BRANCHES = ['ONLINE_EGYPT', 'ONLINE_SAUDI', 'ONLINE_ABROAD'];
@@ -26,35 +25,39 @@ async function lastPaidDays(db, tenantId, ids) {
 }
 
 /**
+ * Every client of the scope who owes something (lib/outstandingBalances.js loadClientBalances: the one reading of what a client owes), with how long they have been
+ * silent: their last paid payment, else the day they joined. `branches` narrows to those branch codes (null: every branch); `where`/`params` narrow further (alias s).
+ * Each: { id, name, code, phone, branch, officerId, officerName, salesName, outstanding (pounds), unconverted?, lastPaid (null: never), sinceDays, from }.
+ * An import placeholder (lib/placeholderClient.js) owes nothing here, as everywhere loadClientBalances is read.
+ */
+async function owingClients(db, { tenantId, branches = ONLINE_BRANCHES, where = '', params = [], today = cairoToday() }) {
+  const scope = branches ? { where: ` AND s.branch IN (?)${where}`, params: [branches, ...params] } : { where, params };
+  const { clients, rates } = await loadClientBalances(db, { tenantId, ...scope });
+  const owing = [];
+  for (const { row, items } of clients) {
+    const owes = clientOwes(items, rates);
+    if (owes) owing.push({ row, outstanding: owes.outstanding, unconverted: owes.unconverted });
+  }
+  if (!owing.length) return [];
+  const lastPaidOf = await lastPaidDays(db, tenantId, owing.map(entry => entry.row.id));
+  return owing.map(({ row, outstanding, unconverted }) => {
+    const lastPaid = lastPaidOf.get(String(row.id)) || null;
+    const from = lastPaid || safeDateOnly(row.created_at);
+    return {
+      id: row.id, name: row.name, code: row.client_code || null, phone: row.phone || null, branch: row.branch,
+      officerId: row.assigned_cs_id || null, officerName: row.assigned_cs_name || null, salesName: row.assigned_sales_name || null,
+      outstanding, ...(Object.keys(unconverted).length ? { unconverted } : {}), lastPaid, sinceDays: from ? Math.max(0, daysBetween(from, today)) : null, from,
+    };
+  });
+}
+
+/**
  * Clients of `branches` who owe something and whose last paid payment (else their joining day) is more than `days` days before `today`, the longest silent first.
  * Each: { id, name, code, phone, branch, officerId, officerName, salesName, outstanding (pounds), unconverted?, lastPaid (null: never), sinceDays }.
  */
 async function clientsNotPayingFor(db, { tenantId, branches = ONLINE_BRANCHES, days = 60, today = cairoToday() }) {
   const cutoff = addDaysToDateOnly(today, -days);
-  const { clients, rates } = await loadClientBalances(db, { tenantId, where: ' AND s.branch IN (?)', params: [branches] });
-  const owing = [];
-  for (const { row, items } of clients) {
-    let outstanding = 0; const unconverted = {};
-    for (const item of items) {
-      if (!(item.remaining > 0)) continue;
-      const pounds = egpOf(item.remaining, item.currency, rates);
-      if (pounds === null) unconverted[item.currency] = round2((unconverted[item.currency] || 0) + item.remaining);
-      else outstanding += pounds;
-    }
-    if (outstanding > 0 || Object.keys(unconverted).length) owing.push({ row, outstanding: round2(outstanding), unconverted });
-  }
-  if (!owing.length) return [];
-  const lastPaidOf = await lastPaidDays(db, tenantId, owing.map(entry => entry.row.id));
-  return owing
-    .map(({ row, outstanding, unconverted }) => {
-      const lastPaid = lastPaidOf.get(String(row.id)) || null;
-      const from = lastPaid || safeDateOnly(row.created_at);
-      return {
-        id: row.id, name: row.name, code: row.client_code || null, phone: row.phone || null, branch: row.branch,
-        officerId: row.assigned_cs_id || null, officerName: row.assigned_cs_name || null, salesName: row.assigned_sales_name || null,
-        outstanding, ...(Object.keys(unconverted).length ? { unconverted } : {}), lastPaid, sinceDays: from ? daysBetween(from, today) : null, from,
-      };
-    })
+  return (await owingClients(db, { tenantId, branches, today }))
     .filter(entry => entry.from && entry.from < cutoff)
     .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : b.outstanding - a.outstanding))
     .map(({ from, ...entry }) => entry);
@@ -66,9 +69,27 @@ async function clientsNotPayingFor(db, { tenantId, branches = ONLINE_BRANCHES, d
 // (else their joining day) is more than LATE_DAYS days ago — the same reading as the 40-day list. One answer, held five minutes, for every board, branch and the daily alert.
 const LATE_DAYS = 28;
 
-function lateClients(db, { tenantId, today = cairoToday() }) {
+/**
+ * Every client who owes, of every branch (or of one, by `branchId`), held five minutes: the one read «تقرير التقادم», «المتأخرين», the alert, the installments page
+ * and the daily report all cut their figure from, so they cannot drift apart (17 Dec 2026 live test: five debt totals, 7.66M to 12.70M).
+ */
+function allOwingClients(db, { tenantId, branchId = null, today = cairoToday() }) {
   const { cached } = require('./db');
-  return cached(`figures:late-clients:${tenantId}:${today}`, 5 * 60 * 1000, () => clientsNotPayingFor(db, { tenantId, days: LATE_DAYS, today }));
+  return cached(`figures:owing-clients:${tenantId}:${branchId || 'all'}:${today}`, 5 * 60 * 1000, () => owingClients(db, {
+    tenantId, branches: null, today, ...(branchId ? { where: ' AND s.branch_id=?', params: [branchId] } : {}),
+  }));
+}
+
+/** Silent more than `days` days (their last payment, else their joining day): late by the owner's rule when days is LATE_DAYS. */
+const silentFor = (row, days = LATE_DAYS) => row.sinceDays != null && Number(row.sinceDays) > days;
+const ONLINE = new Set(ONLINE_BRANCHES);
+
+/** The late online clients (LATE_DAYS), the longest silent first: a cut of allOwingClients. */
+async function lateClients(db, { tenantId, today = cairoToday() }) {
+  return (await allOwingClients(db, { tenantId, today }))
+    .filter(row => ONLINE.has(row.branch) && silentFor(row))
+    .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : b.outstanding - a.outstanding))
+    .map(({ from, ...entry }) => entry);
 }
 
 /**
@@ -90,7 +111,7 @@ function lateFigures(all, { branches = null, limit = 100, today = cairoToday() }
   const rows = late.slice(0, Number(limit)).map(row => ({
     planId: row.id, subscriberId: row.id, name: row.name || '—', code: row.code, phone: row.phone, branch: row.branch, title: null, currency: 'EGP',
     amount: round2(row.outstanding), dueDate: null, lastPaymentDate: row.lastPaid, referenceDate: row.lastPaid,
-    daysLate: Math.max(0, (Number(row.sinceDays) || 0) - LATE_DAYS), ownerId: row.officerId, ownerName: row.officerName || row.salesName || null,
+    daysLate: daysLateOf(row), ownerId: row.officerId, ownerName: row.officerName || row.salesName || null,
   }));
   return {
     summary: { count: late.length, clients: late.length, withoutOwner, neverPaid, byCurrency: late.length ? { EGP: Math.round(egp) } : {}, owners: [...owners.values()] },
@@ -98,4 +119,42 @@ function lateFigures(all, { branches = null, limit = 100, today = cairoToday() }
   };
 }
 
-module.exports = { clientsNotPayingFor, ONLINE_BRANCHES, LATE_DAYS, lateClients, lateFigures };
+// ── how old the debts are ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// One set of bands for «تقرير التقادم» and the «المديونيات» card of the accounts summary and the management board (17 Dec 2026 live test: the ageing read the
+// instalment plans, whose days are all ahead, so it said «0 متأخر» in every band while the alert said 8.5 million were late). A band is by days since the client's
+// last payment (else since joining); the first band is not late: they paid within LATE_DAYS.
+const AGING_BANDS = [
+  { key: 'current', label: `حالي (دفع في آخر ${LATE_DAYS} يوم)`, upTo: LATE_DAYS, late: false },
+  { key: 'd60', label: `${LATE_DAYS + 1}–60 يوم`, upTo: 60, late: true },
+  { key: 'd90', label: '61–90 يوم', upTo: 90, late: true },
+  { key: 'd180', label: '3–6 شهور', upTo: 180, late: true },
+  { key: 'older', label: 'أكتر من 6 شهور', upTo: Infinity, late: true },
+];
+const bandIndexOf = row => AGING_BANDS.findIndex(band => (Number(row.sinceDays) || 0) <= band.upTo);
+
+/**
+ * Owing rows (owingClients) into the bands: [{ key, label, late, count, egp, unconverted }]; and the totals: { clients, egp, unconverted, late, lateOnline } — `late`
+ * every branch's clients silent past LATE_DAYS, `lateOnline` the online ones among them: the management board's alert (lateClients) is that figure.
+ */
+function agingBands(rows) {
+  const bands = AGING_BANDS.map(band => ({ key: band.key, label: band.label, late: band.late, count: 0, egp: 0, unconverted: {} }));
+  const total = { clients: 0, egp: 0, unconverted: {}, late: { clients: 0, egp: 0, unconverted: {} }, lateOnline: { clients: 0, egp: 0, unconverted: {} } };
+  const addInto = (into, row) => {
+    into.egp += Number(row.outstanding) || 0;
+    for (const [currency, amount] of Object.entries(row.unconverted || {})) into.unconverted[currency] = round2((into.unconverted[currency] || 0) + amount);
+  };
+  for (const row of rows) {
+    const band = bands[Math.max(0, bandIndexOf(row))];
+    band.count += 1; addInto(band, row);
+    total.clients += 1; addInto(total, row);
+    if (band.late) { total.late.clients += 1; addInto(total.late, row); }
+    if (band.late && ONLINE.has(row.branch)) { total.lateOnline.clients += 1; addInto(total.lateOnline, row); }
+  }
+  for (const into of [...bands, total, total.late, total.lateOnline]) into.egp = Math.round(into.egp);
+  return { bands, total };
+}
+
+/** Days past the LATE_DAYS grace: 0 for a client who is not late. */
+const daysLateOf = row => Math.max(0, (Number(row.sinceDays) || 0) - LATE_DAYS);
+
+module.exports = { owingClients, allOwingClients, silentFor, clientsNotPayingFor, ONLINE_BRANCHES, LATE_DAYS, lateClients, lateFigures, AGING_BANDS, agingBands, daysLateOf };

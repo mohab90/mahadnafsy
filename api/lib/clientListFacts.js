@@ -37,7 +37,7 @@ const within = (promise, ms) => new Promise(resolve => {
 const REFRESH_DELAY_MS = 1000;
 const CHUNK = 500;
 // Raised whenever clientFacts (lib/staffClientsView.js) keeps something new or reads a rule differently: every client is worked out again.
-const FACTS_VERSION = 5;
+const FACTS_VERSION = 6; // 6: the market reads the phone when nothing else names it (lib/clientMarket.js, 17 Dec 2026)
 
 // CONCAT_WS skips a NULL, so a value moved between two adjacent nullable columns (course_id to bundle_id, assigned_cs_id to assigned_sales_id) hashed the same:
 // the hash also takes a mask of which columns are NULL (cheap integer arithmetic; casting every column to text cost half as much again).

@@ -2,6 +2,7 @@ import { RefreshCw, Star, Users } from 'lucide-react';
 import type { NavigateFunction } from 'react-router-dom';
 
 import type { LeadItem, LeadStatus, SalesTarget, StaffMember } from '../../../../types';
+import type { RepTargetLine } from './useLeadPerformanceData';
 import type { NotifyFn } from '../CrmSettingsModal';
 import { useCrmData } from '../../../../context/siteDataSlices';
 import { LEAD_STATUS_CFG, ScoreBadge, crmStatusLabels } from './LeadSubcomponents';
@@ -15,7 +16,19 @@ type SalesPerformanceRow = {
   revenue: number;
   avgScore: number;
   targetEGP: number;
+  /** Their line of «أداء الموظفين» (useRepTargetLines): the target as it is written (money, clients or bookings) and the share the team table shows. */
+  line?: RepTargetLine | null;
 };
+
+/**
+ * What the card reads as the rep's achievement: their «أداء الموظفين» line when it has a target (the one the team table and the HR card show, whatever it is
+ * written in), else the money target typed here against the month's revenue. «لا هدف» only when neither has one.
+ */
+export function repAchievement({ line, revenue, targetEGP }: Pick<SalesPerformanceRow, 'line' | 'revenue' | 'targetEGP'>) {
+  if (line && line.target > 0) return { pct: line.pct === null ? null : Math.min(line.pct, 150), actual: line.actual, target: line.target, unit: line.metric.unit, label: line.metric.label };
+  if (targetEGP > 0) return { pct: Math.min(Math.round((revenue / targetEGP) * 100), 150), actual: revenue, target: targetEGP, unit: 'egp' as const, label: 'مبيعات' };
+  return { pct: null, actual: revenue, target: 0, unit: 'egp' as const, label: 'مبيعات' };
+}
 
 type WeeklyScorecardRow = {
   rep: StaffMember;
@@ -208,9 +221,17 @@ export function LeadPerformanceOverview({
           ? <p className="text-gray-400 text-sm text-center py-8">لا يوجد مندوبو مبيعات مسجلون</p>
           : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {[...salesPerformance].sort((a, b) => b.revenue - a.revenue).map(({ rep, leads: rl, converted, convPct, revenue, avgScore, targetEGP }, rankIdx) => {
+            {[...salesPerformance].sort((a, b) => b.revenue - a.revenue).map(({ rep, leads: allLeads, converted: allConverted, convPct: allConvPct, revenue, avgScore, targetEGP, line }, rankIdx) => {
               const rankBadge = rankIdx === 0 ? '🥇' : rankIdx === 1 ? '🥈' : rankIdx === 2 ? '🥉' : `#${rankIdx + 1}`;
-              const achPct = targetEGP > 0 ? Math.min(Math.round((revenue / targetEGP) * 100), 150) : null;
+              const achievement = repAchievement({ line, revenue, targetEGP });
+              const achPct = achievement.pct;
+              const shown = (value: number) => `${Math.round(value).toLocaleString('ar-EG-u-nu-latn')}${achievement.unit === 'egp' ? ' ج.م' : ''}`;
+              // The month's leads and conversions (api/lib/leadFunnel.js, the HR card's «تحويل»), else all of the rep's leads, labelled as such.
+              const month = line?.extras && line.extras.leads != null ? line.extras : null;
+              const monthly = month !== null;
+              const rl = month ? month.leads ?? 0 : allLeads;
+              const converted = month ? month.converted ?? 0 : allConverted;
+              const convPct = month ? month.conversionRate ?? 0 : allConvPct;
               const barGrad = achPct === null ? 'bg-gray-200'
                 : achPct >= 100 ? 'bg-gradient-to-r from-emerald-400 to-emerald-600'
                 : achPct >= 60  ? 'bg-gradient-to-r from-amber-400 to-orange-500'
@@ -244,17 +265,17 @@ export function LeadPerformanceOverview({
                           style={{ width: `${Math.min(achPct ?? 0, 100)}%` }} />
                       </div>
                       <div className="flex justify-between mt-1 text-[10px] text-gray-400">
-                        <span>{revenue.toLocaleString('ar-EG-u-nu-latn')} ج.م محصّل</span>
-                        <span>الهدف: {targetEGP > 0 ? targetEGP.toLocaleString('ar-EG-u-nu-latn') : '—'} ج.م</span>
+                        <span>{achievement.label}: {shown(achievement.actual)}</span>
+                        <span>الهدف: {achievement.target > 0 ? shown(achievement.target) : '—'}</span>
                       </div>
                     </div>
 
                     {/* Stat grid */}
                     <div className="grid grid-cols-3 gap-2 mb-3">
                       {[
-                        { label: 'الليدز', val: rl, icon: '👥' },
-                        { label: 'محوّل', val: converted, icon: '✅' },
-                        { label: 'نسبة التحويل', val: `${convPct}%`, icon: '📈' },
+                        { label: monthly ? 'ليدز الشهر' : 'الليدز (كل الوقت)', val: rl, icon: '👥' },
+                        { label: monthly ? 'اتحوّل منهم' : 'محوّل', val: converted, icon: '✅' },
+                        { label: monthly ? 'التحويل (ليدز الشهر)' : 'التحويل (كل الوقت)', val: `${convPct}%`, icon: '📈' },
                       ].map(s => (
                         <div key={s.label} className="bg-gray-50 rounded-xl p-2 text-center">
                           <div className="text-base leading-none mb-0.5">{s.icon}</div>

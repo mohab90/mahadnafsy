@@ -22,6 +22,31 @@ export function useRepRevenue(month: string, enabled: boolean): Record<string, n
   return byStaff;
 }
 
+/** One rep's line of «أداء الموظفين» (GET /admin/hr/performance-board, api/lib/staffTargetBoard.js): their target in whatever it is written in, what they did, the share. */
+export type RepTargetLine = {
+  metric: { key: string; label: string; unit: 'egp' | 'count' };
+  target: number; actual: number; pct: number | null;
+  extras?: { leads?: number; converted?: number; conversionRate?: number | null };
+};
+
+/**
+ * The month's target lines by rep id. The monthly targets board here read only the money targets of «الأهداف» and said «لا هدف» for every rep whose target is
+ * written in clients or bookings, while the team table said 37% of target (17 Dec 2026 live test): both read this board now. null until it answers; {} when refused.
+ */
+export function useRepTargetLines(month: string, enabled: boolean): Record<string, RepTargetLine> | null {
+  const [lines, setLines] = useState<Record<string, RepTargetLine> | null>(null);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let alive = true;
+    setLines(null);
+    mysqlAdmin.adminGet<{ rows: Array<RepTargetLine & { id: string }> }>(`/admin/hr/performance-board?month=${encodeURIComponent(month)}`)
+      .then(answer => { if (alive) setLines(Object.fromEntries((answer.rows || []).map(row => [row.id, row]))); })
+      .catch(() => { if (alive) setLines({}); });
+    return () => { alive = false; };
+  }, [month, enabled]);
+  return lines;
+}
+
 /**
  * Per-rep performance figures, from the server's aggregates: the leads, conversions, scores and contacts from
  * `leadStats.byOwner` (GET /admin/leads/stats), the month's revenue from GET /admin/leads/rep-revenue.
@@ -36,8 +61,10 @@ export function useLeadPerformanceData(
   salesTargets: SalesTarget[],
   targetMonth: string,
   leadStats?: LeadStats | null,
+  targetLines?: Record<string, RepTargetLine> | null,
 ) {
   const salesPerformance = useMemo(() => salesReps.map((rep) => {
+    const line = targetLines?.[rep.id] || null;
     const agg = leadStats?.byOwner?.[rep.id];
     const leadCount = agg?.total ?? 0;
     const converted = agg?.converted ?? 0;
@@ -45,8 +72,8 @@ export function useLeadPerformanceData(
     const convPct = leadCount > 0 ? Math.round((converted / leadCount) * 100) : 0;
     const revenue = repRevenue?.[rep.id] ?? 0;
     const target = salesTargets.find((item) => item.staffId === rep.id && item.month === targetMonth);
-    return { rep, leads: leadCount, converted, convPct, revenue, avgScore, targetEGP: target?.targetEGP || 0 };
-  }), [salesReps, repRevenue, salesTargets, targetMonth, leadStats]);
+    return { rep, leads: leadCount, converted, convPct, revenue, avgScore, targetEGP: target?.targetEGP || 0, line };
+  }), [salesReps, repRevenue, salesTargets, targetMonth, leadStats, targetLines]);
 
   const commsByRep = useMemo(() => salesReps.map((rep) => {
     // The server groups by the channel as stored (upper case on this database)

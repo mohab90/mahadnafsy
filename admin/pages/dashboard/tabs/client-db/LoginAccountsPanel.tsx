@@ -41,6 +41,8 @@ interface AccountRow {
   also_lead?: boolean;
 }
 
+/** The accounts list is read a page at a time: the header counted 2,209 accounts while the list stopped at the first 200 (17 Dec 2026 live test). */
+const ACCOUNTS_PAGE = 200;
 interface Stats { total?: number; without_phone?: number; verified?: number; locked?: number; never?: number }
 
 type FilterKey = '' | 'no_phone' | 'unverified' | 'locked' | 'inactive' | 'never';
@@ -107,24 +109,29 @@ export function LoginAccountsPanel({ onOpenProfile, onBookAndPay, busyId, notify
   const [history, setHistory] = useState<Record<string, LoginEvent[] | 'loading'>>({});
   const [acting, setActing] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [page, setPage] = useState(0);
+  const [matching, setMatching] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const params = new URLSearchParams({ limit: '200' });
+      const params = new URLSearchParams({ limit: String(ACCOUNTS_PAGE), offset: String(page * ACCOUNTS_PAGE) });
       if (q.trim()) params.set('q', q.trim());
       if (filter) params.set('filter', filter);
       const data = await json(`/api/admin/security/accounts?${params}`);
       setRows(data?.rows || []);
       setStats(data?.stats || {});
+      setMatching(typeof data?.matching === 'number' ? data.matching : null);
       setNow(Date.now());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'خطأ غير متوقع');
     } finally {
       setLoading(false);
     }
-  }, [q, filter]);
+  }, [q, filter, page]);
+  // A new search or filter starts again at the first page.
+  useEffect(() => { setPage(0); }, [q, filter]);
 
   useEffect(() => { if (mode === 'accounts') void load(); }, [load, mode]);
 
@@ -201,7 +208,7 @@ export function LoginAccountsPanel({ onOpenProfile, onBookAndPay, busyId, notify
             className="flex items-center gap-1.5 bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-emerald-700 transition disabled:opacity-60">
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> تحديث
           </button>
-          <span className="text-xs text-gray-500 font-medium mr-auto">{num(rows.length)} حساب</span>
+          <span className="text-xs text-gray-500 font-medium mr-auto">{matching !== null && matching > rows.length ? `${num(page * ACCOUNTS_PAGE + 1)}–${num(page * ACCOUNTS_PAGE + rows.length)} من ${num(matching)} حساب` : `${num(rows.length)} حساب`}</span>
         </div>
 
         {error && <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm">{error}</div>}
@@ -326,6 +333,13 @@ export function LoginAccountsPanel({ onOpenProfile, onBookAndPay, busyId, notify
             </table>
           </div>
         </div>
+        {matching !== null && matching > ACCOUNTS_PAGE && (
+          <div className="flex items-center justify-center gap-3 text-sm">
+            <button type="button" disabled={page === 0 || loading} onClick={() => setPage(page - 1)} className="rounded-lg border border-gray-200 px-3 py-1.5 disabled:opacity-40">السابق</button>
+            <span className="text-gray-600">صفحة {num(page + 1)} من {num(Math.ceil(matching / ACCOUNTS_PAGE))}</span>
+            <button type="button" disabled={(page + 1) * ACCOUNTS_PAGE >= matching || loading} onClick={() => setPage(page + 1)} className="rounded-lg border border-gray-200 px-3 py-1.5 disabled:opacity-40">التالي</button>
+          </div>
+        )}
       </>)}
     </div>
   );

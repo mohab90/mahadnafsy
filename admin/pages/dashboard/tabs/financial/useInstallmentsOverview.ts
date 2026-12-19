@@ -10,7 +10,9 @@ export interface InstallmentsSummary {
   plans: number;
   clients: number;
 }
-interface Answer { summary: InstallmentsSummary; rows: SubscriberItem[]; total: number }
+/** The owner's «متأخر» (api/lib/unpaidClients.js): clients who owe and paid nothing for `days` days — the figure «تقرير التقادم» shows. Null when it could not be read. */
+export type LateOwing = { clients: number; egp: number; days: number } | null;
+interface Answer { summary: InstallmentsSummary; late?: LateOwing; rows: SubscriberItem[]; total: number }
 
 /** What the three cards and the pager need: the outstanding and the overdue in pounds (each currency converted by the rate it is given), the overdue entries, and the pages of the list. */
 export function installmentFigures(summary: InstallmentsSummary | null, toEGP: (amount: number, currency: string) => number, total: number) {
@@ -32,7 +34,7 @@ const path = (branch: string | undefined, limit: number, offset: number) =>
  * «الأقساط»: what is owed, counted by the database over every client with a plan (api/lib/installmentsOverview.js), and the clients one page at a time.
  * It used to add up the plans of the first 500 clients the browser held. `page` is 0-based; asked again after any write (lib/crmChanged.ts).
  */
-export type InstallmentsOverview = { summary: InstallmentsSummary | null; rows: SubscriberItem[]; total: number; loading: boolean; failed: boolean };
+export type InstallmentsOverview = { summary: InstallmentsSummary | null; late?: LateOwing; rows: SubscriberItem[]; total: number; loading: boolean; failed: boolean };
 
 export function useInstallmentsOverview(branch: string | undefined, page: number): InstallmentsOverview {
   const [state, setState] = useState<InstallmentsOverview>({ summary: null, rows: [], total: 0, loading: true, failed: false });
@@ -41,7 +43,7 @@ export function useInstallmentsOverview(branch: string | undefined, page: number
     let current = true;
     setState(held => ({ ...held, loading: true, failed: false }));
     mysqlAdmin.adminGet<Answer>(path(branch, INSTALLMENTS_PAGE, page * INSTALLMENTS_PAGE))
-      .then(answer => { if (current) setState({ summary: answer.summary, rows: answer.rows.map(normalize), total: answer.total, loading: false, failed: false }); })
+      .then(answer => { if (current) setState({ summary: answer.summary, late: answer.late ?? null, rows: answer.rows.map(normalize), total: answer.total, loading: false, failed: false }); })
       .catch(() => { if (current) setState(held => ({ ...held, loading: false, failed: true })); });
     return () => { current = false; };
   }, [branch, page, stamp]);

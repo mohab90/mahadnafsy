@@ -64,6 +64,9 @@ export interface SiteDataShape {
   // null until the first fetch lands. A consumer that has not been migrated yet
   // keeps using `leads` and is unaffected.
   leadStats: LeadStats | null;
+  /** Ask the server for leadStats again. Nothing called it, so leadStats stayed null and the sales screens' per-rep leads, conversions and charts read 0
+   *  (17 Dec 2026 live test: «لا هدف … leads 0 / converted 0», «الرسوم والإحصائيات» all zero): the screens that read it call this on mount. */
+  refreshLeadStats: () => Promise<void>;
   /** Pull the complete leads and subscribers tables. Screens that read every
    *  row — duplicate review, scoring, segmentation, reminders, the archive —
    *  call this on mount. Idempotent; safe to call from several at once. */
@@ -303,7 +306,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     staffScopedSubscribers, setStaffScopedSubscribers,
     staffScopedLeads, setStaffScopedLeads,
     leads, setLeads,
-    leadStats, consultations, setConsultations,
+    leadStats, refreshLeadStats, consultations, setConsultations,
     orders, setOrders,
     joinUsApplications, setJoinUsApplications,
     addSubscriber, updateSubscriber, deleteSubscriber,
@@ -512,6 +515,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     subscribers,
     leads,
     leadStats,
+    refreshLeadStats,
     loadFullCrmData,
     loadFullLeads,
     loadFullSubscribers,
@@ -699,10 +703,10 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     fbLeadAdsConfig, currency, authUser, isAdmin]);
 
   const crmSlice = useMemo(() => ({
-    leads, leadStats, subscribers, staffScopedLeads, staffScopedSubscribers, staffMembers,
+    leads, leadStats, refreshLeadStats, subscribers, staffScopedLeads, staffScopedSubscribers, staffMembers,
     consultations, joinUsApplications, contactMessages, inboxConversations, notifications,
     activityLogs, daqqiRounds, currentStaff,
-  }), [leads, leadStats, subscribers, staffScopedLeads, staffScopedSubscribers, staffMembers,
+  }), [leads, leadStats, refreshLeadStats, subscribers, staffScopedLeads, staffScopedSubscribers, staffMembers,
     consultations, joinUsApplications, contactMessages, inboxConversations, notifications,
     activityLogs, daqqiRounds, currentStaff]);
 

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Activity, BarChart2, Phone, TrendingUp } from 'lucide-react';
 import { cairoMonthOnly } from '../../../../../shared/cairoDate';
 import { useCrmData } from '../../../../context/siteDataSlices';
@@ -48,7 +49,8 @@ export function LeadPerformancePanel({
   sourcesData,
   commsByRep,
 }: LeadPerformancePanelProps) {
-  const { leadStats } = useCrmData();
+  const { leadStats, refreshLeadStats } = useCrmData();
+  useEffect(() => { void refreshLeadStats(); }, [refreshLeadStats]);
   // Three whole-table counts, the server's (GET /admin/leads/stats); zero until it answers — the screen holds no leads
   // to count, and the page of them it once held was not the table.
   const visibleCount = leadStats?.total ?? 0;

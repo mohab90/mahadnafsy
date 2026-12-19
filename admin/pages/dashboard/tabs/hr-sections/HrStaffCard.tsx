@@ -21,6 +21,8 @@ export type StaffBoardRow = {
   metric: { label: string; unit: 'egp' | 'count' };
   target: number; actual: number; pct: number | null; trendPct: number | null; status: 'ahead' | 'on_track' | 'behind' | null; rank: number | null;
   today: { status: string; checkIn: string | null } | null;
+  /** The month's leads and how many converted (api/lib/leadFunnel.js): the same «معدل التحويل» the employee's own home shows. */
+  extras?: { leads?: number; converted?: number; conversionRate?: number | null };
 };
 const STATUS = {
   ahead: { label: 'متقدم', badge: 'bg-emerald-100 text-emerald-700', bar: 'bg-emerald-500' },
@@ -173,6 +175,9 @@ export default function HrStaffCard({ member, basics, month, board, showPay, onO
           )}
           <div className="mt-1 flex items-center justify-between text-[10px] text-gray-400">
             <span>{board.pct === null ? '' : `${board.pct}٪ من التارجت`}</span>
+            {board.extras?.conversionRate != null && (
+              <span title="من الليدز اللي اتوزعت عليه الشهر ده، كام اتحوّل — نفس الرقم في الصفحة الرئيسية بتاعته">تحويل {board.extras.conversionRate}٪ ({board.extras.converted ?? 0} من {board.extras.leads ?? 0} ليد)</span>
+            )}
             {board.trendPct !== null && board.trendPct !== 0 && (
               <span className={`inline-flex items-center gap-0.5 font-bold ${board.trendPct > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                 {board.trendPct > 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}{Math.abs(board.trendPct)}٪ عن الشهر اللي فات

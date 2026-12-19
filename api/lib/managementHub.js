@@ -1,6 +1,6 @@
 'use strict';
 
-const { WAITING_PAYMENT_SQL, waitingReview, waitingReviewText } = require('./waitingReview');
+const { WAITING_PAYMENT_SQL, WAITING_ORDER_SQL, waitingReview, waitingReviewText } = require('./waitingReview');
 
 /**
  * «صفحة الإدارة»: one page for the owner and the managers (16 Nov 2026) that replaces «نظرة عامة», «تقارير الإدارة», «لوحة KPI» and «مين فاتح السيستم دلوقتي».
@@ -26,7 +26,7 @@ const { CONVERTED_SQL } = require('./leadStatuses');
 const { buildManagementReport } = require('./managementReport');
 const { buildDokkiReport, rotationFor } = require('./dokkiReports');
 const { disabledBranchKeys } = require('./enabledBranches');
-const { LATE_DAYS, lateClients: lateClientsOf, lateFigures } = require('./unpaidClients');
+const { LATE_DAYS, lateClients: lateClientsOf, lateFigures, agingBands } = require('./unpaidClients');
 const { listPresence, statusOf } = require('./staffPresence');
 const { leadSourceLabel } = require('./leadSourceLabels');
 const { listOnlineUsers } = require('./onlineUsers');
@@ -247,7 +247,7 @@ async function sales(tenantId, r, branches) {
 
 // ── collection: what fell due in the period, who is late, how late ───────────────────────────────────────────────────────────────────────────────────
 // «المتأخرين صفر في كل مكان» (4 Dec 2026 evaluation): late is the clients who owe and have not paid for LATE_DAYS (lib/unpaidClients.js), banded by how long, in clients.
-const AGING = [['d60', `${LATE_DAYS + 1}–60 يوم`, 60], ['d90', '61–90 يوم', 90], ['d180', '3–6 شهور', 180], ['older', 'أكتر من 6 شهور', Infinity]];
+// The bands are «تقرير التقادم»'s own (lib/unpaidClients.js agingBands), its late ones only: the late clients have none in the first.
 const lateClients = (tenantId, today) => lateClientsOf(pool, { tenantId, today });
 
 async function collection(tenantId, r, branches) {
@@ -256,11 +256,10 @@ async function collection(tenantId, r, branches) {
   const backlog = async () => {
     const rows = (await lateClients(tenantId, today)).filter(row => !wanted || wanted.has(row.branch || 'OTHER'));
     const egpOf = list => round(list.reduce((sum, row) => sum + num(row.outstanding), 0));
-    const bandOf = row => AGING.findIndex(([, , upTo]) => num(row.sinceDays) <= upTo);
     const top = rows.slice().sort((a, b) => num(b.outstanding) - num(a.outstanding)).slice(0, 8);
     return {
       overdue: { count: rows.length, clients: rows.length, egp: egpOf(rows), days: LATE_DAYS },
-      aging: AGING.map(([key, label], i) => { const band = rows.filter(row => bandOf(row) === i); return { key, label, count: band.length, egp: egpOf(band) }; }),
+      aging: agingBands(rows).bands.filter(band => band.late).map(({ key, label, count, egp }) => ({ key, label, count, egp })),
       topLate: top.map(row => ({ id: row.id, name: row.name || '—', code: row.code || null, entries: num(row.sinceDays), egp: round(row.outstanding), oldest: row.lastPaid || '' })),
     };
   };
@@ -316,7 +315,17 @@ async function finance(tenantId, r, branches) {
     byMethod: [...channels.values()].map(row => ({ ...row, egp: round(row.egp) })).sort((a, b) => b.egp - a.egp).slice(0, 8),
     byType: byType.map(row => ({ label: TYPE[row.type] || row.type, egp: round(row.egp), payments: num(row.n) })),
     // the new clients' bookings waiting beside the payments (6 Dec 2026, R4) — the whole company only: a request has no branch until it is approved
-    waiting: { payments: { count: num(waiting.n), egp: round(waiting.egp) }, requests: branches ? null : num((await pool.query("SELECT COUNT(*) AS n FROM subscriber_requests WHERE tenant_id = ? AND status = 'pending'", [tenantId]))[0]?.[0]?.n), refunds: { count: num(refunds.n), egp: round(refunds.egp) } },
+    // The site's orders waiting and, of the clients' own transfer receipts (payment_proofs), those not yet looked at — the whole company only, like the requests.
+    // The summary said «14 دفعة مستنية تأكيد المحاسب» beside a «4» on «إيصالات التحويل» with nothing saying they were two queues (17 Dec 2026 live test):
+    // the 14 are desk payments, the 4 receipts the clients sent; the orders page's «قيد المراجعة» is payments + orders + requests (lib/waitingReview.js).
+    waiting: {
+      payments: { count: num(waiting.n), egp: round(waiting.egp) },
+      requests: branches ? null : num((await pool.query("SELECT COUNT(*) AS n FROM subscriber_requests WHERE tenant_id = ? AND status = 'pending'", [tenantId]))[0]?.[0]?.n),
+      orders: branches ? null : num((await pool.query(`SELECT COUNT(*) AS n FROM orders o WHERE o.tenant_id = ? AND ${WAITING_ORDER_SQL('o')}`, [tenantId]))[0]?.[0]?.n),
+      proofs: branches ? null : num((await pool.query(`SELECT COUNT(*) AS n FROM payment_proofs pp WHERE pp.tenant_id = ? AND pp.status = 'PENDING'
+        AND NOT EXISTS (SELECT 1 FROM orders od WHERE od.id = pp.order_id AND od.tenant_id = pp.tenant_id AND od.deleted_at IS NOT NULL)`, [tenantId]))[0]?.[0]?.n),
+      refunds: { count: num(refunds.n), egp: round(refunds.egp) },
+    },
     books: { unposted: num(unposted.n), unpostedEgp: round(unposted.egp) },
     boxes: listed ? {
       totalEgp: Math.round((totalOf(listed.balances, 'EGP') - listed.boxes.filter(box => box.review && box.currency === 'EGP').reduce((sum, box) => sum + box.balance, 0)) * 100) / 100,

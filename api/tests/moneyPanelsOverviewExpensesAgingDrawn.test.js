@@ -119,35 +119,57 @@ test('only part of the matching rows on screen says how many, and offers more; n
   assert.match(draw(r, 'ExpenseTable', expenseProps()), /disabled=""[^>]*>[\s\S]*?تصدير CSV/, 'the export is off when nothing matches');
 });
 
-// ── أعمار الأقساط المتأخرة ──
-const agingRow = (planId, days, outstanding, currency = 'EGP', over = {}) => ({ planId, installmentNumber: 1, subscriberId: `s-${planId}`, subscriberName: `عميل ${planId}`, subscriberPhone: '01012345678', title: 'دبلوم', currency, outstanding, dueDate: '2026-10-01', daysOverdue: days, ...over });
-const agingHook = (rows, loading = false) => () => ({ rows, loading, load() {} });
-const agingProps = over => ({ toEGP: (amount, currency) => (currency === 'SAR' ? amount * 13 : amount), exportCSV: noop, ...over });
+// ── «تقرير التقادم»: who owes, by days since they last paid (api/lib/unpaidClients.js agingBands) ──
+const agingRow = (id, sinceDays, outstanding, over = {}) => ({
+  subscriberId: `s-${id}`, subscriberName: `عميل ${id}`, subscriberPhone: '01012345678', outstanding, lastPaid: '2026-08-01', sinceDays, daysOverdue: Math.max(0, sinceDays - 28), ...over,
+});
+const band = (key, label, late, count, egp, unconverted) => ({ key, label, late, count, egp, ...(unconverted ? { unconverted } : {}) });
+const agingAnswer = (rows, over = {}) => ({
+  lateDays: 28, count: rows.length, rows,
+  bands: [band('current', 'حالي (دفع في آخر 28 يوم)', false, 1, 700), band('d60', '29–60 يوم', true, 1, 500), band('d90', '61–90 يوم', true, 1, 2000),
+    band('d180', '3–6 شهور', true, 1, 1000, { KWD: 50 }), band('older', 'أكتر من 6 شهور', true, 0, 0)],
+  total: { clients: 4, egp: 4200, late: { clients: 3, egp: 3500 }, lateOnline: { clients: 2, egp: 3000 } },
+  ...over,
+});
+const agingHook = (data, { loading = false, failed = false } = {}) => () => ({ data, loading, failed, load() {} });
+const agingProps = over => ({ exportCSV: noop, ...over });
 
-test('the ageing puts each overdue instalment in its band, adds the currencies into pounds by their rate, and names the late days', t => {
+test('the ageing shows the server\'s bands in clients, a currency with no rate apart, the late total and the online part that is the alert\'s figure', t => {
   const r = panel('AgingReportPanel.tsx');
   if (!r) return t.skip('admin dependencies are not installed here');
-  const rows = [agingRow('a', 120, 1000), agingRow('b', 100, 100, 'SAR'), agingRow('c', 75, 2000), agingRow('d', 40, 500), agingRow('e', 5, 300), agingRow('f', 0, 700)];
-  const text = plain(draw(r, 'AgingReportPanel', agingProps({ useAging: agingHook(rows) })));
-  assert.match(text, /90\+ يوم 2,300 ج\.م 2 خطة/, '1,000 + 100 riyals at 13');
-  assert.match(text, /61-90 يوم 2,000 ج\.م 1 خطة/);
-  assert.match(text, /31-60 يوم 500 ج\.م 1 خطة/);
-  assert.match(text, /1-30 يوم 300 ج\.م 1 خطة/);
-  assert.match(text, /حالي \(غير متأخر\) 700 ج\.م 1 خطة/);
-  assert.match(text, /120 يوم/);
-  assert.match(text, /لم يتأخر/, 'a not-yet-late instalment says so');
-  assert.match(text, /واتساب/, 'a client with a number can be written to');
-  assert.doesNotMatch(text, /لا توجد أقساط متأخرة/);
+  const rows = [agingRow('a', 150, 1000, { unconverted: { KWD: 50 } }), agingRow('b', 75, 2000), agingRow('c', 40, 500), agingRow('d', 5, 700, { subscriberPhone: '' })];
+  const text = plain(draw(r, 'AgingReportPanel', agingProps({ useAging: agingHook(agingAnswer(rows)) })));
+  assert.match(text, /حالي \(دفع في آخر 28 يوم\) 700 ج\.م 1 عميل/);
+  assert.match(text, /3–6 شهور 1,000 ج\.م \+ 50 KWD 1 عميل/, 'the dinars are not added into the pounds');
+  assert.match(text, /4,200 ج\.م على 4 عميل/, 'the total is «أرصدة مستحقة»\'s');
+  assert.match(text, /3,500 ج\.م على 3 عميل/);
+  assert.match(text, /منهم أونلاين 3,000 ج\.م على 2 عميل — ده رقم «المتأخرين» في لوحة الإدارة/);
+  assert.match(text, /متأخر 122 يوم/);
+  assert.match(text, /مش متأخر/);
+  assert.match(text, /واتساب/);
+  assert.doesNotMatch(text, /أداء ممتاز/);
 });
 
-test('with nothing overdue the ageing says so, and a client with no number has no WhatsApp button', t => {
+test('before the first answer the ageing says it is loading, never «nobody is late»; a failed read says so; no one owing says that', t => {
   const r = panel('AgingReportPanel.tsx');
   if (!r) return t.skip('admin dependencies are not installed here');
-  const none = plain(draw(r, 'AgingReportPanel', agingProps({ useAging: agingHook([]) })));
-  assert.match(none, /لا توجد أقساط متأخرة — أداء ممتاز!/);
-  assert.match(none, /90\+ يوم 0 ج\.م 0 خطة/);
-  const noPhone = plain(draw(r, 'AgingReportPanel', agingProps({ useAging: agingHook([agingRow('a', 10, 500, 'EGP', { subscriberPhone: '' })]) })));
-  assert.doesNotMatch(noPhone, /واتساب/);
+  const waiting = plain(draw(r, 'AgingReportPanel', agingProps({ useAging: agingHook(null, { loading: true }) })));
+  assert.match(waiting, /جارٍ تحميل تقرير التقادم/);
+  assert.doesNotMatch(waiting, /0 ج\.م|مفيش عملاء|أداء ممتاز/);
+  const failed = plain(draw(r, 'AgingReportPanel', agingProps({ useAging: agingHook(null, { failed: true }) })));
+  assert.match(failed, /تعذر تحميل تقرير التقادم/);
+  const none = plain(draw(r, 'AgingReportPanel', agingProps({ useAging: agingHook(agingAnswer([], { count: 0 })) })));
+  assert.match(none, /مفيش عملاء عليهم فلوس/);
+});
+
+test('the ageing table is one page of 50 with a pager, not every client at once (the full list froze the browser)', t => {
+  const r = panel('AgingReportPanel.tsx');
+  if (!r) return t.skip('admin dependencies are not installed here');
+  const rows = Array.from({ length: 50 }, (_, i) => agingRow(`p${i}`, 100, 100));
+  const html = draw(r, 'AgingReportPanel', agingProps({ useAging: agingHook(agingAnswer(rows, { count: 2600 })) }));
+  assert.equal((html.match(/<tr /g) || []).length, 51, 'a header and 50 rows');
+  assert.match(plain(html), /صفحة 1 من 52/);
+  assert.equal(r.module.AGING_PAGE, 50);
 });
 
 // ── مطابقة المحاسبة ──

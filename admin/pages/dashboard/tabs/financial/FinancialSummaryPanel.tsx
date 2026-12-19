@@ -16,7 +16,7 @@ import {
 type Finance = {
   byMethod: { label: string; egp: number; payments: number }[];
   byType: { label: string; egp: number; payments: number }[];
-  waiting: { payments: { count: number; egp: number }; requests?: number | null; refunds: { count: number; egp: number } };
+  waiting: { payments: { count: number; egp: number }; requests?: number | null; orders?: number | null; proofs?: number | null; refunds: { count: number; egp: number } };
   books: { unposted: number; unpostedEgp: number };
   boxes: { totalEgp: number; unplacedEgp: number; ledgerCashEgp?: number | null; top: { method: string; balance: number }[] } | null;
 };
@@ -94,9 +94,11 @@ export function FinancialSummaryPanel({ useSectionData = useSection }: { useSect
           منها دفعات قبل ما الخزن تتفتح ودفعات وفلوس اتسجلت من غير خزنة. الفرق {egp(f.boxes.ledgerCashEgp - f.boxes.totalEgp)}: المحاسب يراجعه في «الخزن» و«دليل الحسابات».
         </p>
       )}
-      {f && (f.waiting.payments.count > 0 || (f.waiting.requests ?? 0) > 0 || f.waiting.refunds.count > 0 || f.books.unposted > 0) && (
+      {f && (f.waiting.payments.count > 0 || (f.waiting.requests ?? 0) > 0 || (f.waiting.orders ?? 0) > 0 || (f.waiting.proofs ?? 0) > 0 || f.waiting.refunds.count > 0 || f.books.unposted > 0) && (
         <div className="flex flex-wrap gap-2">
           {f.waiting.payments.count > 0 && <button type="button" onClick={() => go('/dashboard/orders')} title="دفعات اتسجلت وفاضل المحاسب يأكدها — بتتأكد وتتربط بتحويلها في «الطلبات والمدفوعات ← قيد المراجعة»" className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"><AlertTriangle size={12} /> {num(f.waiting.payments.count)} دفعة مستنية تأكيد المحاسب ({egp(f.waiting.payments.egp)})</button>}
+          {(f.waiting.orders ?? 0) > 0 && <button type="button" onClick={() => go('/dashboard/orders')} title="طلبات من الموقع العميل بعت فيها تحويل أو رقم عملية — بتتراجع في «الطلبات والمدفوعات ← قيد المراجعة»" className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"><AlertTriangle size={12} /> {num(f.waiting.orders ?? 0)} طلب من الموقع مستني المراجعة</button>}
+          {(f.waiting.proofs ?? 0) > 0 && <button type="button" onClick={() => go('/dashboard/financial/proofs')} title="صور تحويل رفعها العملاء بنفسهم — طابور تاني غير الدفعات اللي مستنية تأكيد المحاسب، ورقمه هو رقم تاب «إيصالات التحويل»" className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"><AlertTriangle size={12} /> {num(f.waiting.proofs ?? 0)} إيصال تحويل من العملاء مستني المراجعة</button>}
           {(f.waiting.requests ?? 0) > 0 && <button type="button" onClick={() => go('/dashboard/orders')} title="عملاء جداد سجّلهم التحصيل — العميل مش بيتضاف غير لما يتراجع تحويله ويتعتمد في «الطلبات والمدفوعات ← قيد المراجعة»" className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"><AlertTriangle size={12} /> {num(f.waiting.requests ?? 0)} عميل جديد مستني المراجعة</button>}
           {f.waiting.refunds.count > 0 && <button type="button" onClick={() => go('/dashboard/financial/refunds')} className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800"><AlertTriangle size={12} /> {num(f.waiting.refunds.count)} طلب استرداد مستني ({egp(f.waiting.refunds.egp)})</button>}
           {f.books.unposted > 0 && <button type="button" onClick={() => go('/dashboard/financial/reconciliation')} className="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800"><AlertTriangle size={12} /> {num(f.books.unposted)} دفعة في الفترة مش مترحّلة للدفاتر ({egp(f.books.unpostedEgp)})</button>}
@@ -129,6 +131,7 @@ export function FinancialSummaryPanel({ useSectionData = useSection }: { useSect
           {c && (
             <>
               <div className="mb-3 grid grid-cols-2 gap-2"><Stat label="أقساط مستحقة في الفترة" value={dueInstalments(c.due).value} hint={dueInstalments(c.due).hint} /><Stat label="اتحصّل منها" value={dueInstalments(c.due).rate} tone="text-emerald-700" /></div>
+              <p className="mb-2 text-[11px] font-bold text-gray-500">المتأخرين أونلاين (أكتر من {c.overdue.days ?? 28} يوم) حسب من إمتى مدفعوش — الكل في «تقرير التقادم»</p>
               <Bars rows={c.aging.map(row => ({ label: row.label, value: row.egp }))} tone="bg-amber-500" />
             </>
           )}

@@ -46,6 +46,21 @@ export function toDialable(input: string | null | undefined): string {
 }
 
 /**
+ * Which market a phone says a client is in: 'local' (an Egyptian mobile), 'saudi' (966…, or a Saudi mobile written 05…/5…), 'intl' (any other number with its
+ * own country code), null when it says nothing (empty, a landline, a filler like 8888888888). Mirrors api/lib/phoneNumber.js phoneMarket; change both together.
+ */
+export function phoneMarket(input: string | null | undefined): 'local' | 'saudi' | 'intl' | null {
+  const identity = toIdentity(input);
+  if (!identity) return null;
+  const dialable = toDialable(input);
+  if (dialable && /^(\d)\1+$/.test(dialable.slice(-9))) return null;
+  if (EG_MOBILE_NATIONAL.test(identity)) return 'local';
+  if (/^5\d{8}$/.test(identity) || /^9665\d{8}$/.test(identity)) return 'saudi';
+  if (dialable) return identity.startsWith('966') ? 'saudi' : 'intl';
+  return null;
+}
+
+/**
  * A wa.me URL, or null when the number cannot receive a message.
  * @param text optional prefilled message
  */
