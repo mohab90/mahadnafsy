@@ -11,7 +11,8 @@ const { seesHrPay } = require('../../lib/branchHr');
 const { hasPermission } = require('../../constants/permissions');
 const { cached } = require('../../lib/db');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
-const { sqlCairoToday, cairoToday, cairoYearMonth } = require('../../lib/dates');
+const { sqlCairoToday, cairoToday, cairoYearMonth, cairoDayStartUtc } = require('../../lib/dates');
+const { leadsByRep, conversionOf } = require('../../lib/leadFunnel');
 
 router.get('/api/admin/hr/reports/summary', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
   try {
@@ -307,20 +308,14 @@ router.get('/api/staff/me/hr', requireAuth, async (req, res) => {
     );
     const [[schemeOf]] = await pool.query('SELECT bonus_scheme FROM staff WHERE tenant_id=? AND id=? LIMIT 1', [req.tenantId, staff.id]);
     const [[kpi]] = await pool.query(
-      `SELECT
-         (SELECT COUNT(*) FROM leads
-           WHERE tenant_id=? AND deleted_at IS NULL AND assigned_sales_id=?
-             AND created_at>=? AND created_at<?) leads_assigned,
-         (SELECT COUNT(*) FROM leads
-           WHERE tenant_id=? AND deleted_at IS NULL AND assigned_sales_id=?
-             AND status IN ${CONVERTED_SQL} AND created_at>=? AND created_at<?) leads_converted,
-         (SELECT COALESCE(SUM(amount_egp),0) FROM payments
+      `SELECT (SELECT COALESCE(SUM(amount_egp),0) FROM payments
            WHERE tenant_id=? AND deleted_at IS NULL AND status='paid' AND staff_id=?
              AND date>=? AND date<? AND ${repMoneySql('payments')}) revenue_generated`,
-      [req.tenantId, staff.id, periodStart, periodEnd,
-        req.tenantId, staff.id, periodStart, periodEnd,
-        req.tenantId, staff.id, periodStart, periodEnd]
+      [req.tenantId, staff.id, periodStart, periodEnd]
     );
+    // «معدل التحويل» (17 Dec 2026 live test: «5%» with no basis anyone could find): of the leads that came to them this month, how many are converted —
+    // lib/leadFunnel.js leadsByRep, the one count every per-person screen reads (the HR board's conversionRate), in Cairo days.
+    const funnel = (await leadsByRep(pool, { tenantId: req.tenantId, startUtc: cairoDayStartUtc(periodStart), endUtc: cairoDayStartUtc(periodEnd) })).get(String(staff.id)) || conversionOf(0, 0);
     // Their own line of «أداء الموظفين» (lib/staffTargetBoard.js), the same reading the admin's HR card shows: a collection officer's home said «إيرادات هذا
     // الشهر 97,417» (the payments she recorded) while her HR card said 94,258 of 100,000 (what her clients paid) for the same month (17 Dec 2026 live test).
     // The home shows this one figure, under its own label; null when it cannot be read.
@@ -343,8 +338,9 @@ router.get('/api/staff/me/hr', requireAuth, async (req, res) => {
       leaveBalance: { annualEntitlement: balance.entitlement, usedDays: balance.used, remaining: balance.remaining },
       leaveHistory: leaves,
       kpi: {
-        leads_assigned: Number(kpi?.leads_assigned || 0),
-        leads_converted: Number(kpi?.leads_converted || 0),
+        leads_assigned: funnel.received,
+        leads_converted: funnel.converted,
+        conversion_rate: funnel.rate,
         revenue_generated: Number(kpi?.revenue_generated || 0),
         measure: boardLine ? { key: boardLine.metric.key, label: boardLine.metric.label, unit: boardLine.metric.unit, actual: boardLine.actual, target: boardLine.target, pct: boardLine.pct } : null,
       },

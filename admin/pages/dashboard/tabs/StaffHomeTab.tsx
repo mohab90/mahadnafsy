@@ -29,7 +29,8 @@ type StaffHrSnapshot = {
   leaves?: Array<{ status: string }>;
   leaveBalance?: { remaining: number };
   kpi?: {
-    leads_assigned: number; leads_converted: number; revenue_generated: number;
+    /** This month's leads assigned to them and how many of those converted (api/lib/leadFunnel.js leadsByRep): «معدل التحويل» is converted ÷ assigned. */
+    leads_assigned: number; leads_converted: number; conversion_rate?: number; revenue_generated: number;
     /** Their own line of «أداء الموظفين» (api/lib/staffTargetBoard.js): the figure the admin's HR card shows for them, the same month. */
     measure?: { key: string; label: string; unit: string; actual: number; target: number; pct: number | null } | null;
   };
@@ -111,9 +112,8 @@ export default function StaffHomeTab({ staff, notify, onNavigate, hideHeader = f
     return {
       totalLeads, converted,
       convertedThisMonth: Number(hrSnapshot?.kpi?.leads_converted ?? summary?.convertedThisMonth ?? 0),
-      convRate: Number(hrSnapshot?.kpi?.leads_assigned || 0) > 0
-        ? Math.round(Number(hrSnapshot?.kpi?.leads_converted || 0) / Number(hrSnapshot?.kpi?.leads_assigned || 1) * 100)
-        : convRate,
+      convRate: hrSnapshot?.kpi ? Number(hrSnapshot.kpi.conversion_rate ?? (hrSnapshot.kpi.leads_assigned > 0 ? Math.round(hrSnapshot.kpi.leads_converted / hrSnapshot.kpi.leads_assigned * 100) : 0)) : convRate,
+      leadsThisMonth: Number(hrSnapshot?.kpi?.leads_assigned ?? 0),
       overdueFollowups: summary?.overdue ?? [], todayFollowups: summary?.today ?? [], newThisMonth: summary?.newThisMonth ?? 0,
       // Counted by the server (api/lib/leadFollowUps.js); the lists above are its first 30 rows.
       overdueCount: summary?.overdueCount ?? summary?.overdue.length ?? 0,
@@ -354,7 +354,7 @@ export default function StaffHomeTab({ staff, notify, onNavigate, hideHeader = f
               icon={TrendingUp} bg="bg-emerald-50" text="text-emerald-600" border="border-emerald-200"
             />
             <KpiCard
-              title="معدل التحويل" value={`${stats.convRate}%`}
+              title={`معدل التحويل — ${stats.convertedThisMonth.toLocaleString('ar-EG-u-nu-latn')} من ${stats.leadsThisMonth.toLocaleString('ar-EG-u-nu-latn')} ليد الشهر ده`} value={`${stats.convRate}%`}
               icon={Percent} bg="bg-purple-50" text="text-purple-600" border="border-purple-200"
             />
             <KpiCard
