@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const { LIVE_SUBSCRIBER_FOR_LEAD } = require('./reconcileChecks');
-const { LEAD_STATUSES, transitionLead } = require('./leadState');
+const { LEAD_STATUSES, transitionLead, linkClientToLead } = require('./leadState');
 
 const digits = value => String(value || '').replace(/\D/g, '').slice(-10);
 
@@ -96,7 +96,7 @@ async function apply(pool, tenantId, ids, { backupDir = process.cwd(), log = () 
       const [[still]] = await conn.query(`SELECT l.id FROM leads l WHERE l.id=? AND l.tenant_id=? AND l.status='converted' AND NOT ${LIVE_SUBSCRIBER_FOR_LEAD}`, [lead.id, tenantId]);
       const now = still ? await decide(conn, tenantId, lead) : { action: 'skip', reason: 'اتصلح خلاص' };
       if (now.action === 'link') {
-        await conn.query("UPDATE subscribers SET lead_id=?, updated_at=NOW() WHERE id=? AND tenant_id=? AND (lead_id IS NULL OR lead_id='')", [lead.id, now.subscriberId, tenantId]);
+        await linkClientToLead(conn, { tenantId, subscriberId: now.subscriberId, leadId: lead.id });
       } else if (now.action === 'reopen') {
         await transitionLead({
           tenantId, leadId: lead.id, toStatus: now.toStatus, actor, db: conn, force: true, includeHidden: true,

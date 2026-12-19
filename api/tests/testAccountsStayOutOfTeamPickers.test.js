@@ -15,7 +15,7 @@ test('the team queries leave out test accounts', () => {
   assert.match(read('api/lib/teamDailyReport.js'), /is_active=1 AND is_test=0 AND deleted_at IS NULL AND UPPER\(role\)='SALES'/);
   const lists = read('api/routes/admin/stafflists.js');
   assert.match(lists, /st\.is_active=1 AND st\.is_test=0 AND st\.deleted_at IS NULL\n\s*-- «توزيع العملاء»/);
-  assert.match(lists, /is_active=1 AND is_test=0 AND deleted_at IS NULL AND UPPER\(role\) IN \('COLLECTION', 'SUPPORT'\)/);
+  assert.match(lists, /is_active=1 AND is_test=0 AND deleted_at IS NULL AND UPPER\(role\) IN \('COLLECTION', 'SALES_COLLECTION', 'SUPPORT'\)/);
 });
 
 const model = renderAdmin('admin/pages/dashboard/tabs/online-team/onlineTeamModel.ts');

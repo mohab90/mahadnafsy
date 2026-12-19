@@ -209,4 +209,16 @@ async function archiveClientOfRejectedBooking({ tenantId, subscriberId, paymentI
   return { archived: true, leadId: client.lead_id };
 }
 
-module.exports = { LEAD_STATUSES, archiveClientOfRejectedBooking, convertLeadOfPayment, markLeadPaymentSent, normalizeLeadStatus, reconvertLeadOfRestoredClient, reopenLeadOfArchivedClient, transitionLead };
+/**
+ * The one door that ties a client file to the lead it came from (subscribers.lead_id). A file already tied to a lead keeps it. Five places wrote this
+ * column each in their own words (the desk payment, the client save, the lead convert, the collection sheet, the integrity repair); the rule lives here.
+ */
+async function linkClientToLead(db, { tenantId, subscriberId, leadId, keepExisting = true }) {
+  if (!tenantId || !subscriberId || !leadId) return 0;
+  const [result] = await db.query(
+    `UPDATE subscribers SET lead_id=?, updated_at=NOW() WHERE id=? AND tenant_id=?${keepExisting ? " AND (lead_id IS NULL OR lead_id='')" : ''}`,
+    [leadId, subscriberId, tenantId]);
+  return Number(result?.affectedRows) || 0;
+}
+
+module.exports = { LEAD_STATUSES, archiveClientOfRejectedBooking, convertLeadOfPayment, linkClientToLead, markLeadPaymentSent, normalizeLeadStatus, reconvertLeadOfRestoredClient, reopenLeadOfArchivedClient, transitionLead };

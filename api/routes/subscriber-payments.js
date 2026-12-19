@@ -22,7 +22,7 @@ const { recordPaymentCompensation } = require('../lib/paymentCompensation');
 const { logPaymentAudit, postPaymentJournal, toPiastres } = require('../lib/finance');
 const { ensureFreshFx, fxStaleError } = require('../lib/fxRefresh');
 const { logLeadEvent } = require('../lib/crm');
-const { convertLeadOfPayment, markLeadPaymentSent } = require('../lib/leadState');
+const { convertLeadOfPayment, markLeadPaymentSent, linkClientToLead } = require('../lib/leadState');
 const { logClientEvent } = require('../lib/clientHistory');
 const { enqueueFinanceEvent } = require('../lib/financeOutbox');
 const { enqueueEmailSequence } = require('../lib/emailSequence');
@@ -1240,7 +1240,7 @@ async function recordPayment(req, input = {}) {
       const [[lockedLead]] = matchingLead ? await conn.query('SELECT id FROM leads WHERE id=? AND tenant_id=? AND hidden=0 FOR UPDATE', [matchingLead.id, paymentTenantId]) : [[]];
       linkedLeadId = lockedLead?.id || null;
       if (linkedLeadId) {
-        await conn.query('UPDATE subscribers SET lead_id=? WHERE id=? AND tenant_id=? AND lead_id IS NULL', [linkedLeadId, subscriber_id, paymentTenantId]);
+        await linkClientToLead(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id, leadId: linkedLeadId });
         await followClientIdentity(conn, { tenantId: paymentTenantId, subscriberId: subscriber_id });
       }
     }

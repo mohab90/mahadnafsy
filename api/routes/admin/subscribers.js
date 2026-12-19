@@ -31,7 +31,7 @@ const MISTYPED_OR_INVENTED_EMAIL = /@(gmil|gmal|gmai|gamil|gmial|gnail|gmaill|ho
 const { COURSE_COLS, mapCourse, getNextClientCode } = require('../../lib/mappers');
 const { createNotification } = require('../../lib/notification');
 const { logLeadEvent } = require('../../lib/crm');
-const { transitionLead } = require('../../lib/leadState');
+const { transitionLead, linkClientToLead } = require('../../lib/leadState');
 const { enqueueEmailSequence } = require('../../lib/emailSequence');
 const { getTenantSetting } = require('../../lib/tenantSettings');
 const {
@@ -587,12 +587,8 @@ router.post(
         );
       }
 
-      await conn.query(
-        `UPDATE subscribers
-            SET is_active=0, deleted_at=NOW(), lead_id=?, updated_at=NOW()
-          WHERE id=? AND tenant_id=?`,
-        [leadId, subscriberId, tenantId]
-      );
+      await linkClientToLead(conn, { tenantId, subscriberId, leadId, keepExisting: false });
+      await conn.query('UPDATE subscribers SET is_active=0, deleted_at=NOW(), updated_at=NOW() WHERE id=? AND tenant_id=?', [subscriberId, tenantId]);
       await logLeadEvent(
         leadId,
         'subscriber_reverted',
@@ -1077,10 +1073,7 @@ router.post('/api/admin/subscribers', requireAuth, requireAdminOrStaff, requireP
           tenantId, phone: safePhone, email: safeEmail,
         });
         if (matchedLead) {
-          await conn.query(
-            "UPDATE subscribers SET lead_id=? WHERE id=? AND tenant_id=? AND lead_id IS NULL",
-            [matchedLead.id, id, tenantId]
-          );
+          await linkClientToLead(conn, { tenantId, subscriberId: id, leadId: matchedLead.id });
           await followClientIdentity(conn, { tenantId, subscriberId: id });
           await transitionLead({
             tenantId, leadId: matchedLead.id, toStatus: 'converted', db: conn,

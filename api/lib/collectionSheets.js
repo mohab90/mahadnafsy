@@ -33,7 +33,7 @@ const { branchIdForBranch } = require('./branches');
 const { matchCourseId } = require('./courseMatch');
 const { grantCourseSelections } = require('./entitlements');
 const { findLeadByContact } = require('./leadMatching');
-const { transitionLead } = require('./leadState');
+const { transitionLead, linkClientToLead } = require('./leadState');
 const { fetchCsvFollowRedirects, isHtmlResponse } = require('./sheets');
 const { setTenantSetting } = require('./tenantSettings');
 const { setItemMoney } = require('./itemMoney');
@@ -115,7 +115,7 @@ async function createClient(conn, { tenantId, staff, kind, branch: chosenBranch,
     }
     const lead = await findLeadByContact(conn, { tenantId, phone, email });
     if (lead) {
-      await conn.query('UPDATE subscribers SET lead_id=? WHERE id=? AND tenant_id=? AND lead_id IS NULL', [lead.id, id, tenantId]);
+      await linkClientToLead(conn, { tenantId, subscriberId: id, leadId: lead.id });
       await followClientIdentity(conn, { tenantId, subscriberId: id });
       await transitionLead({
         tenantId, leadId: lead.id, toStatus: 'converted', db: conn, actor,

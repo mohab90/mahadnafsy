@@ -35,6 +35,7 @@ const {
 const { EMAIL_RE } = require('../../../lib/helpers');
 
 const { followClientIdentity } = require('../../../lib/clientIdentityCopies');
+const { linkClientToLead } = require('../../../lib/leadState');
 const { toIdentity } = require('../../../lib/phoneNumber');
 const { STOPPED_BRANCH_MESSAGE, isBranchDisabled } = require('../../../lib/enabledBranches');
 const { escapeHtml } = require('../../../lib/html');
@@ -178,10 +179,7 @@ router.post('/api/admin/leads/:id/convert', requireAuth, requireAdminOrStaff, re
         String(lead.email || '').trim(), String(lead.email || '').trim(), leadId]
     );
     if (existingSub) {
-      await conn.query(
-        'UPDATE subscribers SET lead_id=COALESCE(lead_id,?), updated_at=NOW() WHERE id=? AND tenant_id=?',
-        [leadId, existingSub.id, tenantId]
-      );
+      await linkClientToLead(conn, { tenantId, subscriberId: existingSub.id, leadId });
       await followClientIdentity(conn, { tenantId, subscriberId: existingSub.id });
       await transitionLead({
         tenantId, leadId, toStatus: 'converted', db: conn,
