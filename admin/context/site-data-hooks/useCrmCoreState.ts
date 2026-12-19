@@ -108,7 +108,8 @@ export function useCrmCoreState(
   const reloadLeads = useCallback(async (opts?: { only?: string[] }): Promise<void> => {
     // Handlers wired straight to onClick pass an event here; only a real list counts.
     const only = Array.isArray(opts?.only) ? opts.only.filter(Boolean) : null;
-    if (!only) return reloadAllLeads();
+    // A whole reload refreshes the counts too (the leads page's total and its breakdowns).
+    if (!only) { void refreshLeadStats(); return reloadAllLeads(); }
     if (!only.length || leadsRef.current.length === 0) { announceCrmChanged(); return; }
     let fresh: LeadItem[];
     try {
@@ -120,7 +121,7 @@ export function useCrmCoreState(
     leadsRef.current = next;
     setLeads(next);
     announceCrmChanged();
-  }, [leadsRef, reloadAllLeads]);
+  }, [leadsRef, reloadAllLeads, refreshLeadStats]);
 
   const reloadSubscribers = useCallback(async () => {
     // A screen that pages from the server has no list to reload (lib/crmChanged.ts staffListsWanted), and neither has a
