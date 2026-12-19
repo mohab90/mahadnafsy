@@ -1,5 +1,6 @@
 import { Monitor, Target, Users, Wallet } from 'lucide-react';
 import { useAccess } from '../../../hooks/useAccess';
+import { readsTeamReport } from '../../../lib/teamReportAccess';
 import { ReportPage, TeamReport, useReportView, type ReportView } from '../../../components/reports/ReportPage';
 import { useReportRange } from './management/reportKit';
 import OnlineLoadSection from './online-team/OnlineLoadSection';
@@ -22,7 +23,7 @@ type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
  */
 export default function OnlineTeamTab({ notify }: { notify: NotifyFn }) {
   const access = useAccess();
-  const readsReport = access.can('manage_sales_team') || access.can('view_perf_online');
+  const readsReport = readsTeamReport('online', access.can);
   // The collections, the overdue instalments and the targets are the department's money (manage_subscribers). Whoever holds only view_perf_online reads
   // the team report and «توزيع العملاء» — figures that name no client.
   const seesMoney = access.can('manage_subscribers');

@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Headphones } from 'lucide-react';
 import type { NotifyFn } from '../../../../types';
 import { useAccess } from '../../../../hooks/useAccess';
+import { readsTeamReport as readsReportOf } from '../../../../lib/teamReportAccess';
 import { ReportPage, TeamReport } from '../../../../components/reports/ReportPage';
 import { useReportRange } from '../management/reportKit';
 
@@ -16,7 +17,8 @@ const CxTeamTab = lazy(() => import('../CxTeamTab'));
  */
 export default function CxReportPage({ notify }: { notify: NotifyFn }) {
   const { can } = useAccess();
-  const readsTeamReport = can('manage_sales_team') || can('view_perf_cx');
+  // The server's one rule for /api/admin/team-hub/support (lib/teamReportAccess.ts).
+  const readsTeamReport = readsReportOf('support', can);
   const period = useReportRange();
   return (
     <ReportPage icon={Headphones} title="فريق وتقارير خدمة العملاء" subtitle="المشاكل والتذاكر وسرعة الرد وتقييم العملاء — من غير أي أرقام فلوس" accent="rose"

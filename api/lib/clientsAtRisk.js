@@ -7,16 +7,20 @@
  * two lectures or more, they still owe for the course. The same rule draws the
  * mark on the round's row (admin/lib/clientsAtRisk.ts).
  *
- * «Missed» is counted against the sessions the round's attendance was taken for —
- * the most any of its clients was marked — not the weeks since it began: on 9 Oct
- * 2026 eleven rounds running since August held four marks between them, and
- * counting weeks would have called every one of their clients absent.
+ * «Missed» is counted against the lectures the round has HELD — the weeks the desk
+ * marked «اشتغلت» (roundHeldLectures), not the weeks since it began: on 9 Oct 2026
+ * eleven rounds running since August held four marks between them, and counting
+ * weeks would have called every one of their clients absent. It was the most any
+ * client was marked until 17 Dec 2026, when one client's count carried from an
+ * earlier round read «غاب 5 من 6» for everyone else in DBT round 3019 at its first
+ * lecture (lib/daqqiLecture.js attendanceAgainstHeld).
  */
 
 const { getDaqqiAttendees } = require('./daqqiAttendees');
 const { attachAttendeeMoney } = require('./daqqiAttendeeMoney');
 const { roundsScopeSql } = require('./physicalBranches');
 const { averageOf, LOW_RATING } = require('./clientRatings');
+const { attendanceAgainstHeld, roundHeldLectures } = require('./daqqiLecture');
 
 const MISSED = 2;
 
@@ -24,7 +28,7 @@ const MISSED = 2;
 function riskOf({ latestRating = null, sessions = 0, attended = 0, owed = 0 }) {
   const reasons = [];
   if (latestRating != null && latestRating < LOW_RATING) reasons.push(`تقييمه ${latestRating}/10`);
-  const missed = Math.max(0, Number(sessions) - Number(attended));
+  const { absent: missed } = attendanceAgainstHeld(attended, sessions);
   if (missed >= MISSED) reasons.push(`غاب ${missed} محاضرات`);
   if (Number(owed) > 0) reasons.push(`عليه ${Math.round(owed).toLocaleString('en-US')} ج.م`);
   return { atRisk: reasons.length >= 2, reasons, missed };
@@ -33,15 +37,14 @@ function riskOf({ latestRating = null, sessions = 0, attended = 0, owed = 0 }) {
 async function clientsAtRisk(db, req) {
   const scope = roundsScopeSql(req, 'r');
   const [rounds] = await db.query(
-    `SELECT r.id, r.code, r.branch, c.price_egp,
+    `SELECT r.id, r.code, r.branch, r.status, r.start_date, r.current_lecture, r.postponed_weeks_json, r.held_weeks_json, c.price_egp,
             COALESCE(NULLIF(c.title_ar, ''), c.title) AS course_title
        FROM daqqi_rounds r LEFT JOIN courses c ON c.id = r.course_id AND c.tenant_id = r.tenant_id
       WHERE r.tenant_id = ? AND r.status <> 'FINISHED'${scope.sql}`, [req.tenantId, ...scope.params]);
   if (!rounds.length) return [];
   const byRound = new Map(rounds.map(round => [round.id, round]));
   const attendees = await attachAttendeeMoney(db, req.tenantId, await getDaqqiAttendees(db, req.tenantId, rounds.map(round => round.id)));
-  const sessionsOf = new Map();
-  for (const row of attendees) sessionsOf.set(row.round_id, Math.max(sessionsOf.get(row.round_id) || 0, Number(row.attended_lectures) || 0));
+  const sessionsOf = new Map(rounds.map(round => [round.id, roundHeldLectures(round)]));
   const ids = [...new Set(attendees.map(row => row.subscriber_id))];
   const latest = new Map();
   if (ids.length) {

@@ -469,8 +469,10 @@ const HUBS = {
   online: { title: 'فريق وتقارير الأونلاين والتحصيل', build: onlineHub },
   support: { title: 'فريق وتقارير خدمة العملاء', build: supportHub },
   hr: { title: 'فريق وتقارير الموارد البشرية', build: hrHub },
-  // Dokki only: the Tagamoa branch is stopped (the owner, 26 Nov 2026), so it has no live report page.
+  // Each physical branch: Tagamoa is under preparation (the owner, 26 Nov 2026), so its page is mostly empty, but it opens for whoever reads Dokki's
+  // rather than telling the owner «مش متاح لحسابك» (live test, 17 Dec 2026).
   daqqi: { title: 'فريق وتقارير الدقي', build: options => branchHub({ ...options, branch: 'DAQQI' }) },
+  tagamoa: { title: 'فريق وتقارير التجمع', build: options => branchHub({ ...options, branch: 'TAGAMOA' }) },
   marketing: { title: 'تقارير وأداء التسويق', build: marketingHub },
 };
 

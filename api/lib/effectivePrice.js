@@ -112,7 +112,8 @@ function automaticDiscounts({ type, itemId, currency, base, discounts = [], cont
     }
     const offerPrice = num(content[`offer.price.${currency}`]);
     if (offerPrice > 0 && String(content['offer.courseId'] || '') === String(itemId) && offerLive(content, now)) {
-      found.push({ price: Math.round(offerPrice), source: 'offer', percent: null, label: String(content['home.offer.title'] || ''), expiresAt: null });
+      // A typed price is a discount like any other: never below half the price (the owner's cap) — a countdown offer saved at SAR 999 took 70% off (live test, 17 Dec 2026).
+      found.push({ price: Math.max(Math.round(offerPrice), lowestPrice(base)), source: 'offer', percent: null, label: String(content['home.offer.title'] || ''), expiresAt: null });
     }
     const popupPct = percentOff(content['popup.discountPercent']);
     if (popupPct && !cleanCode(content['popup.code']) && String(content['popup.courseId'] || '') === String(itemId) && popupLive(content, now)) {

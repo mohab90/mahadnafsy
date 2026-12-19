@@ -2,6 +2,9 @@
 const logger = require('../lib/logger');
 const { fetchProviderRates, storeTenantRates, stampManualRates } = require('../lib/fxRefresh');
 const express = require('express');
+const { parseDiscountRules } = require('../lib/discountRulesInput');
+const { offerContentError } = require('../lib/offerContentInput');
+const { resolveCatalogPrice } = require('../lib/catalogPrice');
 const router = express.Router();
 
 const { pool, cacheInvalidate } = require('../lib/db');
@@ -274,6 +277,10 @@ router.put('/api/admin/settings/certificate', requireAuth, requireAdmin, async (
   }
 });
 
+// The catalogue price of the countdown offer's course, for the 50% cap on its typed prices; unknown (0) when it can't be read.
+const offerCatalogPrice = req => (courseId, currency) =>
+  resolveCatalogPrice(pool, { type: 'course', itemId: courseId, currency, tenantId: req.tenantId }).catch(() => 0);
+
 // Site Content (key-value store)
 router.get('/api/admin/content', requireAuth, requireAdminOrStaff, requirePermission('manage_content'), async (req, res) => {
   try {
@@ -304,6 +311,9 @@ router.put('/api/admin/content', requireAuth, requireAdmin, async (req, res) => 
       });
     }
 
+    const offerError = await offerContentError(existing, incoming, offerCatalogPrice(req));
+    if (offerError) return res.status(400).json({ error: offerError, code: 'DISCOUNT_OVER_CAP' });
+
     await saveContentAndBranchCatalog(req, stampManualRates(existing, incoming));
     invalidateFxCache(req.tenantId);
     cacheInvalidate('site_content');
@@ -319,6 +329,9 @@ router.put('/api/admin/content', requireAuth, requireAdmin, async (req, res) => 
 router.patch('/api/admin/content', requireAuth, requireAdmin, async (req, res) => {
   try {
     const existing = await getTenantSetting('content', { tenantId: req.tenantId, fallback: {} });
+    // The owner's 50% cap on the site offers (lib/offerContentInput.js): only values this save changes are held to it.
+    const offerError = await offerContentError(existing, req.body || {}, offerCatalogPrice(req));
+    if (offerError) return res.status(400).json({ error: offerError, code: 'DISCOUNT_OVER_CAP' });
     const merged = stampManualRates(existing, { ...existing, ...req.body });
     // A box taken off الإعدادات ← وسائل الدفع while it holds money is refused (lib/boxBalances.js assertRemovedBoxesEmpty, 25 Nov 2026).
     if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'finance.payment_methods')) {
@@ -422,7 +435,11 @@ router.get('/api/admin/discounts', requireAuth, requireAdminOrStaff, requirePerm
 
 router.put('/api/admin/discounts', requireAuth, requireAdminOrStaff, requirePermission('manage_discounts'), async (req, res) => {
   try {
-    await setTenantSetting('discounts', req.body || [], { tenantId: req.tenantId, actorId: req.user?.uid || req.user?.email });
+    // The owner's 50% cap and a whole rule (lib/discountRulesInput.js): a rule already stored over the cap stays as it was until someone changes it.
+    const stored = await getTenantSetting('discounts', { tenantId: req.tenantId, fallback: [] });
+    const parsed = parseDiscountRules(req.body, stored);
+    if (parsed.error) return res.status(parsed.error.status).json({ error: parsed.error.message, index: parsed.error.index });
+    await setTenantSetting('discounts', parsed.value, { tenantId: req.tenantId, actorId: req.user?.uid || req.user?.email });
     res.json({ ok: true });
   } catch (e) {
     logger.error('[route]', e.message);

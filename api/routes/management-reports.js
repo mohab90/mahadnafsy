@@ -6,7 +6,6 @@
 const express = require('express');
 const logger = require('../lib/logger').child({ module: 'management-reports-route' });
 const { requireAuth, requireAdmin, requireAdminOrStaff, requireAnyPermission } = require('../middleware/auth');
-const { hasPermission } = require('../constants/permissions');
 const { reportRange } = require('../lib/teamDailyReport');
 const { TEAM_REPORTS } = require('../lib/teamReports');
 const { buildManagementReport } = require('../lib/managementReport');
@@ -15,40 +14,25 @@ const { buildDailyIncomeReport, DAY_ENDS_AT_HOUR } = require('../lib/dailyIncome
 const { setTenantSetting } = require('../lib/tenantSettings');
 const { toDialable } = require('../lib/phoneNumber');
 const { cairoToday } = require('../lib/dates');
-const { canTouchBranch } = require('../lib/physicalBranches');
+const { TEAM_READERS, ANY_TEAM_READER, teamReportRefusal } = require('../lib/teamReportReaders');
 const weekly = require('../lib/weeklyBranchReport');
 const { catalog, runReport } = require('../lib/reportRunner');
 
 const router = express.Router();
-
-// Who reads a team's report: whoever manages a team, and whoever was given
-// that team's performance figures (the HR manager holds these).
-const TEAM_READERS = {
-  online: ['manage_sales_team', 'view_perf_online'],
-  support: ['manage_sales_team', 'view_perf_cx'],
-  daqqi: ['manage_sales_team', 'view_perf_daqqi'],
-  tagamoa: ['manage_sales_team', 'view_perf_daqqi'],
-};
-// A branch's own staff read their branch's team report, not the other's.
-const BRANCH_TEAMS = { daqqi: 'DAQQI', tagamoa: 'TAGAMOA' };
 
 const failed = (res, error, label) => {
   logger.error(`[${label}]`, error.message);
   res.status(500).json({ error: 'تعذر تجهيز التقرير' });
 };
 
-// requireAnyPermission carries the MFA check; the team's own list narrows it.
+// requireAnyPermission carries the MFA check; the team's own list narrows it (one rule with the team pages: lib/teamReportReaders.js).
 router.get('/api/admin/reports/teams/:team', requireAuth, requireAdminOrStaff,
-  requireAnyPermission('manage_sales_team', 'view_perf_online', 'view_perf_cx', 'view_perf_daqqi'), async (req, res) => {
+  requireAnyPermission(...ANY_TEAM_READER), async (req, res) => {
   const build = TEAM_REPORTS[req.params.team];
   if (!build) return res.status(404).json({ error: 'Unknown team' });
-  const readers = TEAM_READERS[req.params.team];
-  if (!req.isSuperAdmin && !readers.some(permission => hasPermission(req.staffRecord, permission))) {
-    return res.status(403).json({ error: `Permission denied: one of ${readers.join(', ')}` });
-  }
-  if (BRANCH_TEAMS[req.params.team] && !canTouchBranch(req, BRANCH_TEAMS[req.params.team])) {
-    return res.status(403).json({ error: 'الفرع ده مش من صلاحياتك' });
-  }
+  const refusal = teamReportRefusal(req, req.params.team);
+  if (refusal === 'branch') return res.status(403).json({ error: 'الفرع ده مش من صلاحياتك' });
+  if (refusal) return res.status(403).json({ error: `Permission denied: one of ${(TEAM_READERS[req.params.team] || []).join(', ')}` });
   try {
     res.json(await build({ tenantId: req.tenantId, ...reportRange(req.query) }));
   } catch (error) { failed(res, error, 'team-report'); }

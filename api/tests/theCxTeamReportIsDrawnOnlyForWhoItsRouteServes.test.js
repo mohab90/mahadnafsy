@@ -9,12 +9,15 @@ const assert = require('node:assert/strict');
 const { read } = require('./support/repo');
 
 test('the report is drawn for exactly the permissions its route answers', () => {
-  const route = read('api/routes/misc/teamHub.js');
-  const readers = /support:\s*\[([^\]]*)\]/.exec(route);
+  // One rule since 17 Dec 2026: the route reads lib/teamReportReaders.js, the screens admin/lib/teamReportAccess.ts.
+  const { TEAM_READERS } = require('../lib/teamReportReaders');
+  assert.match(read('api/routes/misc/teamHub.js'), /teamReportRefusal\(req, dept\)/);
+  const access = read('admin/lib/teamReportAccess.ts');
+  const readers = /support:\s*\[([^\]]*)\]/.exec(access);
   assert.ok(readers);
-  const routePermissions = readers[1].split(',').map(item => item.trim().replace(/'/g, ''));
+  assert.deepEqual(readers[1].split(',').map(item => item.trim().replace(/'/g, '')).filter(Boolean), TEAM_READERS.support);
   const page = read('admin/pages/dashboard/tabs/reports/CxReportPage.tsx');
-  for (const permission of routePermissions) assert.match(page, new RegExp(`can\\('${permission}'\\)`));
+  assert.match(page, /readsReportOf\('support', can\)/);
   assert.match(page, /readsTeamReport \? <TeamReport dept="support"/, 'the team report only for its readers; the ticket figures otherwise');
   assert.match(read('admin/pages/dashboard/GeneralDashboardTabs.tsx'), /key: 'cx_team', Component: CxReportPage/);
 });
