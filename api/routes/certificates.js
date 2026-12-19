@@ -15,7 +15,7 @@ const { getTenantSetting } = require('../lib/tenantSettings');
 const { basePriceForCurrency, certificateDue, certificateSource, certificateTypeCodes, resolveCertificatePrice } = require('../lib/certificatePricing');
 const { certificatePrices } = require('../lib/itemMoney');
 const { courseShareFor } = require('../lib/certificateCourseShare');
-const { certificateNameOf, certificatePrice, dokkiForeignPrice, freezeDokkiPrice, setCertificatePrice, setCertificatePriorPaid, syncCertificateRequest } = require('../lib/certificatePayments');
+const { certificateFeeCovered, certificateFeeLeft, certificateNameOf, certificatePrice, dokkiForeignPrice, freezeDokkiPrice, setCertificatePrice, setCertificatePriorPaid, syncCertificateRequest } = require('../lib/certificatePayments');
 const { trackOfCourse, trackRequestOf } = require('../lib/trackCertificates');
 const { withFreshCode } = require('../lib/certificateCodes');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
@@ -100,8 +100,8 @@ function collectionPartyOf(row) {
 // payment, a part of it included, used to count as paid in full.
 const priceDue = (request, systemPrice, own = 0) => (Number(own) > 0 ? Number(own) : Number(systemPrice) > 0 ? Number(systemPrice) : Number(request.price) || 0);
 const fullyPaid = (request, systemPrice, own = 0) => {
-  const due = priceDue(request, systemPrice, own);
-  return due > 0 && Number(request.paid_amount) >= due;
+  // a currency rounding leftover of at most one unit does not hold a certificate back (lib/certificatePayments.js certificateFeeCovered)
+  return certificateFeeCovered(Number(request.paid_amount) || 0, priceDue(request, systemPrice, own));
 };
 
 // ── The review of certificate prices and what was paid on them ───────────────
@@ -681,10 +681,10 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         paid,
         pending: Number(row.pending_amount) || 0,
         priorPaid: Number(row.prior_amount) || 0,
-        remaining: due > 0 ? Math.max(0, due - paid) : null,
-        complete: due > 0 && paid >= due,
-        // The certificate's own fee, apart from the course: ✓ when the whole of it is in.
-        feePaid: due > 0 && paid >= due,
+        remaining: due > 0 ? Math.max(0, certificateFeeLeft(paid, due)) : null,
+        complete: certificateFeeCovered(paid, due),
+        // The certificate's own fee, apart from the course: ✓ when the whole of it is in (a rounding leftover of one unit aside).
+        feePaid: certificateFeeCovered(paid, due),
         // The course's share: { met, percent, paid, price } (null beyond the newest 300, or when the request has no course to measure).
         coursePaid: shares.has(String(row.id)) && shares.get(String(row.id)).known ? shares.get(String(row.id)) : null,
         // The name the certificate will carry when none was typed: the client's, if it is three names or more.
@@ -1159,7 +1159,7 @@ router.patch('/api/admin/certificate-requests/:id',
     // was paid in full when it got there: a later rise in the price list must
     // not lock its delivery steps — or a note saved on it.
     const paidAtItsPrice = POST_PAYMENT_STATUSES.has(currentStatus)
-      && Number(request.price) > 0 && Number(request.paid_amount) >= Number(request.price);
+      && certificateFeeCovered(Number(request.paid_amount) || 0, Number(request.price) || 0);
     if (POST_PAYMENT_STATUSES.has(normalizedStatus) && !paidAtItsPrice && !fullyPaid(request, systemPrice, agreedPrice)) {
         await conn.rollback();
         conn.release();

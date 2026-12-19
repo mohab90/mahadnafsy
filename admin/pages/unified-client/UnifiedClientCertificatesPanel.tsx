@@ -172,7 +172,9 @@ export function UnifiedClientCertificatesPanel({
         <>
           <p className="font-bold text-gray-700 text-sm mt-4">الشهادات الإضافية ({extraRequests.length})</p>
           {extraRequests.map((request) => {
-            const remaining = (request.price || 0) - (request.paidAmount || 0);
+            // A currency rounding leftover of one unit or less is not owed (api/lib/certificatePayments.js certificateFeeCovered): 579 of 580 reads paid.
+            const short = (request.price || 0) - (request.paidAmount || 0);
+            const remaining = short <= 1 ? 0 : short;
             return (
               <div key={request.id} className={`border rounded-xl p-4 ${extraStatusClass(request.status)}`}>
                 <div className="flex justify-between items-start gap-2">

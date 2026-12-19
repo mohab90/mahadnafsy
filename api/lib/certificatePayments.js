@@ -289,6 +289,16 @@ function certificateNameOf(clientName) {
  * What was paid before the system (prior_paid, 1 Dec 2026) is added to the payments and never dropped; a request whose old money is not in the column yet gets it here,
  * so a void or a refund of a payment takes only that payment off. `priorPaid` sets it (setCertificatePriorPaid); `takenBack` is a payment returned to review.
  */
+/**
+ * A currency rounding leftover is not money owed (18 Dec 2026 live test: an online Saudi client's certificate stood at 579 of 580 SAR for good, and «الشهادة بتتحرك
+ * بعد ما رسومها تتدفع كاملة» kept it from moving). Up to one unit of the currency short of the fee counts as the fee paid; anything more is still owed.
+ */
+const CERT_ROUNDING_TOLERANCE = 1;
+/** Is a certificate's fee paid: `paid` covers `due`, a leftover of at most CERT_ROUNDING_TOLERANCE aside. */
+const certificateFeeCovered = (paid, due) => Number(due) > 0 && Number(paid) + CERT_ROUNDING_TOLERANCE + 0.0001 >= Number(due);
+/** What is left on a certificate's fee: nothing once it is covered (a rounding leftover is not shown as owed). */
+const certificateFeeLeft = (paid, due) => (Number(due) > 0 ? (certificateFeeCovered(paid, due) ? 0 : Math.round((Number(due) - Number(paid)) * 100) / 100) : null);
+
 async function syncCertificateRequest(db, tenantId, requestId, { takeBackUnpaid = false, priorPaid = null, takenBack = 0 } = {}) {
   const id = String(requestId || '').trim();
   if (!id) return null;
@@ -313,7 +323,7 @@ async function syncCertificateRequest(db, tenantId, requestId, { takeBackUnpaid 
   // (the owner: «المسؤول يتحاسب»).
   const steppedBack = takeBackUnpaid && ['NOT_SENT', 'IN_PROGRESS'].includes(request.status) && due > 0 && paid < due;
   const movable = steppedBack || ['PENDING', 'PRICED', 'PAID'].includes(request.status);
-  const status = !movable ? request.status : (due > 0 && paid >= due ? 'PAID' : (request.status === 'PENDING' && paid === 0 ? 'PENDING' : 'PRICED'));
+  const status = !movable ? request.status : (certificateFeeCovered(paid, due) ? 'PAID' : (request.status === 'PENDING' && paid === 0 ? 'PENDING' : 'PRICED'));
   const changed = Math.abs(paid - (Number(request.paid_amount) || 0)) > 0.001 || Math.abs(prior - Number(request.prior_paid)) > 0.001 || status !== request.status;
   if (changed) await db.query('UPDATE certificate_requests SET paid_amount=?, prior_paid=?, status=? WHERE id=? AND tenant_id=?', [paid, prior, status, id, tenantId]);
   return { id, changed, paid, status };
@@ -339,4 +349,4 @@ async function setCertificatePriorPaid(db, { tenantId, requestId, amount, actor 
   return result;
 }
 
-module.exports = { applyCertificatePayment, assertCertificateOrderStillOwed, certificateAsk, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, dokkiForeignPrice, freezeDokkiPrice, payCertificateOrder, setCertificatePriorPaid, setCertificatePrice, syncCertificateRequest };
+module.exports = { CERT_ROUNDING_TOLERANCE, certificateFeeCovered, certificateFeeLeft, applyCertificatePayment, assertCertificateOrderStillOwed, certificateAsk, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, dokkiForeignPrice, freezeDokkiPrice, payCertificateOrder, setCertificatePriorPaid, setCertificatePrice, syncCertificateRequest };
