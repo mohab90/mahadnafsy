@@ -248,3 +248,7 @@ export function certificateExportRow(row: CertRow, typeLabel: string): Record<st
     personalPhoto: row.personalPhotoUrl || '', idPhoto: row.idPhotoUrl || '', qualificationPhoto: row.qualificationPhotoUrl || '',
   };
 }
+
+/** How many requests the server's counts hold, by status: the pay_* keys split the waiting statuses by their payment and are left out (they are not more requests). */
+export const statusTotal = (counts: Record<string, number>): number =>
+  Object.entries(counts).filter(([key]) => !key.startsWith('pay_')).reduce((sum, [, n]) => sum + (Number(n) || 0), 0);

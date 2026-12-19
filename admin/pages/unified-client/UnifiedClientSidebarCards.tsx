@@ -9,6 +9,7 @@ import { moneyItemsOf, moneyLineTitle } from '../../lib/agreedPrice';
 import { branchLabels, clientStanding, normBranchKey, statusLabels } from './constants';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { CertificateItem } from './CertificateItem';
+import { clientCertificateCount } from './clientDerived';
 import { toDialable } from '../../../shared/links/whatsappLink';
 import { normalizeInterestLevel } from '../dashboard/tabs/leadUtils';
 import { CAIRO_TIME_ZONE, cairoDay } from '../../../shared/cairoDate';
@@ -257,7 +258,7 @@ export function UnifiedClientSidebarCertificatesCard({
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
       <p className="text-xs font-extrabold text-gray-700 flex items-center gap-1.5 mb-3">
         <Award size={13} className="text-amber-500" /> {'\u0627\u0644\u0634\u0647\u0627\u062f\u0627\u062a'}
-        <span className="mr-auto text-[10px] font-normal text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full">{certificates.length + extraRequests.filter(r => r.status === 'issued').length}</span>
+        <span className="mr-auto text-[10px] font-normal text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full">{clientCertificateCount(certificates, extraRequests)}</span>
       </p>
       <div className="space-y-1.5">
         {certificates.map(cert => {

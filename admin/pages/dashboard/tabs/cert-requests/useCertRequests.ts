@@ -5,7 +5,7 @@ import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { useRememberedPage, useRememberedState } from '../../../../lib/rememberedState';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import {
-  branchesOf, countOfStatuses, draftOf, editResultText, requestQuery, STATUS_META,
+  branchesOf, countOfStatuses, draftOf, editResultText, requestQuery, STATUS_META, statusTotal,
   type CertRequestsReply, type CertRow, type CertStatus, type CertTab, type EditDraft, type FinishedFilter, type PayState,
 } from './certRequestModel';
 
@@ -38,6 +38,8 @@ export function useCertRequests({ notify, tab, onMoved, certSearch, certTypeFilt
   // Fifty a page, from the server (18 Nov 2026): it filters, searches and counts over everything.
   const [paging, setPaging] = useState({ total: 0, pages: 1, otherEraCount: 0 });
   const [serverCounts, setServerCounts] = useState<Record<string, number>>({});
+  // Nothing is counted before the server's first answer: the heading read «0 طلب» and the status filter «(0)» until the list came (18 Dec 2026 live test).
+  const [loaded, setLoaded] = useState(false);
   const [serverOwners, setServerOwners] = useState<string[]>([]);
   const [serverBranches, setServerBranches] = useState<string[]>([]);
   const [searchText, setSearchText] = useState(() => certSearch.trim());
@@ -54,6 +56,7 @@ export function useCertRequests({ notify, tab, onMoved, certSearch, certTypeFilt
       setServerCounts(reply.counts); setServerOwners(reply.owners); setServerBranches(reply.branches);
       setFinished(reply.finished || { fee: 0, both: 0 });
       setTypeCounts(reply.typeCounts || {});
+      setLoaded(true);
     } catch (error) {
       notify('error', error instanceof Error ? `تعذر تحميل الشهادات: ${error.message}` : 'تعذر تحميل الشهادات');
     } finally { setLoading(false); }
@@ -106,14 +109,16 @@ export function useCertRequests({ notify, tab, onMoved, certSearch, certTypeFilt
 
   const branches = useMemo(() => branchesOf(serverBranches), [serverBranches]);
   const countOf = (match: CertStatus[], payState?: PayState) => countOfStatuses(serverCounts, match, payState);
-  const everything = Object.values(serverCounts).reduce((sum, n) => sum + n, 0);
+  // «كل الحالات» is the requests of the tab by status: the server's counts also carry the payment states of the waiting ones (pay_*), which are a split of
+  // PENDING/PRICED, not more requests — summed in, the filter read 315 beside the tab's 203 (18 Dec 2026 live test).
+  const everything = loaded ? statusTotal(serverCounts) : null;
   const startEdit = (row: CertRow) => setEditing({ row, draft: draftOf(row) });
   const clearFilters = () => { setBranchFilter(''); setOwnerFilter(''); setDoneFilter(''); };
 
   return {
     rows, loading, busyId, page, setPage, paging, load,
     branchFilter, setBranchFilter, ownerFilter, setOwnerFilter, doneFilter, setDoneFilter, finished, clearFilters,
-    owners: serverOwners, branches, countOf, everything, typeCounts,
+    owners: serverOwners, branches, countOf, everything, typeCounts, loaded,
     editing, setEditing, startEdit, saveEdit, changeStatus, remove,
   };
 }

@@ -4,6 +4,7 @@ import { Award, Ban, Download, Eye, PencilLine, Printer, RotateCcw, Trash2 } fro
 import { CertDataModal, type CertDataRow } from '../dashboard/tabs/CertDataModal';
 import { CertificateItem, CertificatePending } from './CertificateItem';
 import { CertificatePriorPaid } from './CertificatePriorPaid';
+import { clientCertificateCount } from './clientDerived';
 import type { Course, ExtraCertificateRequest, SubscriberCertificate, SubscriberItem } from '../../types';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { cairoStamp } from '../../../shared/cairoDate';
@@ -99,7 +100,7 @@ export function UnifiedClientCertificatesPanel({
           <Award size={14} className="text-amber-500" /> الشهادات
         </h3>
         <span className="text-[11px] font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-          {certificates.length + extraRequests.length}
+          {clientCertificateCount(certificates, extraRequests)}
         </span>
       </div>
 

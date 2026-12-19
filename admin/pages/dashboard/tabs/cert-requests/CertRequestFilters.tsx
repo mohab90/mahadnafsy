@@ -11,7 +11,7 @@ type Props = {
   search: string; onSearch: (value: string) => void;
   /** 'all', or several type keys joined with commas (certRequestModel.ts typesOfFilter); typeCounts are the server's, per lower-case key. */
   type: string; onType: (value: string) => void; types: Array<{ key: string; label: string }>; typeCounts?: Record<string, number>;
-  status: string; onStatus: (value: string) => void; everything: number; countOf: (match: CertStatus[], payState?: PayState) => number;
+  status: string; onStatus: (value: string) => void; everything: number | null; countOf: (match: CertStatus[], payState?: PayState) => number;
   /** The statuses this tab offers (none: the filter is not drawn). */
   statusFilters: Array<{ key: string; label: string; match: CertStatus[]; payState?: PayState }>;
   branch: string; onBranch: (value: string) => void; branches: string[];
@@ -35,8 +35,8 @@ export function CertRequestFilters(p: Props) {
           options={p.types.map(({ key, label }) => ({ value: key, label: `${label} (${(p.typeCounts?.[key.toLowerCase()] ?? 0).toLocaleString('ar-EG-u-nu-latn')})` }))} />
       </div>
       {p.statusFilters.length > 0 && <select value={p.status} onChange={e => p.onStatus(e.target.value)} className={select} aria-label="الحالة">
-        <option value="all">كل الحالات ({p.everything})</option>
-        {p.statusFilters.map(item => <option key={item.key} value={item.key}>{item.label} ({p.countOf(item.match, item.payState)})</option>)}
+        <option value="all">كل الحالات ({p.everything ?? '…'})</option>
+        {p.statusFilters.map(item => <option key={item.key} value={item.key}>{item.label} ({p.everything == null ? '…' : p.countOf(item.match, item.payState)})</option>)}
       </select>}
       <select value={p.branch} onChange={e => p.onBranch(e.target.value)} className={select} aria-label="الفرع">
         <option value="">كل الفروع</option>
