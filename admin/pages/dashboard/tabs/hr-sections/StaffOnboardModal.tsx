@@ -1,3 +1,4 @@
+import { expandGrid, gridToSave, toggleKey } from '../../../../constants/finePermissions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, EyeOff, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
@@ -76,7 +77,7 @@ export default function StaffOnboardModal({
   // What the chosen role grants by default — shown so the desk can see the
   // consequence of the role before overriding anything.
   const rolePerms = useMemo<string[]>(
-    () => getDefaultPermsArray(form.role.toLowerCase()) as string[],
+    () => expandGrid(getDefaultPermsArray(form.role.toLowerCase()) as string[]),
     [form.role],
   );
   const effectivePerms = form.permissions ?? rolePerms;
@@ -94,7 +95,7 @@ export default function StaffOnboardModal({
 
   const togglePerm = (perm: string) => {
     const base = form.permissions ?? rolePerms;
-    set('permissions', base.includes(perm) ? base.filter(p => p !== perm) : [...base, perm]);
+    set('permissions', toggleKey(base, perm));
   };
 
   const submit = async () => {
@@ -103,7 +104,7 @@ export default function StaffOnboardModal({
     if (form.password && form.password.length < 8) { notify('error', 'كلمة المرور 8 أحرف على الأقل'); return; }
     setBusy(true);
     try {
-      await onSubmit({ ...form, email: form.email.trim().toLowerCase(), name: form.name.trim() });
+      await onSubmit({ ...form, permissions: form.permissions && gridToSave(form.permissions), email: form.email.trim().toLowerCase(), name: form.name.trim() });
     } finally { setBusy(false); }
   };
 

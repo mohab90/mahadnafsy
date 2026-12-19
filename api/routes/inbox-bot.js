@@ -29,13 +29,13 @@ async function aiStatus(tenantId) {
   return config ? { configured: true, provider: config.provider, model: config.model } : { configured: false };
 }
 
-router.get('/api/admin/inbox-bot', ...guard, async (req, res) => {
+router.get('/api/admin/inbox-bot', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox_bot'), async (req, res) => {
   try {
     res.json({ settings: await loadSettings(req.tenantId), ai: await aiStatus(req.tenantId) });
   } catch (error) { fail(res, error, '[inbox-bot get]'); }
 });
 
-router.put('/api/admin/inbox-bot', ...guard, async (req, res) => {
+router.put('/api/admin/inbox-bot', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox_bot'), async (req, res) => {
   try {
     const settings = await saveSettings(req.tenantId, req.body?.settings || req.body || {});
     res.json({ ok: true, settings });
@@ -47,7 +47,7 @@ router.put('/api/admin/inbox-bot', ...guard, async (req, res) => {
  * The answer the bot would give, with the settings on screen (saved or not).
  * Nothing is sent.
  */
-router.post('/api/admin/inbox-bot/test', ...guard, bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/inbox-bot/test', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox_bot'), bulkOperationLimiter, async (req, res) => {
   try {
     const settings = normalizeSettings({ ...(req.body?.settings || await loadSettings(req.tenantId)), enabled: true });
     const messages = (Array.isArray(req.body?.messages) ? req.body.messages : [])
@@ -68,7 +68,7 @@ router.post('/api/admin/inbox-bot/test', ...guard, bulkOperationLimiter, async (
 });
 
 /** What the bot reads before it answers, with the settings on screen. */
-router.post('/api/admin/inbox-bot/knowledge', ...guard, async (req, res) => {
+router.post('/api/admin/inbox-bot/knowledge', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox_bot'), async (req, res) => {
   try {
     const settings = normalizeSettings(req.body?.settings || await loadSettings(req.tenantId));
     const knowledge = await buildKnowledge(req.tenantId, settings);

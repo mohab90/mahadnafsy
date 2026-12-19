@@ -33,7 +33,7 @@ async function call(method, path, { actor, params = {}, body = {}, from = router
   return res;
 }
 const calculate = (body = {}) => call('post', '/api/admin/hr/payroll/calculate', { actor: 'hr-calc', body: { month: MONTH, year: YEAR, ...body } });
-const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true, forceReason: 'اختبار' } : {}) } });
+const setStatus = (actor, runId, status) => call('put', '/api/admin/hr/payroll/:runId/status', { actor, params: { runId }, body: { status, checksSeen: true, ...(status === 'PAID' ? { box: 'خزنة الاختبار', currency: 'EGP', force: true, forceReason: 'اختبار' } : {}) } });
 const line = (res, id) => res.body.items.find(entry => entry.staff_id === id);
 const fee = async () => (await pool.query("SELECT status, payroll_run_id FROM instructor_fees WHERE id='if-1'"))[0][0];
 
@@ -199,8 +199,8 @@ test('overriding a deduction on a line brings the statutory split with it, is no
   const unseen = await setStatus('fin-approve', run.body.run.id, 'APPROVED');
   assert.equal(unseen.body.code, 'PAYROLL_MANUAL_OVERRIDES', JSON.stringify(unseen.body));
   assert.match(unseen.body.error, /تسوية/);
-  assert.equal((await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'hr-x', params: { runId: run.body.run.id }, body: { status: 'APPROVED', overridesSeen: true } })).body.code, 'PAYROLL_SOD');
-  assert.equal((await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'fin-approve', params: { runId: run.body.run.id }, body: { status: 'APPROVED', overridesSeen: true } })).statusCode, 200);
+  assert.equal((await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'hr-x', params: { runId: run.body.run.id }, body: { status: 'APPROVED', checksSeen: true, overridesSeen: true } })).body.code, 'PAYROLL_SOD');
+  assert.equal((await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'fin-approve', params: { runId: run.body.run.id }, body: { status: 'APPROVED', checksSeen: true, overridesSeen: true } })).statusCode, 200);
   assert.equal((await override(e, { other_deductions: 0, deductions_note: 'x' })).statusCode, 409, 'an approved run is not edited');
 });
 

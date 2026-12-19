@@ -13,8 +13,8 @@
  * already locked `order` (and `transfer`, if linking one) with FOR UPDATE and
  * called assertWritable(). Returns { paymentId }.
  */
+const { insertPayment } = require('./paymentRows');
 const { uuidv4 } = require('./id');
-const { stampPaymentNumber } = require('./receiptNumbers');
 const { logPaymentAudit, postPaymentJournal } = require('./finance');
 const { ensureSubscriberForOrder } = require('./subscriberProvisioning');
 const { convertLeadOfPayment } = require('./leadState');
@@ -91,21 +91,29 @@ async function confirmOrderPayment({ order, transfer, linkedTransferId, tenantId
     tenantId, subscriberId: sub?.id || null, paymentType: payType, settledEntry,
     courseId: orderType === 'course' ? order.item_id : null, bundleId: orderType === 'bundle' ? order.item_id : null,
   });
-  await conn.query(
-    `INSERT INTO payments
-       (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
-        transaction_id, is_installment, course_expected, note, date, status, staff_id, staff_name,
-        source, item_title, branch, branch_id, tenant_id, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'paid',?,?,?,?,?,?,?,NOW())`,
-    [payId, sub?.id || null, orderType === 'course' ? order.item_id : null, orderType === 'bundle' ? order.item_id : null,
-     order.amount, order.currency || 'EGP', payType, paymentMethod,
-     paymentRef, plan.installment || settledEntry ? 1 : 0, settledEntry ? settledEntry.courseExpected : plan.expected,
-     `${settledEntry ? `${planEntryNote(settledEntry, planEntry.index)} — ` : ''}تأكيد يدوي من لوحة الطلبات${transfer ? ' — مربوط بتحويل ' + transfer.id : ''}`,
-     paidDay, staffId || null, staffName || actor,
-     'manual_admin_confirm', order.item_title, sub?.branch || 'ONLINE_EGYPT', sub?.branch_id || branchIdForBranch(sub?.branch || 'ONLINE_EGYPT'),
-     tenantId]
-  );
-  await stampPaymentNumber(conn, { tenantId, paymentId: payId, amount: order.amount });
+  await insertPayment(conn, {
+    id: payId,
+    subscriber_id: sub?.id || null,
+    course_id: orderType === 'course' ? order.item_id : null,
+    bundle_id: orderType === 'bundle' ? order.item_id : null,
+    amount: order.amount,
+    currency: order.currency || 'EGP',
+    payment_type: payType,
+    payment_method: paymentMethod,
+    transaction_id: paymentRef,
+    is_installment: plan.installment || settledEntry ? 1 : 0,
+    course_expected: settledEntry ? settledEntry.courseExpected : plan.expected,
+    note: `${settledEntry ? `${planEntryNote(settledEntry, planEntry.index)} — ` : ''}تأكيد يدوي من لوحة الطلبات${transfer ? ' — مربوط بتحويل ' + transfer.id : ''}`,
+    date: paidDay,
+    status: 'paid',
+    staff_id: staffId || null,
+    staff_name: staffName || actor,
+    source: 'manual_admin_confirm',
+    item_title: order.item_title,
+    branch: sub?.branch || 'ONLINE_EGYPT',
+    branch_id: sub?.branch_id || branchIdForBranch(sub?.branch || 'ONLINE_EGYPT'),
+    tenant_id: tenantId,
+  });
   await plansFollow({ id: payId, amount: Number(order.amount) || 0, currency: order.currency || 'EGP', day: paidDay });
   const journalId = await postPaymentJournal({
     paymentId: payId, amount: order.amount, currency: order.currency || 'EGP',

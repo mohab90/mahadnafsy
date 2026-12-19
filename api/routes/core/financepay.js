@@ -511,7 +511,7 @@ router.put('/api/admin/incoming-transfers/:id', requireAuth, requireAdminOrStaff
     res.status(statusCode).json({ error: statusCode < 500 ? error.message : 'Internal server error', code: error.code });
   } finally { conn.release(); }
 });
-router.delete('/api/admin/incoming-transfers/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.delete('/api/admin/incoming-transfers/:id', requireAuth, requireAdminOrStaff, requirePermission('import_transfers'), async (req, res) => {
   if (!managesTransfers(req)) return res.status(403).json({ error: 'حذف التحويلات للمديرين', code: 'MANAGERS_ONLY' });
   const conn = await pool.getConnection();
   try {
@@ -529,7 +529,7 @@ router.delete('/api/admin/incoming-transfers/:id', requireAuth, requireAdminOrSt
 });
 
 // «رفع ملف التحويلات»: the accounts team's sheet, read on the screen (shared/transferSheet.ts).
-router.post('/api/admin/incoming-transfers/import', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/incoming-transfers/import', requireAuth, requireAdminOrStaff, requirePermission('import_transfers'), async (req, res) => {
   try {
     if (!req.isSuperAdmin && isCollectionJob(req.staffRecord?.role)) {
       return res.status(403).json({ error: 'تسجيل التحويلات الواردة شغل المسئول' });
@@ -568,7 +568,7 @@ router.get('/api/admin/incoming-transfers/accounts', requireAuth, requireAdminOr
   }
 });
 
-router.post('/api/admin/incoming-transfers/merge-accounts', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/incoming-transfers/merge-accounts', requireAuth, requireAdminOrStaff, requirePermission('import_transfers'), async (req, res) => {
   if (!managesTransfers(req)) return res.status(403).json({ error: 'دمج الحسابات للمديرين', code: 'MANAGERS_ONLY' });
   const conn = await pool.getConnection();
   try {

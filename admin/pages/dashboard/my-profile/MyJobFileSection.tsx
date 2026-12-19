@@ -158,6 +158,11 @@ export function MyJobFileSection({ hr, disciplinary, setDisciplinary, notify }: 
                 </div>
                 {record.description && <p className="mt-2 whitespace-pre-wrap text-gray-700">{record.description}</p>}
                 {record.action_taken && <p className="mt-2 text-xs text-gray-600">الإجراء: {record.action_taken}</p>}
+                {record.deduction_status && record.deduction_status !== 'REJECTED' && (
+                  <p className="mt-2 text-xs font-bold text-red-700">
+                    خصم {egp(Number(record.deduction_amount))} من مرتب {record.deduction_month}/{record.deduction_year}{record.deduction_status === 'PENDING' ? ' — لسه مستني الاعتماد' : ''}
+                  </p>
+                )}
                 {record.appeal_note && <p className="mt-2 rounded-lg bg-blue-50 p-2 text-xs text-blue-800">تظلمي: {record.appeal_note}</p>}
                 {['open', 'acknowledged'].includes(record.status) && (
                   <div className="mt-3 space-y-2">

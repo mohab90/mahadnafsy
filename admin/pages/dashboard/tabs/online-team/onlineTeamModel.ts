@@ -121,7 +121,7 @@ export function targetsFromRows(rows: Array<Record<string, unknown>>, roleOf: (s
   const next: StaffTargets = {};
   rows.forEach(row => {
     const staffId = String(row.staffId || '');
-    next[staffId] = Number(roleOf(staffId) === 'collection' ? row.revenueTarget : row.leadsTarget) || 0;
+    next[staffId] = Number(isCollectionJob(roleOf(staffId)) ? row.revenueTarget : row.leadsTarget) || 0;
   });
   return next;
 }
@@ -151,4 +151,5 @@ export function settleTargetSaves(pending: TargetSave[], results: PromiseSettled
 export const progressTone = (progress: number): 'done' | 'ok' | 'behind' => (progress >= 100 ? 'done' : progress >= 60 ? 'ok' : 'behind');
 
 /** The medal of a rank, from the first; after the third, the number. */
-export const medal = (i: number): string => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`);
+export const medal = (i: number): string => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`);import { isCollectionJob } from '../../../../constants/permissions';
+

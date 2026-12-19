@@ -1,4 +1,5 @@
 'use strict';
+const { attendanceWriter } = require('./attendanceDays');
 
 // The institute's official holidays (13 Dec 2026, the owner, decision 4): «احنا الاجازات الجمعه فقط من كل أسبوع ٣ أيام عيد الفطر ٤ أيام عيد الاضحي يوم شم النسيم
 // أول يوم رمضان فقط كدا». Friday is the HR policy's weekly day off. These four move with the calendar: HR enters each year's first day (migration 486), and the
@@ -47,13 +48,7 @@ async function holidayDays(db, { tenantId, from, to }) {
  * a leave, a punch, stay as they are.
  */
 async function clearHolidayAbsences(db, { tenantId, days, staffIds = null }) {
-  if (!days.length || (staffIds && !staffIds.length)) return 0;
-  const [result] = await db.query(
-    `DELETE FROM attendance_logs
-      WHERE tenant_id=? AND date IN (?) AND status='ABSENT' AND leave_id IS NULL AND check_in IS NULL AND check_out IS NULL
-        AND source IN ('AUTO_ABSENCE', 'FINGERPRINT_IMPORT')${staffIds ? ' AND staff_id IN (?)' : ''}`,
-    staffIds ? [tenantId, days, staffIds] : [tenantId, days]);
-  return result.affectedRows || 0;
+  return attendanceWriter(db, tenantId).clearUntypedAbsences({ days, staffIds });
 }
 
 async function addHoliday(db, { tenantId, kind, firstDay, actor = null }) {

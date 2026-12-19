@@ -39,7 +39,7 @@ test('the audit asks about the scope a row actually resolves to', () => {
   assert.equal(resolveDataScope({ role: 'hr' }, { fallback: 'none' }), 'none');
   assert.equal(resolveDataScope({ role: 'hr', data_scope: 'all' }, { fallback: 'none' }), 'all');
   // A permission list on the row beats the role's, and the audit compares the two.
-  assert.deepEqual(resolvePermissions({ role: 'hr', permissions_json: '["view_leads"]' }), ['view_leads']);
+  assert.deepEqual(resolvePermissions({ role: 'hr', permissions_json: '["view_leads","no:view_lead_reports"]' }).filter(key => !key.startsWith('no:')), ['view_leads', 'view_registrations', 'view_sales_schedule']);
   
   
   // Read-only, like every other tool that touches a live database here.

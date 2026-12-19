@@ -1,11 +1,13 @@
 'use strict';
 // Accounts made by staff: staff logins, client accounts, bulk creation.
 // One part of routes/auth.js, which puts the parts back together in order.
+const { insertPayment } = require('../../lib/paymentRows');
+const { paymentDateRefusal } = require('../../lib/paymentDateWindow');
+const { RuleRefusal } = require('../../lib/ruleRefusal');
 const { signerName } = require('../../lib/staffNames');
 const { canEditClientIdentity } = require('../../lib/clientIdentityRight');
 const { fillClientPhone } = require('../../lib/clientIdentityCopies');
 const { assertBranchCurrency } = require('../../lib/branchCurrency');
-const { stampPaymentNumber } = require('../../lib/receiptNumbers');
 const { Router } = require('express');
 const {
   logger,
@@ -59,13 +61,13 @@ const router = Router();
 // manage_staff, or a branch manager opening an account for a job of their branch
 // (lib/branchHr.js, 9 Oct 2026).
 const staffAccountCreator = (req, res, next) => {
-  if (req.isSuperAdmin || hasPermission(req.staffRecord, 'manage_staff')) return next();
+  if (req.isSuperAdmin || hasPermission(req.staffRecord, 'create_staff_logins')) return next();
   const reach = hrReach(req, 'manage');
   const asked = String(req.body?.role || '').toUpperCase();
   if (reach && !reach.all && reach.newRoles.includes(asked) && !req.body?.staffId) { req.branchAccountReach = reach; return next(); }
   return res.status(403).json({ error: 'Insufficient permissions', required: 'manage_staff' });
 };
-router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requireAnyPermission('manage_staff', 'branch_hr'), staffAccountCreator,
+router.post('/api/admin/staff-account', requireAuth, requireAdminOrStaff, requireAnyPermission('create_staff_logins', 'branch_hr'), staffAccountCreator,
   validateBody({
     email:    v => isEmail(v)            || 'Email address is invalid',
     password: v => isString(v, 200) && (v || '').length >= 8 || 'Password must be at least 8 characters',
@@ -554,6 +556,9 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
       }
       const paymentId = uuidv4();
       const paymentDate = firstPayment.date || cairoToday();
+      // The days a desk may date a payment on, as everywhere else (lib/paymentDateWindow.js): this door took any day.
+      const dateRefusal = paymentDateRefusal(paymentDate, { req, today: cairoToday() });
+      if (dateRefusal) throw new RuleRefusal(dateRefusal, 400);
       const courseExpected = firstPayment.courseExpected === undefined || firstPayment.courseExpected === null
         ? null : Number(firstPayment.courseExpected);
       const currency = ['EGP', 'SAR', 'USD'].includes(firstPayment.currency) ? firstPayment.currency : 'EGP';
@@ -565,18 +570,28 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
       firstPaymentId = paymentId;
       await assertWritable(paymentDate, conn, tenantId);
       await require('../../lib/transactionReference').assertReferenceFree(conn, { tenantId, reference: firstPayment.transactionId });
-      await conn.execute(
-        `INSERT INTO payments
-           (id, subscriber_id, course_id, bundle_id, amount, currency, payment_type, payment_method,
-             transaction_id, is_installment, date, note, status, source, staff_id, staff_name,
-             tenant_id, branch, branch_id, course_expected)
-         VALUES (?, ?, ?, ?, ?, ?, 'COURSE', ?, ?, 0, ?, ?, ?, 'staff', ?, ?, ?, ?, ?, ?)`,
-        [paymentId, paySub.id, paymentCourseId, paymentBundleId, amount, currency,
-         paymentMethod, require('../../lib/transactionReference').cleanReference(firstPayment.transactionId), paymentDate,
-         firstPayment.note ? String(firstPayment.note).slice(0, 2000) : null, firstPaymentStatus, req.staffRecord?.id || null,
-         signerName(req), tenantId, paymentBranch, paymentBranchId, courseExpected]
-      );
-      await stampPaymentNumber(conn, { tenantId, paymentId: paymentId, amount: amount });
+      await insertPayment(conn, {
+        id: paymentId,
+        subscriber_id: paySub.id,
+        course_id: paymentCourseId,
+        bundle_id: paymentBundleId,
+        amount,
+        currency,
+        payment_type: 'COURSE',
+        payment_method: paymentMethod,
+        transaction_id: require('../../lib/transactionReference').cleanReference(firstPayment.transactionId),
+        is_installment: 0,
+        date: paymentDate,
+        note: firstPayment.note ? String(firstPayment.note).slice(0, 2000) : null,
+        status: firstPaymentStatus,
+        source: 'staff',
+        staff_id: req.staffRecord?.id || null,
+        staff_name: signerName(req),
+        tenant_id: tenantId,
+        branch: paymentBranch,
+        branch_id: paymentBranchId,
+        course_expected: courseExpected,
+      });
       if (firstPaymentStatus === 'paid') {
         const journalId = await postPaymentJournal({
           paymentId, amount, currency, payType: 'COURSE',
@@ -679,6 +694,7 @@ router.post('/api/admin/create-account', requireAuth, requireAdminOrOnlineManage
   } catch (e) {
     await conn.rollback().catch(() => {});
     logger.error('[create-account]', e.message);
+    if (e.refusalBody) return res.status(e.statusCode).json(e.refusalBody);
     if (e.code === 'PAYMENT_NEEDS_ITEM') return res.status(400).json({ error: e.message, code: e.code });
     if (e.code === 'DOKKI_POUNDS_ONLY') return res.status(400).json({ error: e.message, code: e.code });
     if (e.code === 'TRANSACTION_REFERENCE_IN_USE') return res.status(409).json({ error: e.message, code: e.code, existing: e.existing });

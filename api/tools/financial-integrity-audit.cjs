@@ -22,13 +22,17 @@ const report = (severity, label, count, detail) => {
   console.log(`${tag} ${String(count).padStart(6)}  ${label}${detail ? '\n            ' + detail : ''}`);
 };
 
+// Money that was received: a failed or a waiting payment has no entry, no invoice and no box, so it is not counted here as one that is missing them
+// (18 Dec 2026: the live run called 192 failed and 9 waiting payments «مالهاش قيد محاسبي», and the refund rows the system writes «قيمة سالبة»).
+const RECEIVED = "(p.status IN ('paid','refunded') OR p.status IS NULL)";
+
 (async () => {
   const [tbls] = await pool.query('SHOW TABLES');
   const has = new Set(tbls.map(r => Object.values(r)[0]));
 
   const [[tot]] = await pool.query(
-    `SELECT COUNT(*) n, COALESCE(SUM(amount),0) t FROM payments WHERE tenant_id=? AND deleted_at IS NULL`, [T]);
-  console.log(`المدفوعات: ${tot.n} صف، إجمالي ${money(tot.t)} جنيه\n`);
+    `SELECT COUNT(*) n, COALESCE(SUM(COALESCE(p.amount_egp, CASE WHEN p.currency='EGP' OR p.currency IS NULL THEN p.amount END)),0) t FROM payments p WHERE p.tenant_id=? AND p.deleted_at IS NULL AND ${RECEIVED}`, [T]);
+  console.log(`المدفوعات المستلمة: ${tot.n} صف، إجمالي ${money(tot.t)} جنيه (الريال والدولار محسوبين بالجنيه)\n`);
   console.log('الشدة  العدد  المشكلة');
   console.log('─'.repeat(70));
 
@@ -42,7 +46,8 @@ const report = (severity, label, count, detail) => {
 
   // ── Amounts that cannot be right ──────────────────────────────────────────
   const [[bad]] = await pool.query(
-    `SELECT COUNT(*) n FROM payments WHERE tenant_id=? AND deleted_at IS NULL AND (amount IS NULL OR amount <= 0)`, [T]);
+    `SELECT COUNT(*) n FROM payments p WHERE p.tenant_id=? AND p.deleted_at IS NULL AND ${RECEIVED} AND (p.amount IS NULL OR p.amount <= 0)
+        AND NOT (p.amount < 0 AND (p.source = 'refund' OR p.refund_of_payment_id IS NOT NULL OR EXISTS (SELECT 1 FROM refunds r WHERE r.tenant_id = p.tenant_id AND r.payment_id = p.id)))`, [T]);
   report(bad.n > 0 ? 'med' : 'ok', 'مدفوعات بقيمة صفر أو سالبة', bad.n);
 
   // ── Same person, same amount, same day ───────────────────────────────────
@@ -56,8 +61,8 @@ const report = (severity, label, count, detail) => {
   // tool, which costs more than the check is worth.
   const [dupes] = await pool.query(
     `SELECT subscriber_id, amount, DATE(date) d, COUNT(*) n
-       FROM payments WHERE tenant_id=? AND deleted_at IS NULL AND subscriber_id IS NOT NULL
-      GROUP BY subscriber_id, amount, DATE(date) HAVING n > 1`, [T]);
+       FROM payments p WHERE p.tenant_id=? AND p.deleted_at IS NULL AND p.subscriber_id IS NOT NULL AND ${RECEIVED} AND p.amount > 0
+      GROUP BY p.subscriber_id, p.amount, DATE(p.date), p.payment_method, COALESCE(p.course_id, p.bundle_id, p.payment_type) HAVING n > 1`, [T]);
   const dupExtra = dupes.reduce((a, r) => a + (Number(r.n) - 1), 0);
   const dupValue = dupes.reduce((a, r) => a + (Number(r.n) - 1) * Number(r.amount), 0);
   report(dupExtra > 0 ? 'med' : 'ok', 'مدفوعات مكررة — تحتاج تأكيد يدوي (الأقساط الحقيقية بتظهر هنا كمان)', dupExtra,
@@ -70,22 +75,23 @@ const report = (severity, label, count, detail) => {
 
   // ── Nothing bought ────────────────────────────────────────────────────────
   const [[noitem]] = await pool.query(
-    `SELECT COUNT(*) n, COALESCE(SUM(amount),0) t FROM payments
-      WHERE tenant_id=? AND deleted_at IS NULL
-        AND (course_id IS NULL OR course_id='') AND (bundle_id IS NULL OR bundle_id='')`, [T]);
+    `SELECT COUNT(*) n, COALESCE(SUM(amount),0) t FROM payments p
+      WHERE p.tenant_id=? AND p.deleted_at IS NULL AND ${RECEIVED} AND p.amount > 0
+        AND (p.course_id IS NULL OR p.course_id='') AND (p.bundle_id IS NULL OR p.bundle_id='')`, [T]);
   report(noitem.n > 0 ? 'med' : 'ok', 'مدفوعات مش مربوطة بكورس ولا باقة', noitem.n,
     noitem.n > 0 ? `بقيمة ${money(noitem.t)} جنيه — مش معروف اتدفعت مقابل إيه` : '');
 
   // ── No one recorded as taking it ──────────────────────────────────────────
   const [[nostaff]] = await pool.query(
-    `SELECT COUNT(*) n FROM payments WHERE tenant_id=? AND deleted_at IS NULL AND (staff_id IS NULL OR staff_id='')`, [T]);
+    `SELECT COUNT(*) n FROM payments p WHERE p.tenant_id=? AND p.deleted_at IS NULL AND ${RECEIVED} AND (p.staff_id IS NULL OR p.staff_id='')
+        AND COALESCE(p.payment_method,'') NOT IN ('online_paymob','Paymob')`, [T]);
   report(nostaff.n > 0 ? 'med' : 'ok', 'مدفوعات بدون الموظف اللي استلمها', nostaff.n);
 
   // ── Double entry ──────────────────────────────────────────────────────────
   if (has.has('journal_entries')) {
     const [[unposted]] = await pool.query(
       `SELECT COUNT(*) n, COALESCE(SUM(p.amount),0) t FROM payments p
-        WHERE p.tenant_id=? AND p.deleted_at IS NULL
+        WHERE p.tenant_id=? AND p.deleted_at IS NULL AND ${RECEIVED}
           AND NOT EXISTS (SELECT 1 FROM journal_entries j
                            WHERE j.tenant_id=p.tenant_id AND j.ref_id = p.id)`, [T]);
     report(unposted.n > 0 ? 'high' : 'ok', 'مدفوعات مالهاش قيد محاسبي', unposted.n,

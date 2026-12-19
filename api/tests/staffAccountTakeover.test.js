@@ -103,8 +103,10 @@ test('hiring refuses a privileged role and someone else\'s login for a non-owner
 // ── the permission context, run for real ─────────────────────────────────
 
 const hrReq = { isSuperAdmin: false, staffRecord: { role: 'hr', tenant_id: 'tenant-default' } };
-const hrOwn = new Set(getEffectiveRoleDefaults('hr', 'tenant-default'));
+const hrOwn = new Set(require('../constants/finePermissions').expandGrid(getEffectiveRoleDefaults('hr', 'tenant-default')));
 const salesDefaults = getEffectiveRoleDefaults('sales', 'tenant-default');
+const { expandGrid } = require('../constants/finePermissions');
+const salesHeld = expandGrid(salesDefaults);
 const salesOnly = salesDefaults.find(p => !hrOwn.has(p));
 
 test('premise: sales defaults include something hr does not hold', () => {
@@ -129,7 +131,7 @@ test('the chosen role\'s defaults are not a new grant', () => {
 
 test('anything beyond what the target holds is still refused', () => {
   const extra = [...require('../lib/permissionGrant').ALL_PERMISSIONS]
-    .find(p => !hrOwn.has(p) && !salesDefaults.includes(p));
+    .find(p => !hrOwn.has(p) && !salesHeld.includes(p));
   assert.ok(extra, 'premise: some permission is outside both hr and sales');
   const result = assertGrantable(hrReq, { permissions: [...salesDefaults, extra] },
     { alreadyHeld: heldByTarget({ role: 'sales', tenantId: 'tenant-default' }) });

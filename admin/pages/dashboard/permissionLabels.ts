@@ -1,6 +1,8 @@
 import type { StaffPermission } from '../../types';
+import { FINE_LABELS } from '../../constants/finePermissions';
 
 export const PERMISSION_LABELS: Record<StaffPermission, string> = {
+  ...FINE_LABELS,
   // Dashboard overview
   view_dashboard: 'عرض اللوحة الرئيسية',
   // Leads

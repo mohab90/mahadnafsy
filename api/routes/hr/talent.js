@@ -204,7 +204,7 @@ router.get('/api/admin/hr/talent-pool', requireAuth, requireAdminOrStaff, requir
   }
 });
 
-router.post('/api/admin/hr/join-us/:id/to-applicant', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/join-us/:id/to-applicant', requireAuth, requireAdminOrStaff, requirePermission('manage_recruitment'), async (req, res) => {
   try {
     const [[j]] = await pool.query(
       'SELECT * FROM join_us_applications WHERE id=? AND tenant_id=? LIMIT 1',
@@ -243,7 +243,7 @@ router.post('/api/admin/hr/join-us/:id/to-applicant', requireAuth, requireAdminO
 // APPLICANT_TRANSITIONS to allow a direct jump; it just performs the two
 // permitted hops atomically so the caller only needs one click.
 router.post('/api/admin/hr/join-us/:id/to-interview',
-  requireAuth, requireAdminOrStaff, requireAnyPermission('manage_hr', 'branch_hr'), requireRecruiting('manage_hr'),
+  requireAuth, requireAdminOrStaff, requireAnyPermission('manage_recruitment', 'branch_hr'), requireRecruiting('manage_recruitment'),
   async (req, res) => {
   const conn = await pool.getConnection();
   try {
@@ -316,7 +316,7 @@ router.post('/api/admin/hr/join-us/:id/to-interview',
 
 router.post(
   '/api/admin/hr/applicants/:appId/hire',
-  requireAuth, requireAdminOrStaff, requirePermission('manage_hr'),
+  requireAuth, requireAdminOrStaff, requirePermission('hire_staff'),
   async (req, res) => {
   const conn = await pool.getConnection();
   try {

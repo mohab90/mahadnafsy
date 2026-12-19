@@ -19,6 +19,7 @@ const { cleanIdempotencyKey } = require('./idempotency');
 const { GENERAL, currentBalances, logEvent } = require('./boxBalances');
 
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const { moneyDateAhead } = require('./paymentDateWindow');
 const fail = (message, code, statusCode = 400) => Object.assign(new Error(message), { statusCode, code });
 const CASH = { code: '1100', name: 'نقدية وبنوك' };
 
@@ -92,6 +93,8 @@ async function withdraw(db, { tenantId, actor = null, today, input }) {
   let note = String(input.note || '').trim().slice(0, 500) || null;
   // Every kind of withdrawal is a dated movement of money — a transfer too, which posts no entry of its own — so the period is checked here by that date, once, and answers
   // the period's own message (409). Left to postJournalEntry it answered a generic 500 for the kinds that post, and the transfer was never checked at all.
+  const ahead = moneyDateAhead(date, today, 'سحب من خزنة');
+  if (ahead) throw fail(ahead.error, ahead.code);
   await assertWritable(date, db, tenantId);
   await assertRegisteredBox(db, tenantId, method, currency);
   if (kind === 'transfer') {

@@ -72,7 +72,7 @@ const StatCard: React.FC<{
 const SUB_TABS: { key: SubTab; label: string; icon: LucideIcon; permission: string }[] = [
   { key: 'overview', label: 'التقارير والأداء', icon: BarChart3, permission: 'manage_channel_settings' },
   { key: 'analytics', label: 'جوجل أناليتكس', icon: BarChart3, permission: 'manage_channel_settings' },
-  { key: 'posts', label: 'النشر والجدولة', icon: Megaphone, permission: 'manage_channel_settings' },
+  { key: 'posts', label: 'النشر والجدولة', icon: Megaphone, permission: 'publish_posts' },
   { key: 'offers', label: 'العروض والشرائح', icon: Tag, permission: 'manage_channel_settings' },
   { key: 'automation', label: 'الأتوميشن', icon: Zap, permission: 'manage_automation' },
 ];
@@ -103,7 +103,7 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
       period={period} showPeriod={activeSubTab === 'overview' || activeSubTab === 'analytics'} views={sections} view={activeSubTab} onView={key => setChosen(key as SubTab)}>
       {activeSubTab === 'analytics' && <GoogleAnalyticsPanel period={period} />}
       {activeSubTab === 'posts' && <SocialPostsPanel notify={notify} />}
-      {activeSubTab === 'overview' && can('manage_financial') && <DailyAdSpendCard notify={notify} onSaved={() => setSpendSaved(value => value + 1)} />}
+      {activeSubTab === 'overview' && can('manage_expenses') && <DailyAdSpendCard notify={notify} onSaved={() => setSpendSaved(value => value + 1)} />}
       {activeSubTab === 'overview' && <TeamReport dept="marketing" key={spendSaved} period={period} />}
 
       {/* ════════════════════ DISCOUNTS ════════════════════ */}

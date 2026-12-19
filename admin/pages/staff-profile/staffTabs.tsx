@@ -35,7 +35,7 @@ export function StaffTabBar({ tabs, active, onChange }: { tabs: StaffTabEntry[];
           <button
             key={tab.key}
             onClick={() => onChange(tab.key)}
-            className={`flex items-center gap-1.5 px-5 py-3.5 text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${
+            className={`flex shrink-0 items-center gap-1.5 px-5 py-3.5 text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${
               active === tab.key
                 ? 'border-indigo-600 text-indigo-700'
                 : 'border-transparent text-slate-500 hover:text-slate-800'

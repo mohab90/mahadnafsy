@@ -2,6 +2,7 @@
 
 const { getTenantSetting, setTenantSetting } = require('./tenantSettings');
 const { hasPermission, FULL_ACCESS_ROLES } = require('../constants/permissions');
+const { withParts } = require('../constants/finePermissions');
 
 // Who signs in with the code sent to their email (lib/loginEmailCode.js): the accounts that can see money or change who may do what. It
 // is OFF by default (31 Oct 2026: «نوقف موضوع الدخول بكود الايميل دلوقتي … دخول بالايميل والباصورد فقط لحين نظبط الفريق»): everyone
@@ -90,8 +91,10 @@ function policyRequiresStaff(policy, staff, requestedPermissions = []) {
   if (!policy.enabled) return false;
   const role = String(staff?.role || '').toLowerCase();
   if (policy.required_roles.includes(role)) return true;
+  // A broad key the policy names (manage_financial) covers its parts (constants/finePermissions.js), held with it or given alone.
+  const covered = withParts(policy.required_permissions);
   return requestedPermissions.some(permission =>
-    policy.required_permissions.includes(permission)
+    covered.includes(permission)
     && hasPermission(staff, permission)
   );
 }
@@ -106,7 +109,7 @@ function accountRequiresMfa(policy, { isOwner = false, staff = null } = {}) {
   if (!staff) return false;
   const role = String(staff.role || '').toLowerCase();
   if (FULL_ACCESS_ROLES.includes(role) || policy.required_roles.includes(role)) return true;
-  return policy.required_permissions.some(permission => hasPermission(staff, permission));
+  return withParts(policy.required_permissions).some(permission => hasPermission(staff, permission));
 }
 
 module.exports = {

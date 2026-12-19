@@ -144,7 +144,7 @@ test('an approved month is not changed by calculating it again; a calculated one
   const first = await call('post', '/api/admin/hr/payroll/calculate', { body: { month, year } });
   const again = await call('post', '/api/admin/hr/payroll/calculate', { body: { month, year } });
   assert.deepEqual(again.body.items.map(item => [item.staff_id, item.net_salary]), first.body.items.map(item => [item.staff_id, item.net_salary]));
-  assert.equal((await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'grid-approver', params: { runId: first.body.run.id }, body: { status: 'APPROVED' } })).statusCode, 200);
+  assert.equal((await call('put', '/api/admin/hr/payroll/:runId/status', { actor: 'grid-approver', params: { runId: first.body.run.id }, body: { status: 'APPROVED', checksSeen: true } })).statusCode, 200);
   const before = (await pool.query('SELECT staff_id, net_salary FROM payroll_items WHERE payroll_run_id=? ORDER BY staff_id', [first.body.run.id]))[0];
   await pool.query("UPDATE attendance_logs SET status='ABSENT' WHERE tenant_id=? AND staff_id=? AND status='PRESENT'", [T, ids[0].id]);
   const refused = await call('post', '/api/admin/hr/payroll/calculate', { body: { month, year } });

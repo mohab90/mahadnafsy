@@ -42,7 +42,7 @@ function checkoutUrlForPaymentLink(token) {
 }
 
 // POST /api/admin/payment-links — generate a payment link
-router.post('/api/admin/payment-links', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/payment-links', requireAuth, requireAdminOrStaff, requirePermission('create_payment_links'), async (req, res) => {
   try {
     const checkoutProbe = checkoutUrlForPaymentLink('probe');
     if (!checkoutProbe) {

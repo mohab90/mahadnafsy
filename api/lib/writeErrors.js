@@ -32,6 +32,8 @@ const USER_CORRECTABLE = Object.freeze({
 
 /** The response for an error, or null when it is not the user's to fix. */
 function describeWriteError(error) {
+  // A rule of the system refused the write (lib/ruleRefusal.js): its own words, on whichever route it happened.
+  if (error?.refusalBody) return { status: error.statusCode || 409, body: error.refusalBody };
   const mapped = error && USER_CORRECTABLE[error.code];
   if (!mapped) return null;
   const [status, message, code] = mapped;

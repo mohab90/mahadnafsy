@@ -104,7 +104,7 @@ router.get('/api/admin/crm/quotes/:id', ...view, async (req, res) => {
   }
 });
 
-router.post('/api/admin/crm/quotes', ...manage, async (req, res) => {
+router.post('/api/admin/crm/quotes', requireAuth, requireAdminOrStaff, requirePermission('manage_quotes'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const validated = validateQuoteInput(req.body);
@@ -204,7 +204,7 @@ router.post('/api/admin/crm/quotes', ...manage, async (req, res) => {
   }
 });
 
-router.post('/api/admin/crm/quotes/:id/actions', ...manage, async (req, res) => {
+router.post('/api/admin/crm/quotes/:id/actions', requireAuth, requireAdminOrStaff, requirePermission('manage_quotes'), async (req, res) => {
   const action = String(req.body?.action || '').toLowerCase();
   if (!['approve', 'reject', 'send', 'accept', 'cancel'].includes(action)) {
     return res.status(400).json({ error: 'Unsupported quote action' });
@@ -313,7 +313,7 @@ router.post('/api/admin/crm/quotes/:id/actions', ...manage, async (req, res) => 
   }
 });
 
-router.post('/api/admin/crm/quotes/:id/convert', ...manage, async (req, res) => {
+router.post('/api/admin/crm/quotes/:id/convert', requireAuth, requireAdminOrStaff, requirePermission('manage_quotes'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const scope = leadScope(req, 'l');

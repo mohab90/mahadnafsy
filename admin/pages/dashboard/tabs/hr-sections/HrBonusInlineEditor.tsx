@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import { fmtMoney } from './hrFormat';
+import { sendDeduction } from './sendDeduction';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 
 type Notify = (type: 'success' | 'error' | 'info', message: string) => void;
@@ -36,9 +37,10 @@ export default function HrBonusInlineEditor({ staffId, name, month, notify, onSa
     if (!draft.reason.trim()) { notify('error', 'اكتب السبب'); return; }
     setBusy('add');
     try {
-      await mysqlAdmin.adminPost(`/admin/hr/employees/${encodeURIComponent(staffId)}/bonuses`, {
-        type: draft.type, amount, reason: draft.reason.trim(), for_month: parseInt(m, 10), for_year: Number(y),
-      });
+      const saved = await sendDeduction(extra => mysqlAdmin.adminPost<Bonus>(`/admin/hr/employees/${encodeURIComponent(staffId)}/bonuses`, {
+        type: draft.type, amount, reason: draft.reason.trim(), for_month: parseInt(m, 10), for_year: Number(y), ...extra,
+      }));
+      if (!saved) return;
       notify('success', `${draft.type === 'bonus' ? 'المكافأة' : 'الخصم'} اتسجلت لـ${name} وبتستنى الاعتماد`);
       setDraft({ type: 'bonus', amount: '', reason: '' });
       await load(); onSaved();
@@ -65,6 +67,7 @@ export default function HrBonusInlineEditor({ staffId, name, month, notify, onSa
                 <span className={`font-extrabold tabular-nums ${b.type === 'bonus' ? 'text-emerald-700' : 'text-red-600'}`}>{b.type === 'bonus' ? '+' : '−'}{fmtMoney(Number(b.amount))}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${cls}`}>{label}</span>
                 {b.source === 'BONUS_PLAN' && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">من نظام المكافآت</span>}
+                {b.source === 'DISCIPLINARY' && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">من الجزاءات</span>}
                 <span className="min-w-0 flex-1 truncate text-gray-600" title={b.reason || ''}>{b.reason || '—'}</span>
                 {b.status === 'PENDING' && (
                   <button type="button" disabled={busy === b.id} onClick={() => void remove(b.id)} className="text-red-500 hover:text-red-700 disabled:opacity-40" title="سحب"><Trash2 size={13} /></button>

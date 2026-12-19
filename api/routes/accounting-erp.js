@@ -58,7 +58,7 @@ router.get('/api/admin/accounting/chart-of-accounts', requireAuth, requireAdminO
   }
 });
 
-router.post('/api/admin/accounting/chart-of-accounts', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/accounting/chart-of-accounts', requireAuth, requireAdminOrStaff, requirePermission('manage_journal'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -95,7 +95,7 @@ router.post('/api/admin/accounting/chart-of-accounts', requireAuth, requireAdmin
   } finally { conn.release(); }
 });
 
-router.put('/api/admin/accounting/chart-of-accounts/:code', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.put('/api/admin/accounting/chart-of-accounts/:code', requireAuth, requireAdminOrStaff, requirePermission('manage_journal'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -151,7 +151,7 @@ router.put('/api/admin/accounting/chart-of-accounts/:code', requireAuth, require
   } finally { conn.release(); }
 });
 
-router.post('/api/admin/accounting/journal-entries', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'), async (req, res) => {
+router.post('/api/admin/accounting/journal-entries', requireAuth, requireAdminOrStaff, requirePermission('manage_journal'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {

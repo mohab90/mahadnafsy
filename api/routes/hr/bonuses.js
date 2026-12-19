@@ -43,7 +43,7 @@ function monthOf(value) {
 }
 
 // GET /api/admin/hr/bonus-plan — the plan, and every course and track with how many bookings it counts as at its own price.
-router.get('/api/admin/hr/bonus-plan', ...view, async (req, res) => {
+router.get('/api/admin/hr/bonus-plan', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const plan = normalizePlan(await getTenantSetting('bonus_plan', { tenantId: req.tenantId, fallback: {} }));
     const [items] = await pool.query(
@@ -62,7 +62,7 @@ router.get('/api/admin/hr/bonus-plan', ...view, async (req, res) => {
 });
 
 // PUT /api/admin/hr/bonus-plan — the whole plan, checked (a 400 says what is wrong).
-router.put('/api/admin/hr/bonus-plan', ...managePay, async (req, res) => {
+router.put('/api/admin/hr/bonus-plan', requireAuth, requireAdminOrStaff, administrationOr('set_staff_pay'), async (req, res) => {
   try {
     const plan = normalizePlan(req.body?.plan || req.body);
     await setTenantSetting('bonus_plan', plan, { tenantId: req.tenantId, actorId: req.staffRecord?.id || null });
@@ -77,7 +77,7 @@ router.put('/api/admin/hr/bonus-plan', ...managePay, async (req, res) => {
 
 // GET /api/admin/hr/payroll-commission — whether payroll adds a sales commission of its own, and by which rule for the team, a department or an employee
 // (lib/payrollCommission.js; off unless switched on), with the departments and employees a rule can be set for.
-router.get('/api/admin/hr/payroll-commission', ...view, async (req, res) => {
+router.get('/api/admin/hr/payroll-commission', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const settings = normalizeCommissionSettings(await getTenantSetting('payroll_commission', { tenantId: req.tenantId, fallback: {} }));
     const [departments] = await pool.query('SELECT id, name FROM hr_departments WHERE tenant_id=? ORDER BY name', [req.tenantId]);
@@ -90,7 +90,7 @@ router.get('/api/admin/hr/payroll-commission', ...view, async (req, res) => {
 });
 
 // PUT /api/admin/hr/payroll-commission — the whole settings, checked (a 400 says what is wrong). It changes what the next payroll calculation pays.
-router.put('/api/admin/hr/payroll-commission', ...managePay, async (req, res) => {
+router.put('/api/admin/hr/payroll-commission', requireAuth, requireAdminOrStaff, administrationOr('set_staff_pay'), async (req, res) => {
   try {
     const settings = normalizeCommissionSettings(req.body?.settings || req.body);
     await setTenantSetting('payroll_commission', settings, { tenantId: req.tenantId, actorId: req.staffRecord?.id || null });
@@ -104,7 +104,7 @@ router.put('/api/admin/hr/payroll-commission', ...managePay, async (req, res) =>
 });
 
 // GET /api/admin/hr/monthly-bonuses?month=YYYY-MM — every employee on a scheme and how their month's bonus is made up. Writes nothing.
-router.get('/api/admin/hr/monthly-bonuses', ...view, async (req, res) => {
+router.get('/api/admin/hr/monthly-bonuses', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const { year, month } = monthOf(req.query.month);
     res.set('Cache-Control', 'no-store');
@@ -117,7 +117,7 @@ router.get('/api/admin/hr/monthly-bonuses', ...view, async (req, res) => {
 });
 
 // POST /api/admin/hr/monthly-bonuses {month} — the month's bonuses written as bonuses awaiting approval (one per employee, replacing a pending one).
-router.post('/api/admin/hr/monthly-bonuses', ...manage, async (req, res) => {
+router.post('/api/admin/hr/monthly-bonuses', requireAuth, requireAdminOrStaff, requirePermission('manage_bonuses'), async (req, res) => {
   const { year, month } = (() => { try { return monthOf(req.body?.month); } catch (error) { return { error }; } })();
   if (!year) return res.status(400).json({ error: 'الشهر لازم يكون بالشكل 2026-09' });
   const conn = await pool.getConnection();
@@ -136,7 +136,7 @@ router.post('/api/admin/hr/monthly-bonuses', ...manage, async (req, res) => {
 // GET /api/admin/hr/staff/:id/round-progress — a rep's current round: its dates, the bookings counted so far, the next step and what is left to reach it, and the
 // rounds already over this month. The employee reads their own (the page every rep lands on); someone else's needs manage_hr (pay). Reads only, the same computation as the
 // payroll's bonus columns.
-router.get('/api/admin/hr/staff/:id/round-progress', requireAuth, requireAdminOrStaff, requirePermissionOrSelf('manage_hr'), async (req, res) => {
+router.get('/api/admin/hr/staff/:id/round-progress', requireAuth, requireAdminOrStaff, requirePermissionOrSelf('view_salaries'), async (req, res) => {
   try {
     const { year, month } = cairoYearMonth();
     res.set('Cache-Control', 'no-store');
@@ -151,7 +151,7 @@ router.get('/api/admin/hr/staff/:id/round-progress', requireAuth, requireAdminOr
 const actorOf = req => ({ id: String(req.staffRecord?.id || req.user?.uid || '').slice(0, 36) || null, name: req.staffRecord?.name || req.user?.name || req.user?.email || null });
 
 // GET /api/admin/hr/bonus-adjustments?month=YYYY-MM[&history=1] — the owner's changes to the month's bonuses (lib/bonusAdjustments.js), who, when and why.
-router.get('/api/admin/hr/bonus-adjustments', ...view, async (req, res) => {
+router.get('/api/admin/hr/bonus-adjustments', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const { year, month } = monthOf(req.query.month);
     res.set('Cache-Control', 'no-store');
@@ -165,7 +165,7 @@ router.get('/api/admin/hr/bonus-adjustments', ...view, async (req, res) => {
 
 // GET /api/admin/hr/late-bookings?month=YYYY-MM — the first payments of the month before and after: the bookings that can be counted in this month instead of their own
 // (COUNT_IN_MONTH, «الحجز اتأخر رفعه»), each with the sales rep it belongs to and whether it is already counted in this month.
-router.get('/api/admin/hr/late-bookings', ...view, async (req, res) => {
+router.get('/api/admin/hr/late-bookings', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
   try {
     const { year, month } = monthOf(req.query.month);
     const context = await adjustmentContext(pool, { tenantId: req.tenantId, year, month });
@@ -191,7 +191,7 @@ router.get('/api/admin/hr/late-bookings', ...view, async (req, res) => {
 
 // POST /api/admin/hr/bonus-adjustments {month, kind, staffId?, paymentId?, toStaffId?, weight?, amount?, round?, reason} — a change to a month's calculation; whoever
 // holds manage_financial (the owner, admin). A reason is required. The month's bonuses are worked out again with it (and saved only when HR saves them).
-router.post('/api/admin/hr/bonus-adjustments', ...managePay, async (req, res) => {
+router.post('/api/admin/hr/bonus-adjustments', requireAuth, requireAdminOrStaff, administrationOr('set_staff_pay'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const { year, month } = monthOf(req.body?.month);
@@ -214,7 +214,7 @@ router.post('/api/admin/hr/bonus-adjustments', ...managePay, async (req, res) =>
 });
 
 // POST /api/admin/hr/bonus-adjustments/:id/revoke {reason?} — takes a change back; it stays in the month's history.
-router.post('/api/admin/hr/bonus-adjustments/:id/revoke', ...managePay, async (req, res) => {
+router.post('/api/admin/hr/bonus-adjustments/:id/revoke', requireAuth, requireAdminOrStaff, administrationOr('set_staff_pay'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -232,7 +232,7 @@ router.post('/api/admin/hr/bonus-adjustments/:id/revoke', ...managePay, async (r
 
 // POST /api/admin/hr/sales-sheet-reconciliation {fileBase64, filename, month} — the owner's monthly sales target sheet held against the system and the target
 // system applied to both (lib/salesSheetReconcile.js). Reads only. It holds real clients' names and phones, so it is the financial permission's.
-router.post('/api/admin/hr/sales-sheet-reconciliation', ...managePay, async (req, res) => {
+router.post('/api/admin/hr/sales-sheet-reconciliation', requireAuth, requireAdminOrStaff, administrationOr('set_staff_pay'), async (req, res) => {
   try {
     const { fileBase64, month: monthText } = req.body || {};
     if (typeof fileBase64 !== 'string' || !fileBase64) return res.status(400).json({ error: 'ارفع شيت المبيعات (.xlsx)' });
@@ -253,7 +253,7 @@ router.post('/api/admin/hr/sales-sheet-reconciliation', ...managePay, async (req
 
 // POST /api/admin/hr/collection-sheet-reconciliation {fileBase64, filename, month} — the collection employees' monthly sheet held against the system's payments
 // (lib/collectionSheetReconcile.js): is every payment of the sheet in the system, and under the same employee? Reads only; the financial permission's.
-router.post('/api/admin/hr/collection-sheet-reconciliation', ...managePay, async (req, res) => {
+router.post('/api/admin/hr/collection-sheet-reconciliation', requireAuth, requireAdminOrStaff, administrationOr('set_staff_pay'), async (req, res) => {
   try {
     const { fileBase64, month: monthText } = req.body || {};
     if (typeof fileBase64 !== 'string' || !fileBase64) return res.status(400).json({ error: 'ارفع شيت التحصيل (.xlsx)' });

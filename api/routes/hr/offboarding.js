@@ -8,8 +8,9 @@ const {
   hrError,
 } = require('./_shared');
 const { writeAuditEvent } = require('../../lib/auditTrail');
-const { sqlCairoToday } = require('../../lib/dates');
+const { cairoToday, sqlCairoToday } = require('../../lib/dates');
 const { handBackWork } = require('../../lib/followUpPool');
+const { settleLeaver, settlementOf } = require('../../lib/finalSettlement');
 
 // Two steps are what the approval itself does — the account closed, the clients, leads and tasks handed back (handBackWork) — so nobody ticks them by hand
 // (7 Dec 2026 live test: «0/5 بعد 6 أيام»): they read done when the account is off / nothing is left on the name, and the approval closes them.
@@ -62,7 +63,7 @@ router.get('/api/admin/hr/offboarding', requireAuth, requireAdminOrStaff, requir
   }
 });
 
-router.post('/api/admin/hr/offboarding', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+router.post('/api/admin/hr/offboarding', requireAuth, requireAdminOrStaff, requirePermission('manage_offboarding'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -212,14 +213,26 @@ async function reassignWork(conn, tenantId, fromId, successor) {
   ]);
 }
 
-router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_hr'), async (req, res) => {
+// GET /api/admin/hr/offboarding/:id/settlement[?last_day=YYYY-MM-DD] — what the leaver is owed and owes (lib/finalSettlement.js)
+router.get('/api/admin/hr/offboarding/:id/settlement', requireAuth, requireAdminOrStaff, requirePermission('view_salaries'), async (req, res) => {
+  try {
+    const [[row]] = await pool.query(
+      `SELECT o.staff_id, DATE_FORMAT(COALESCE(s.termination_date, o.last_working_day), '%Y-%m-%d') AS day
+         FROM staff_offboarding o JOIN staff s ON s.id=o.staff_id AND s.tenant_id=o.tenant_id WHERE o.id=? AND o.tenant_id=?`, [req.params.id, req.tenantId]);
+    if (!row) return res.status(404).json({ error: 'Offboarding record not found' });
+    const asked = String(req.query.last_day || '');
+    res.json(await settlementOf(pool, { tenantId: req.tenantId, staffId: row.staff_id, lastDay: /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : row.day || cairoToday() }));
+  } catch (error) { hrError(res, error); }
+});
+
+router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_offboarding'), async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
     await conn.beginTransaction();
     transactionStarted = true;
     const [[row]] = await conn.query(
-      `SELECT o.id,o.staff_id,o.status,o.checklist,s.email,s.role
+      `SELECT o.id,o.staff_id,o.status,o.checklist,DATE_FORMAT(o.last_working_day,'%Y-%m-%d') AS last_working_day,s.email,s.role
          FROM staff_offboarding o
          JOIN staff s ON s.id=o.staff_id AND s.tenant_id=o.tenant_id
         WHERE o.id=? AND o.tenant_id=? LIMIT 1 FOR UPDATE`,
@@ -311,6 +324,7 @@ router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, re
       [req.tenantId, String(row.email || '').toLowerCase().trim()]
     );
     // The last working day is the day the employee stops being paid for (lib/payrollProration.js: the month's pay runs to that day), not the day HR closes the checklist.
+    // Until 19 Dec 2026 the kept day was not read here, and the employee was recorded as having left on the day the file was closed.
     const lastDayText = String((last_working_day !== undefined ? last_working_day : row.last_working_day) || '');
     const lastDay = /^\d{4}-\d{2}-\d{2}/.test(lastDayText) ? lastDayText.slice(0, 10) : null;
     await conn.query(
@@ -320,24 +334,9 @@ router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, re
         WHERE id=? AND tenant_id=?`,
       [lastDay, row.staff_id, req.tenantId]
     );
-    // The owner, 13 Dec 2026: «لازم السلفه تتخصم من آخر مرتب». Whatever is still owed on a paid-out advance becomes due, whole, in the month of the last
-    // working day, so the leaver's final payroll takes it (the run includes someone who left in its month: routes/hr/payroll.js). An instalment plan that ran
-    // past that month would otherwise never be recovered, since nobody who has left is in a later run.
-    const [[ended]] = await conn.query('SELECT YEAR(termination_date) AS y, MONTH(termination_date) AS m FROM staff WHERE id=? AND tenant_id=?', [row.staff_id, req.tenantId]);
-    const [owing] = await conn.query(
-      `SELECT id, deduct_year, deduct_month FROM salary_advances
-        WHERE tenant_id=? AND staff_id=? AND status='DISBURSED' AND amount > COALESCE(recovered_amount, 0) FOR UPDATE`,
-      [req.tenantId, row.staff_id]
-    );
-    for (const advance of owing) {
-      const lastMonth = Number(ended.y) * 12 + Number(ended.m);
-      const later = advance.deduct_year == null || advance.deduct_month == null
-        || Number(advance.deduct_year) * 12 + Number(advance.deduct_month) > lastMonth;
-      await conn.query(
-        'UPDATE salary_advances SET installments=1, deduct_year=?, deduct_month=? WHERE id=? AND tenant_id=?',
-        [later ? Number(ended.y) : advance.deduct_year, later ? Number(ended.m) : advance.deduct_month, advance.id, req.tenantId]
-      );
-    }
+    // The money of the leaving: the advances due, the leave days left (lib/finalSettlement.js).
+    const [[ended]] = await conn.query("SELECT DATE_FORMAT(termination_date, '%Y-%m-%d') AS day FROM staff WHERE id=? AND tenant_id=?", [row.staff_id, req.tenantId]);
+    const settlement = await settleLeaver(conn, { tenantId: req.tenantId, staffId: row.staff_id, lastDay: ended.day, actorId: req.staffRecord?.id || null });
     if (users.length) {
       // The staff side is closed by staff.is_active above. The sign-in itself stays open for a person who is also a client with a course of their own (one login
       // serves both): only its sessions end, so the staff session is gone and the student signs in again.
@@ -374,14 +373,14 @@ router.put('/api/admin/hr/offboarding/:id', requireAuth, requireAdminOrStaff, re
       entityType: 'staff',
       entityId: row.staff_id,
       severity: 'critical',
-      metadata: { successor_id: successor?.id || null, assigned_work: work, handed_back: handedBack },
+      metadata: { successor_id: successor?.id || null, assigned_work: work, handed_back: handedBack, settlement: { total: settlement.total, leave_pay: settlement.leavePay, advances: settlement.advancesOwed, month_closed: settlement.monthClosed } },
       req,
       db: conn,
     });
     await conn.commit();
     transactionStarted = false;
     for (const user of users) invalidateIdentity(req.tenantId, user.id, user.email);
-    res.json({ ok: true, reassigned: work, handedBack });
+    res.json({ ok: true, reassigned: work, handedBack, settlement: { leaveDays: settlement.leaveDays, monthClosed: settlement.monthClosed, month: settlement.month, year: settlement.year } });
   } catch (error) {
     if (transactionStarted) await conn.rollback().catch(() => {});
     logger.error('[hr/offboarding]', error.message);

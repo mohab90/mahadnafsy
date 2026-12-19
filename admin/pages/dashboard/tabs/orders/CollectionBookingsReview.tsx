@@ -1,3 +1,4 @@
+import { isCollectionJob } from '../../../../constants/permissions';
 import { useCallback, useEffect, useState } from 'react';
 import { askRejectionReason } from '../../../../lib/rejectionReason';
 import { CheckCircle2, Clock, RefreshCw, UserPlus, Wallet, XCircle } from 'lucide-react';
@@ -138,7 +139,7 @@ export function CollectionBookingsReview({ notify, onChanged }: { notify: Notify
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-extrabold text-gray-900">{row.subscriberName || 'عميل'}</span>
                 {row.subscriberClientCode && <span className="text-[11px] text-gray-400">{row.subscriberClientCode}</span>}
-                {row.staffRole === 'collection' && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-700">من التحصيل</span>}
+                {isCollectionJob(row.staffRole) && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-700">من التحصيل</span>}
               </div>
               <div className="text-[11px] text-gray-500">
                 {row.itemTitle || row.courseTitleAr || row.courseTitle || paymentTypeLabels[String(row.paymentType).toLowerCase() as keyof typeof paymentTypeLabels] || 'دفعة'} · {paymentMethodLabel(row.paymentMethod) || 'بدون وسيلة'}

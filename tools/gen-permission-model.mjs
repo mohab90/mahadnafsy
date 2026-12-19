@@ -14,10 +14,14 @@ export const GENERATED_PATH = join(ROOT, 'admin/constants/permissionModel.genera
 const json = value => JSON.stringify(value, null, 2);
 export function generatedText() {
   const model = require(join(ROOT, 'api/constants/permissions.js'));
+  const { FINE_PERMISSIONS } = require(join(ROOT, 'api/constants/finePermissions.js'));
   const roleDefaults = Object.fromEntries(Object.entries(model.ROLE_PERMS).map(([role, perms]) => [role, perms === '*' ? '*' : [...perms]]));
   return `// Written by tools/gen-permission-model.mjs from api/constants/permissions.js. Do not edit by hand: change the server's file and run the tool.
 export const ROLES = ${json(model.ROLES)} as const;
 export const PERMISSIONS = ${json(model.PERMISSIONS)} as const;
+/** The parts of the broad keys: api/constants/finePermissions.js. */
+export const FINE_PERMISSIONS_DATA = ${json(FINE_PERMISSIONS)} as const;
+export type FinePermissionKey = typeof FINE_PERMISSIONS_DATA[number]['key'];
 export const ROLE_DEFAULT_PERMISSIONS_DATA: Record<string, readonly string[] | '*'> = ${json(roleDefaults)};
 export const ROLE_DATA_SCOPE_DATA: Record<string, string> = ${json(model.DATA_SCOPE)};
 export const FULL_ACCESS_ROLES_DATA: readonly string[] = ${json([...model.FULL_ACCESS_ROLES])};

@@ -16,9 +16,10 @@
  * (FIN-02) — previously a refund left no trace there, so sales/CRM staff
  * would keep treating a refunded customer as a normal paying convert.
  */
+const { insertPayment } = require('./paymentRows');
+const { addAdjustment } = require('./salaryAdjustments');
 const { optionalStep } = require('./optionalStep');
 const { logPaymentAudit, postPaymentJournal, toEgp } = require('./finance');
-const { stampPaymentNumber } = require('./receiptNumbers');
 const { uuidv4 } = require('./id');
 const { ensureInvoiceForPayment, issueFinancialDocument } = require('./financialDocuments');
 const { assertWritable } = require('./periodLock');
@@ -52,20 +53,29 @@ async function insertRefundRow(conn, {
   const egp = sameMoney
     ? Math.round((Number(amount) / Number(source.amount)) * Number(source.amount_egp) * 100) / 100
     : await toEgp(amount, currency || 'EGP', tenantId).catch(() => null);
-  await conn.query(
-    `INSERT INTO payments
-       (id, tenant_id, subscriber_id, course_id, bundle_id, amount, amount_egp, currency, payment_type,
-        payment_method, transaction_id, is_installment, date, note, status, staff_name, staff_id,
-        source, branch, branch_id, refund_of_payment_id, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?,'paid',?,?,'refund',?,?,?,NOW())`,
-    [
-      refundId, tenantId, subscriberId, courseId || null, bundleId || null,
-      -amount, Number.isFinite(Number(egp)) && egp !== null ? -Math.abs(Number(egp)) : null, currency || 'EGP', paymentType || 'OTHER',
-      method || null, null, date, note, actor || null, staffId || null,
-      branch || null, branchId || null, sourcePaymentId || null,
-    ],
-  );
-  await stampPaymentNumber(conn, { tenantId, paymentId: refundId, amount: -amount });
+  await insertPayment(conn, {
+    id: refundId,
+    tenant_id: tenantId,
+    subscriber_id: subscriberId,
+    course_id: courseId || null,
+    bundle_id: bundleId || null,
+    amount: -amount,
+    amount_egp: Number.isFinite(Number(egp)) && egp !== null ? -Math.abs(Number(egp)) : null,
+    currency: currency || 'EGP',
+    payment_type: paymentType || 'OTHER',
+    payment_method: method || null,
+    transaction_id: null,
+    is_installment: 0,
+    date,
+    note,
+    status: 'paid',
+    staff_name: actor || null,
+    staff_id: staffId || null,
+    source: 'refund',
+    branch: branch || null,
+    branch_id: branchId || null,
+    refund_of_payment_id: sourcePaymentId || null,
+  });
   await logPaymentAudit(refundId, 'create', null, 'paid', -amount, subscriberId, actor, tenantId, conn, true);
   // The refund's books in the same transaction, or no refund (17 Dec 2026 review): every other money writer stops when its journal does not post, and a
   // refund that did not left the money as revenue and cash in the trial balance (a stale riyal rate, a closed period, an inactive account).
@@ -271,13 +281,12 @@ async function clawBackPaidCommission(conn, { tenantId, paymentId, share, actor,
     const left = Math.max(0, Number(row.amount) - await clawedSoFar(conn, { tenantId, kind, row, paymentId }));
     const amount = Math.round(left * part * 100) / 100;
     if (!(amount > 0)) continue;
-    await conn.query(
-      `INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, status, currency, reason, for_month, for_year, created_by, approved_by, approved_at, source, calc_json)
-       VALUES (?,?,?,'deduction',?,'APPROVED',?,?,?,?,?,?,NOW(),'CLAWBACK',?)`,
-      [uuidv4(), tenantId, row.staff_id, amount, ['EGP', 'SAR', 'USD'].includes(row.currency) ? row.currency : 'EGP',
-        `${label} — اترجع ${Math.round(part * 100)}% من الباقي${why}`,
-        month, year, actor || null, actor || null, JSON.stringify({ kind, rowId: row.id, paymentId })],
-    );
+    // Dated in the refund's month, or the first one still open after it: in a closed month no run would ever take it (19 Dec 2026).
+    await addAdjustment(conn, {
+      tenantId, staffId: row.staff_id, type: 'deduction', amount, currency: ['EGP', 'SAR', 'USD'].includes(row.currency) ? row.currency : 'EGP',
+      reason: `${label} — اترجع ${Math.round(part * 100)}% من الباقي${why}`, month, year, createdBy: actor || null, approved: true, actor: actor || null,
+      source: 'CLAWBACK', calc: { kind, rowId: row.id, paymentId },
+    });
     clawed += amount;
   }
   return clawed;

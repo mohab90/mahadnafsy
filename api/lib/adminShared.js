@@ -304,6 +304,7 @@ function scheduleDokkiAutomation() {
     require('./dokkiLateAlert').alertDokkiLate(pool, { tenantId }).catch(error => logger.warn('[dokki-late-alert]', error.message)),
     // The 28-day rule's late instalments, to the responsible employee and to management (lib/installmentLateAlert.js).
     require('./installmentLateAlert').alertLateInstalments(pool, { tenantId }).catch(error => logger.warn('[installment-late-alert]', error.message)),
+    require('./documentExpiry').alertExpiringDocuments(pool, { tenantId }).catch(error => logger.warn('[document-expiry]', error.message)),
   ]);
   setTimeout(() => {
     runScheduled(tick);

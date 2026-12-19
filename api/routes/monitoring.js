@@ -140,7 +140,7 @@ router.get('/api/admin/audit-logs', requireAuth, requireAdminOrStaff, requirePer
 
 router.get(
   '/api/admin/security/audit-export',
-  requireAuth, requireAdminOrStaff, requirePermission('view_security'), bulkOperationLimiter,
+  requireAuth, requireAdminOrStaff, requirePermission('export_audit_log'), bulkOperationLimiter,
   async (req, res) => {
     try {
       const limit = Math.min(Math.max(Number(req.query.limit) || 5000, 1), 10000);

@@ -403,7 +403,7 @@ router.get('/api/admin/cs/inbox', requireAuth, requireAdminOrStaff, requirePermi
 // (routes/admin-utils.js openRefund) — without the permission to decide refunds, since only a request is made
 // and its approval stays with the refunds desk — then it takes the ticket's history with it, and the ticket is closed
 // and points at the refund. Nothing is deleted: the ticket sits in the archive, the refund shows where it came from.
-router.post('/api/admin/tickets/:id/convert-to-refund', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.post('/api/admin/tickets/:id/convert-to-refund', requireAuth, requireAdminOrStaff, requirePermission('request_refunds'), async (req, res) => {
   try {
     const [[ticket]] = await pool.query('SELECT * FROM support_tickets WHERE id=? AND tenant_id=? AND deleted_at IS NULL LIMIT 1', [req.params.id, req.tenantId]);
     if (!ticket || !await canReachTicket(req, ticket)) return res.status(404).json({ error: 'Not found' });
@@ -643,7 +643,7 @@ router.post('/api/admin/cs/tickets', requireAuth, requireAdminOrStaff, requirePe
 });
 
 // ── CONVERT a website contact message → routed ticket ────────────────────────
-router.post('/api/admin/cs/contact/:id/convert', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.post('/api/admin/cs/contact/:id/convert', requireAuth, requireAdminOrStaff, requirePermission('reply_tickets'), async (req, res) => {
   let conn;
   try {
     conn = await pool.getConnection(); await conn.beginTransaction();
@@ -688,7 +688,7 @@ router.post('/api/admin/cs/contact/:id/convert', requireAuth, requireAdminOrStaf
 });
 
 // ── RE-ROUTE (change category → recompute dept + reassign) ───────────────────
-router.put('/api/admin/tickets/:id/route', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.put('/api/admin/tickets/:id/route', requireAuth, requireAdminOrStaff, requirePermission('assign_tickets'), async (req, res) => {
   let conn;
   try {
     const { category, priority } = req.body;
@@ -717,7 +717,7 @@ router.put('/api/admin/tickets/:id/route', requireAuth, requireAdminOrStaff, req
 
 // A website enquiry's suggested client (item 52): the employee who knows the caller links it to that file, or says it is someone else.
 // Only the suggestion can be linked, never a client named in the request, and only while the ticket has no client yet.
-router.put('/api/admin/tickets/:id/link-client', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.put('/api/admin/tickets/:id/link-client', requireAuth, requireAdminOrStaff, requirePermission('assign_tickets'), async (req, res) => {
   const action = String(req.body?.action || '');
   if (!['link', 'dismiss'].includes(action)) return res.status(400).json({ error: 'اختار ربط أو ليس هو' });
   let conn;
@@ -761,7 +761,7 @@ router.put('/api/admin/tickets/:id/link-client', requireAuth, requireAdminOrStaf
   }
 });
 
-router.put('/api/admin/cs/contact/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.put('/api/admin/cs/contact/:id/status', requireAuth, requireAdminOrStaff, requirePermission('reply_tickets'), async (req, res) => {
   const status = String(req.body?.status || '').toUpperCase();
   if (!['NEW', 'READ', 'REPLIED'].includes(status)) {
     return res.status(400).json({ error: 'Invalid contact status' });
@@ -810,7 +810,7 @@ router.put('/api/admin/cs/contact/:id/status', requireAuth, requireAdminOrStaff,
 });
 
 // ── ASSIGN (manual) ──────────────────────────────────────────────────────────
-router.put('/api/admin/tickets/:id/assign', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.put('/api/admin/tickets/:id/assign', requireAuth, requireAdminOrStaff, requirePermission('assign_tickets'), async (req, res) => {
   let conn;
   try {
     const { staff_id } = req.body;
@@ -842,7 +842,7 @@ router.put('/api/admin/tickets/:id/assign', requireAuth, requireAdminOrStaff, re
 const CLIENT_ONLY = '__client__';
 
 // ── REPLY (records first response for SLA) ───────────────────────────────────
-router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, requirePermission('reply_tickets'), async (req, res) => {
   let conn;
   try {
     const body = cleanText(req.body.body, TEXT_LIMITS.body);
@@ -916,7 +916,7 @@ router.post('/api/admin/tickets/:id/reply', requireAuth, requireAdminOrStaff, re
 });
 
 // ── STATUS change (+ closed reason) ──────────────────────────────────────────
-router.put('/api/admin/tickets/:id/status', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.put('/api/admin/tickets/:id/status', requireAuth, requireAdminOrStaff, requirePermission('reply_tickets'), async (req, res) => {
   let conn;
   try {
     const { status } = req.body;
@@ -1226,7 +1226,7 @@ router.get('/api/admin/support/canned-responses', requireAuth, requireAdminOrSta
     res.json(rows);
   } catch (e) { logger.error('[cs/canned]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
-router.post('/api/admin/support/canned-responses', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.post('/api/admin/support/canned-responses', requireAuth, requireAdminOrStaff, requirePermission('manage_canned_responses'), async (req, res) => {
   try {
     const { title, body, category } = req.body;
     if (!title || !body) return res.status(400).json({ error: 'title and body required' });
@@ -1239,7 +1239,7 @@ router.post('/api/admin/support/canned-responses', requireAuth, requireAdminOrSt
     res.json({ ok: true, id });
   } catch (e) { logger.error('[cs/canned]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
-router.put('/api/admin/support/canned-responses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.put('/api/admin/support/canned-responses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_canned_responses'), async (req, res) => {
   try {
     const { title, body, category } = req.body;
     if (!title || !body) return res.status(400).json({ error: 'title and body required' });
@@ -1250,7 +1250,7 @@ router.put('/api/admin/support/canned-responses/:id', requireAuth, requireAdminO
     res.json({ ok: true });
   } catch (e) { logger.error('[cs/canned]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
-router.delete('/api/admin/support/canned-responses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.delete('/api/admin/support/canned-responses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_canned_responses'), async (req, res) => {
   try {
     await pool.query('DELETE FROM support_canned_responses WHERE id=? AND tenant_id=?', [req.params.id, req.tenantId]);
     res.json({ ok: true });
@@ -1267,7 +1267,7 @@ router.get('/api/admin/faq', requireAuth, requireAdminOrStaff, requirePermission
     res.json(rows);
   } catch (e) { logger.error('[cs/faq]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
-router.post('/api/admin/faq', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.post('/api/admin/faq', requireAuth, requireAdminOrStaff, requirePermission('manage_faq'), async (req, res) => {
   try {
     const { question, answer, category, sort_order, is_published } = req.body;
     if (!question || !answer) return res.status(400).json({ error: 'question and answer required' });
@@ -1279,7 +1279,7 @@ router.post('/api/admin/faq', requireAuth, requireAdminOrStaff, requirePermissio
     res.json({ ok: true, id });
   } catch (e) { logger.error('[cs/faq]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
-router.put('/api/admin/faq/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.put('/api/admin/faq/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_faq'), async (req, res) => {
   try {
     const { question, answer, category, sort_order, is_published } = req.body;
     if (!question || !answer) return res.status(400).json({ error: 'question and answer required' });
@@ -1290,7 +1290,7 @@ router.put('/api/admin/faq/:id', requireAuth, requireAdminOrStaff, requirePermis
     res.json({ ok: true });
   } catch (e) { logger.error('[cs/faq]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
-router.delete('/api/admin/faq/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.delete('/api/admin/faq/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_faq'), async (req, res) => {
   try {
     await pool.query('DELETE FROM faq_entries WHERE id=? AND tenant_id=?', [req.params.id, req.tenantId]);
     res.json({ ok: true });
@@ -1304,7 +1304,7 @@ router.delete('/api/admin/faq/:id', requireAuth, requireAdminOrStaff, requirePer
 // management, which also reassigns the ticket. The SLA clock is recomputed
 // from the same helper that sets it at creation, so a re-prioritised ticket is
 // measured against the window its new priority actually promises.
-router.put('/api/admin/tickets/:id/priority', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.put('/api/admin/tickets/:id/priority', requireAuth, requireAdminOrStaff, requirePermission('assign_tickets'), async (req, res) => {
   let conn;
   try {
     const priority = String(req.body.priority || '').toLowerCase();
@@ -1346,7 +1346,7 @@ const CONTACT_OUTCOMES = Object.freeze({ answered: 'رد', no_answer: 'مارد�
 // to be contacted again (on a date), it goes back to the administration, or the client is to be refunded.
 const CONTACT_NEXT = Object.freeze({ resolved: 'المشكلة انتهت', follow_up: 'لسه في تواصل تاني', escalate: 'يرجع للإدارة', refund: 'هيسترد' });
 const dayOnly = value => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null);
-router.post('/api/admin/tickets/:id/contact', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.post('/api/admin/tickets/:id/contact', requireAuth, requireAdminOrStaff, requirePermission('reply_tickets'), async (req, res) => {
   let conn;
   try {
     const channel = String(req.body?.channel || '');
@@ -1394,7 +1394,7 @@ router.post('/api/admin/tickets/:id/contact', requireAuth, requireAdminOrStaff, 
   }
 });
 
-router.post('/api/admin/tickets/:id/escalate', requireAuth, requireAdminOrStaff, requirePermission('manage_inbox'), async (req, res) => {
+router.post('/api/admin/tickets/:id/escalate', requireAuth, requireAdminOrStaff, requirePermission('assign_tickets'), async (req, res) => {
   let conn;
   try {
     conn = await pool.getConnection(); await conn.beginTransaction();

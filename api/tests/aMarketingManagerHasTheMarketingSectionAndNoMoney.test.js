@@ -40,7 +40,7 @@ test('it holds the permission each marketing screen asks for', () => {
 });
 
 test('every list of roles knows it: the server\'s, the permission screen\'s, the pickers, the labels, the department', () => {
-  assert.deepEqual(resolvePermissions({ role: 'marketing_manager' }), ROLE_PERMS.marketing_manager);
+  assert.deepEqual(resolvePermissions({ role: 'marketing_manager' }), require('../constants/finePermissions').expandGrid(ROLE_PERMS.marketing_manager));
   const panel = require('./support/repo').bundle('admin/constants/permissions.ts');
   assert.equal(panel.ROLES.MARKETING_MANAGER, 'marketing_manager');
   assert.equal(panel.ROLE_LABELS.marketing_manager, 'مسئول تسويق', 'the label the permission screen shows');

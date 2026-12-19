@@ -8,10 +8,10 @@ const { pool } = require('../lib/db');
 const { tryJson } = require('../lib/helpers');
 const { runAutomationWorkflows, matchTrigger } = require('../lib/automationEngine');
 const { applyConditions } = require('../lib/automationConditions');
-const { requireAuth, requireAdmin, requirePermission } = require('../middleware/auth');
+const { requireAuth, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
 
 // ── Automation Workflows ──────────────────────────────────────────────────────
-router.get('/api/admin/automation-workflows', requireAuth, requireAdmin, requirePermission('manage_automation'), async (req, res) => {
+router.get('/api/admin/automation-workflows', requireAuth, requireAdminOrStaff, requirePermission('manage_automation'), async (req, res) => {
   try {
     const [rows] = await pool.query(
       `SELECT id, name, \`trigger\`, action, enabled, conditions_json AS conditions, action_config_json AS action_config,
@@ -26,7 +26,7 @@ router.get('/api/admin/automation-workflows', requireAuth, requireAdmin, require
 });
 // The screen sends its dates as ISO text («…Z»), which a strict database refuses for a DATETIME: they go as dates.
 const asDate = value => { const date = value ? new Date(value) : null; return date && Number.isFinite(date.getTime()) ? date : null; };
-router.post('/api/admin/automation-workflows', requireAuth, requireAdmin, requirePermission('manage_automation'), async (req, res) => {
+router.post('/api/admin/automation-workflows', requireAuth, requireAdminOrStaff, requirePermission('manage_automation'), async (req, res) => {
   try {
     const w = req.body;
     const id = w.id || uuidv4();
@@ -50,7 +50,7 @@ router.post('/api/admin/automation-workflows', requireAuth, requireAdmin, requir
     res.json({ ok: true, id });
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
-router.delete('/api/admin/automation-workflows/:id', requireAuth, requireAdmin, requirePermission('manage_automation'), async (req, res) => {
+router.delete('/api/admin/automation-workflows/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_automation'), async (req, res) => {
   try { const [result] = await pool.query('DELETE FROM automation_workflows WHERE id = ? AND tenant_id=?', [req.params.id, req.tenantId]); if (!result.affectedRows) return res.status(404).json({ error: 'Workflow not found' }); res.json({ ok: true }); }
   catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
@@ -59,7 +59,7 @@ router.delete('/api/admin/automation-workflows/:id', requireAuth, requireAdmin, 
 // POST /api/admin/automation-workflows/run  — the manual "تشغيل الآن" button.
 // Delegates to lib/automationEngine.js — the SAME code the daily cron
 // (server.js) calls, scoped to just this admin's tenant (MKT-04).
-router.post('/api/admin/automation-workflows/run', requireAuth, requireAdmin, requirePermission('manage_automation'), async (req, res) => {
+router.post('/api/admin/automation-workflows/run', requireAuth, requireAdminOrStaff, requirePermission('run_automations'), async (req, res) => {
   try {
     const results = await runAutomationWorkflows({ tenantId: req.tenantId, actor: req.user?.email || 'automation' });
     res.json({ ok: true, ran: results.length, results });
@@ -70,7 +70,7 @@ router.post('/api/admin/automation-workflows/run', requireAuth, requireAdmin, re
 });
 
 // POST /api/admin/automation-workflows/run-single  — test run one workflow
-router.post('/api/admin/automation-workflows/run-single/:id', requireAuth, requireAdmin, requirePermission('manage_automation'), async (req, res) => {
+router.post('/api/admin/automation-workflows/run-single/:id', requireAuth, requireAdminOrStaff, requirePermission('run_automations'), async (req, res) => {
   try {
     const [rows] = await pool.query(
       `SELECT id, name, \`trigger\`, action, enabled, conditions_json AS conditions, action_config_json AS action_config,

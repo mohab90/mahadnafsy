@@ -50,8 +50,8 @@ const matchesKind = (item: Item, kind: KindFilter) => {
  * showed as «LATE_PERMIT» with no hours. The HR manager and the
  * administration read this same list, pending first.
  */
-export default function HrRequestsInbox({ notify, canManage, onCount, version = 0, onChanged }: {
-  notify: Notify; canManage: boolean; onCount?: (pending: number) => void;
+export default function HrRequestsInbox({ notify, canLeaves, canAdvances, onCount, version = 0, onChanged }: {
+  notify: Notify; canLeaves: boolean; canAdvances: boolean; onCount?: (pending: number) => void;
   /** Bumped when the leaves panel beside it changed a leave, so the two never disagree; onChanged tells it the same the other way. */
   version?: number; onChanged?: () => void;
 }) {
@@ -187,7 +187,7 @@ export default function HrRequestsInbox({ notify, canManage, onCount, version = 
                   </div>
                   <span className="text-[10px] text-gray-400">اتبعت {cairoDay(item.createdAt)}</span>
                 </div>
-                {row.status === 'PENDING' && canManage && (
+                {row.status === 'PENDING' && (item.kind === 'leave' ? canLeaves : canAdvances) && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
                     {isLeave && (
                       <input value={notes[row.id] || ''} onChange={e => setNotes(n => ({ ...n, [row.id]: e.target.value }))}

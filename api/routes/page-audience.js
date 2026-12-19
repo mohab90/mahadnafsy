@@ -20,17 +20,17 @@ function fail(res, error, where) {
   return res.status(500).json({ error: 'Internal server error' });
 }
 
-router.get('/api/admin/page-audience', ...guard, async (req, res) => {
+router.get('/api/admin/page-audience', requireAuth, requireAdminOrStaff, requirePermission('manage_page_audience'), async (req, res) => {
   try { res.json(await audience.audienceSummary(req.tenantId)); } catch (error) { fail(res, error, '[page-audience summary]'); }
 });
 
 /** Numbers the customers wrote in past chats, onto their leads. */
-router.post('/api/admin/page-audience/backfill-phones', ...guard, bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/page-audience/backfill-phones', requireAuth, requireAdminOrStaff, requirePermission('manage_page_audience'), bulkOperationLimiter, async (req, res) => {
   try { res.json(await audience.backfillPhones(req.tenantId)); } catch (error) { fail(res, error, '[page-audience backfill]'); }
 });
 
 /** One message to everyone whose 24-hour window is open. */
-router.post('/api/admin/page-audience/message-open', ...guard, bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/page-audience/message-open', requireAuth, requireAdminOrStaff, requirePermission('manage_page_audience'), bulkOperationLimiter, async (req, res) => {
   try {
     const platform = PLATFORMS.includes(req.body?.platform) ? req.body.platform : 'messenger';
     res.json(await audience.messageOpenWindow({ tenantId: req.tenantId, platform, text: req.body?.text, staffId: req.staffRecord?.id || null }));
@@ -38,7 +38,7 @@ router.post('/api/admin/page-audience/message-open', ...guard, bulkOperationLimi
 });
 
 /** The page's past conversations into the CRM and the team inbox. */
-router.post('/api/admin/page-audience/import', ...guard, bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/page-audience/import', requireAuth, requireAdminOrStaff, requirePermission('manage_page_audience'), bulkOperationLimiter, async (req, res) => {
   try {
     const platform = PLATFORMS.includes(req.body?.platform) ? req.body.platform : 'messenger';
     const maxConversations = Math.min(2000, Math.max(10, Number(req.body?.max) || 300));
@@ -47,7 +47,7 @@ router.post('/api/admin/page-audience/import', ...guard, bulkOperationLimiter, a
 });
 
 /** Name and number of everyone who wrote and left a number — for a campaign or a custom audience. */
-router.get('/api/admin/page-audience/contacts', ...guard, async (req, res) => {
+router.get('/api/admin/page-audience/contacts', requireAuth, requireAdminOrStaff, requirePermission('manage_page_audience'), async (req, res) => {
   try { res.json(await audience.audienceRows(req.tenantId)); } catch (error) { fail(res, error, '[page-audience contacts]'); }
 });
 

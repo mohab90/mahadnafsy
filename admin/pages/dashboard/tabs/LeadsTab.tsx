@@ -1,3 +1,4 @@
+import { isSalesJob } from '../../../constants/permissions';
 import { QuickLogContactPanel } from './leads/QuickLogContactPanel';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cairoMonthOnly } from '../../../../shared/cairoDate';
@@ -156,6 +157,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
   const canExportLeads = access.can('export_leads');
   const canAddSocial = access.can('use_team_inbox') || access.can('view_client_db');
   const canManageLeads = access.can('manage_leads');
+  const canAssignLeads = access.can('assign_leads');
   // Publishing an offer changes what a course may be sold for, so it sits behind
   // the same manager-level gate as sales targets — not `manage_leads`, which
   // every rep holds.
@@ -246,7 +248,8 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
 
   const salesReps = useMemo(() =>
     staffMembers.filter(s =>
-      (s.role || '').toLowerCase() === 'sales' &&
+      // The combined job is a sales rep too: Shahinda was missing from every list that hands leads to a rep (19 Dec 2026).
+      isSalesJob(s.role) &&
       s.status === 'active'
     ),
     [staffMembers]
@@ -592,7 +595,7 @@ export default function LeadsTab({ notify, staffSelf: staffSelfProp, salesDataLo
             updateSubscriber={updateSubscriber ?? (() => Promise.resolve())}
             salesStaff={salesReps}
             isSalesOnly={isSalesOnly}
-            canManageLeads={canManageLeads}
+            canManageLeads={canManageLeads} canAssignLeads={canAssignLeads}
             onBook={openLeadBook}
             branchOptions={instituteBranches}
             sources={crmSettings.leadSources.length > 0 ? crmSettings.leadSources : DEFAULT_SOURCES}

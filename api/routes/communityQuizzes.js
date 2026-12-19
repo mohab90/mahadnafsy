@@ -87,7 +87,7 @@ router.get('/api/admin/community/quizzes', requireAuth, requireAdminOrStaff, req
 });
 
 /** Make or change a quiz. The address is the one typed, else made from the title, else «quiz-…»; another quiz's address is refused. */
-router.post('/api/admin/community/quizzes', requireAuth, requireAdminOrStaff, requirePermission('manage_community'), async (req, res) => {
+router.post('/api/admin/community/quizzes', requireAuth, requireAdminOrStaff, requirePermission('manage_community_quizzes'), async (req, res) => {
   try {
     const quiz = normalizeQuiz(req.body || {});
     const id = String(req.body?.id || '').trim().slice(0, 36) || uuidv4();
@@ -108,7 +108,7 @@ router.post('/api/admin/community/quizzes', requireAuth, requireAdminOrStaff, re
 });
 
 /** Taken down, never erased: its attempts stay (status ARCHIVED, the address answers «اتقفل»). */
-router.delete('/api/admin/community/quizzes/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_community'), async (req, res) => {
+router.delete('/api/admin/community/quizzes/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_community_quizzes'), async (req, res) => {
   try {
     const [result] = await pool.query("UPDATE community_quizzes SET status='ARCHIVED' WHERE id=? AND tenant_id=?", [req.params.id, req.tenantId]);
     if (!result.affectedRows) return res.status(404).json({ error: 'الاختبار مش موجود' });

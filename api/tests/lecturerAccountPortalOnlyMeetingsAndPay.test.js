@@ -36,7 +36,7 @@ test('a lecturer\'s account is the portal and nothing else: courses, content and
   }
   // Everyone else is untouched.
   assert.equal(hasPermission({ role: 'manager' }, 'view_courses'), true);
-  assert.deepEqual(resolvePermissions({ role: 'accountant', permissions_json: JSON.stringify(['manage_payments']) }), ['manage_payments']);
+  assert.deepEqual(resolvePermissions({ role: 'accountant', permissions_json: JSON.stringify(['manage_payments']) }), ['manage_payments', 'send_payment_reminders']);
 });
 
 

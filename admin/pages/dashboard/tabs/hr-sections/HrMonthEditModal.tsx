@@ -7,6 +7,7 @@ import { Modal } from '../../../../../shared/ui/Modal';
 import { CAIRO_TIME_ZONE } from '../../../../../shared/cairoDate';
 import { mysqlAdmin, type BonusLevel } from '../../../../lib/mysqlapi';
 import { fmtMoney } from './hrFormat';
+import { sendDeduction } from './sendDeduction';
 import { deductionAfterStatusChange, deductionHelp, deductionToSend, mostDeduction, takesDeduction } from './monthEditDeduction';
 import BonusSchemeFields, { schemeDraftOf, schemePayload, type SchemeDraft } from './BonusSchemeFields';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
@@ -104,9 +105,10 @@ export default function HrMonthEditModal({ staffId, name, month, canEditSalary, 
     if (!(amount > 0)) { notify('error', 'اكتب مبلغ أكبر من صفر'); return; }
     setBusy('adjust');
     try {
-      await mysqlAdmin.adminPost(`/admin/hr/employees/${encodeURIComponent(staffId)}/bonuses`, {
-        type: adjust.type, amount, reason: adjust.reason || undefined, for_month: parseInt(m, 10), for_year: Number(y),
-      });
+      const saved = await sendDeduction(extra => mysqlAdmin.adminPost<Bonus>(`/admin/hr/employees/${encodeURIComponent(staffId)}/bonuses`, {
+        type: adjust.type, amount, reason: adjust.reason || undefined, for_month: parseInt(m, 10), for_year: Number(y), ...extra,
+      }));
+      if (!saved) return;
       notify('success', `${adjust.type === 'bonus' ? 'المكافأة' : 'الخصم'} اتسجلت وبتستنى اعتماد حد تاني`);
       setAdjust({ type: 'bonus', amount: '', reason: '' });
       await load(); onSaved();

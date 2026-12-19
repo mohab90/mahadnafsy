@@ -117,7 +117,7 @@ router.get('/api/admin/whatsapp-campaigns/templates', ...view, async (req, res) 
  * A new template, sent to Meta for approval from here. It is checked first (lib/metaTemplates.js) so what reaches Meta can be approved;
  * the answer is PENDING and the template shows in the list above as soon as Meta has decided.
  */
-router.post('/api/admin/whatsapp-campaigns/templates', ...manage, bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/whatsapp-campaigns/templates', requireAuth, requireAdminOrStaff, requirePermission('manage_wa_campaigns'), bulkOperationLimiter, async (req, res) => {
   try {
     const result = await require('../lib/metaTemplates').createTemplate(req.tenantId, req.body || {});
     if (!result.ok) {
@@ -133,7 +133,7 @@ router.post('/api/admin/whatsapp-campaigns/templates', ...manage, bulkOperationL
 });
 
 /** Remove a template from the company number's account. */
-router.delete('/api/admin/whatsapp-campaigns/templates/:name', ...manage, bulkOperationLimiter, async (req, res) => {
+router.delete('/api/admin/whatsapp-campaigns/templates/:name', requireAuth, requireAdminOrStaff, requirePermission('manage_wa_campaigns'), bulkOperationLimiter, async (req, res) => {
   try {
     const result = await require('../lib/metaTemplates').deleteTemplate(req.tenantId, req.params.name);
     if (!result.ok) return res.status(409).json({ error: `ميتا رفضت الحذف: ${result.reason}` });
@@ -151,7 +151,7 @@ router.get('/api/admin/whatsapp-campaigns/opt-outs', ...view, async (req, res) =
   } catch (error) { fail(res, error, 'opt-out count failed'); }
 });
 
-router.post('/api/admin/whatsapp-campaigns', ...manage, async (req, res) => {
+router.post('/api/admin/whatsapp-campaigns', requireAuth, requireAdminOrStaff, requirePermission('manage_wa_campaigns'), async (req, res) => {
   try {
     const { name, messageTemplate, audience, audienceFilter, channelId, throttlePerMinute, scheduledAt } = req.body || {};
     if (!String(name || '').trim()) return res.status(400).json({ error: 'اسم الحملة مطلوب' });
@@ -183,7 +183,7 @@ router.post('/api/admin/whatsapp-campaigns', ...manage, async (req, res) => {
   } catch (error) { fail(res, error, 'campaign create failed'); }
 });
 
-router.patch('/api/admin/whatsapp-campaigns/:id', ...manage, async (req, res) => {
+router.patch('/api/admin/whatsapp-campaigns/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_wa_campaigns'), async (req, res) => {
   try {
     const [[existing]] = await pool.query(
       'SELECT id, status FROM whatsapp_campaigns WHERE id=? AND tenant_id=? LIMIT 1',
@@ -222,7 +222,7 @@ router.patch('/api/admin/whatsapp-campaigns/:id', ...manage, async (req, res) =>
   } catch (error) { fail(res, error, 'campaign update failed'); }
 });
 
-router.delete('/api/admin/whatsapp-campaigns/:id', ...manage, async (req, res) => {
+router.delete('/api/admin/whatsapp-campaigns/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_wa_campaigns'), async (req, res) => {
   try {
     const [result] = await pool.query(
       "DELETE FROM whatsapp_campaigns WHERE id=? AND tenant_id=? AND status IN ('draft','scheduled','cancelled','failed')",
@@ -274,7 +274,7 @@ router.post('/api/admin/whatsapp-campaigns/:id/preview', ...view, bulkOperationL
 });
 
 /** Queue it. Paced by the outbox; nothing is sent inline. */
-router.post('/api/admin/whatsapp-campaigns/:id/send', ...manage, bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/whatsapp-campaigns/:id/send', requireAuth, requireAdminOrStaff, requirePermission('manage_wa_campaigns'), bulkOperationLimiter, async (req, res) => {
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
@@ -349,7 +349,7 @@ router.post('/api/admin/whatsapp-campaigns/:id/send', ...manage, bulkOperationLi
 });
 
 /** Stop a campaign mid-flight — the pacing is what makes this useful. */
-router.post('/api/admin/whatsapp-campaigns/:id/cancel', ...manage, async (req, res) => {
+router.post('/api/admin/whatsapp-campaigns/:id/cancel', requireAuth, requireAdminOrStaff, requirePermission('manage_wa_campaigns'), async (req, res) => {
   try {
     const [[campaign]] = await pool.query(
       'SELECT id, status FROM whatsapp_campaigns WHERE id=? AND tenant_id=? LIMIT 1',

@@ -20,7 +20,7 @@ test('the branch books screen draws the expenses section, built on the books\' o
 
 test('the expenses list and categories answer a holder of branch_books, and an expense is checked against the manager\'s own boxes', () => {
   const routes = read('api/routes/admin-operations.js');
-  assert.match(routes, /'\/api\/admin\/expenses\/page'[^\n]*requireAnyPermission\('view_financial', 'branch_books'\)/);
+  assert.match(routes, /'\/api\/admin\/expenses\/page'[^\n]*requireAnyPermission\('view_expenses', 'branch_books'\)/);
   assert.match(routes, /'\/api\/admin\/expense-categories'[^\n]*requireAnyPermission\('view_financial', 'branch_books'\)/);
   assert.equal((routes.match(/assertOwnBranchBox\(req/g) || []).length, 2, 'add and edit');
 });

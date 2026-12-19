@@ -92,7 +92,7 @@ const ONLINE_CLIENT = "COALESCE(sub.branch, '') NOT IN ('DAQQI','TAGAMOA')";
 
 async function buildOnlineTeamReport({ tenantId, from, to, today }, db = pool) {
   const b = bounds(from, to);
-  const officers = await staffInRoles(db, tenantId, ['COLLECTION']);
+  const officers = await staffInRoles(db, tenantId, ['COLLECTION', 'SALES_COLLECTION']);
   const contacts = await contactsByStaff(db, tenantId, b);
   const [load] = await db.query(
     `SELECT sub.assigned_cs_id AS rep, COUNT(*) AS clients,

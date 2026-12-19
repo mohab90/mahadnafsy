@@ -162,8 +162,10 @@ test('an upload taken before the punches of today are in does not mark today abs
   const ali = early.employees.find(e => e.staffId === 'fp-ali');
   assert.equal(ali.workDays, 8, 'the 10th is not judged yet');
   assert.equal(ali.absent, 0);
-  const monaDays = early.days.find(r => r.staffId === 'fp-mona').days.map(d => d.date);
-  assert.ok(monaDays.length > 0 && !monaDays.includes('2026-09-10'), 'no punch at all: the finished days are judged, today is not');
+  // 19 Dec 2026: a device number with not one punch in the whole sheet is not written absent (it set two managers' salaries at 0): listed for HR instead.
+  assert.equal(early.days.find(r => r.staffId === 'fp-mona'), undefined, 'no punch at all: no day of hers is judged');
+  assert.deepEqual(early.noPunchAllMonth.map(r => [r.staffId, r.biometricNo]), [['fp-mona', '7']]);
+  assert.ok(!early.notOnDevice.some(r => r.staffId === 'fp-mona'), 'she is on the device: listed once, among those with no punch');
   punches.push({ bioNo: '9', name: 'Ali', date: '2026-09-10', time: '10:55' });
   const later = await importAttendanceMonth(pool, { tenantId: T, month: '2026-09', punches, dryRun: true, today: '2026-09-10' });
   assert.equal(later.employees.find(e => e.staffId === 'fp-ali').workDays, 9, 'punched today: judged (one punch, flagged)');

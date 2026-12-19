@@ -51,7 +51,7 @@ router.get('/api/admin/site-accounts/:userId/candidates', requireAuth, requireAd
   }
 });
 
-router.post('/api/admin/site-accounts/:userId/link', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), async (req, res) => {
+router.post('/api/admin/site-accounts/:userId/link', requireAuth, requireAdminOrStaff, requirePermission('manage_registrations'), async (req, res) => {
   const conn = await pool.getConnection();
   let started = false;
   try {

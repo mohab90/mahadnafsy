@@ -36,13 +36,13 @@ async function branchFacts(req, branch) {
   return cached(`figures:dokki-facts:${req.tenantId}:${branch}:${who}`, 15 * 1000, () => readBranchFacts(pool, req.tenantId, base, branch));
 }
 
-router.get('/api/admin/dokki/overview', ...guards, async (req, res) => {
+router.get('/api/admin/dokki/overview', requireAuth, requireAdminOrStaff, requirePermission('view_branch_clients'), requireDaqqiAccess, async (req, res) => {
   try {
     res.json(overviewOf(await branchFacts(req, requestedBranch(req))));
   } catch (e) { if (!e.statusCode) logger.error('[/api/admin/dokki/overview]', e.message); sendRouteError(res, e); }
 });
 
-router.get('/api/admin/dokki/candidates', ...guards, async (req, res) => {
+router.get('/api/admin/dokki/candidates', requireAuth, requireAdminOrStaff, requirePermission('view_branch_clients'), requireDaqqiAccess, async (req, res) => {
   try {
     const text = key => String(req.query[key] ?? '').trim();
     const housing = ['unhoused', 'housed'].includes(text('housing')) ? text('housing') : 'any';
@@ -85,7 +85,7 @@ async function dokkiRounds(req) {
   });
 }
 
-router.get('/api/admin/dokki/clients', ...guards, async (req, res) => {
+router.get('/api/admin/dokki/clients', requireAuth, requireAdminOrStaff, requirePermission('view_branch_clients'), requireDaqqiAccess, async (req, res) => {
   try {
     const branch = requestedBranch(req);
     const base = staffClientTools.activeClientsBase(req);
@@ -109,7 +109,7 @@ router.get('/api/admin/dokki/clients', ...guards, async (req, res) => {
 
 // «الحسابات» ← «الأقساط» (every branch, or ?branch=): what is owed, counted by the database over all the clients with a plan, and a page of those clients in
 // full (?limit=&offset=). The screen added up the plans of the first 500 clients it held.
-router.get('/api/admin/finance/installments', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/finance/installments', requireAuth, requireAdminOrStaff, requirePermission('view_receivables'), async (req, res) => {
   try {
     const branch = req.query.branch ? requestedBranch(req) : (boundBranch(req) || null);
     const base = staffClientTools.activeClientsBase(req);
@@ -129,7 +129,7 @@ router.get('/api/admin/finance/installments', requireAuth, requireAdminOrStaff, 
 
 // «حسابات الدقي» ← «حسابات المحاضرين»: each lecturer of the branch for a month — every lecture with its basis, rate and fee, the retention lines, the totals and the warnings
 // (lib/lecturerAccounts.js). The same instructor_fees rows as the HR panel; read-only, approval stays in HR.
-router.get('/api/admin/dokki/lecturer-accounts', requireAuth, requireAdminOrStaff, requirePermission('view_financial'), async (req, res) => {
+router.get('/api/admin/dokki/lecturer-accounts', requireAuth, requireAdminOrStaff, requirePermission('view_team_dues'), async (req, res) => {
   try {
     const branch = requestedBranch(req);
     const month = Number(req.query.month);

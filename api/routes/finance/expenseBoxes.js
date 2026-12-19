@@ -25,10 +25,10 @@ function guarded(work) {
 }
 const filtersOf = source => ({ from: source.from, to: source.to, branch: source.branch, category: source.category });
 
-router.get('/api/admin/finance/expenses-without-box', requireAuth, requireAdminOrStaff, requirePermission('view_financial'),
+router.get('/api/admin/finance/expenses-without-box', requireAuth, requireAdminOrStaff, requirePermission('view_boxes'),
   guarded(req => listUnboxed(req.tenantId, filtersOf(req.query), { limit: req.query.limit, offset: req.query.offset })));
 
-router.post('/api/admin/finance/expenses-without-box/assign', requireAuth, requireAdminOrStaff, requirePermission('manage_financial'),
+router.post('/api/admin/finance/expenses-without-box/assign', requireAuth, requireAdminOrStaff, requirePermission('manage_expenses'),
   guarded(req => assignBox(req.tenantId, {
     ids: req.body?.ids, all: req.body?.all === true, filters: filtersOf(req.body?.filters || {}), box: req.body?.box,
     actor: req.staffRecord?.name || req.user?.email || 'system',

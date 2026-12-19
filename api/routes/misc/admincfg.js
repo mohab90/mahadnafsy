@@ -99,7 +99,7 @@ router.get('/api/admin/sys-config/meta', requireAuth, requireAdminOrStaff, requi
 });
 
 // PUT /api/admin/sys-config/:section — save a section
-router.put('/api/admin/sys-config/:section', requireAuth, requireAdminOrStaff, requirePermission('manage_settings'), async (req, res) => {
+router.put('/api/admin/sys-config/:section', requireAuth, requireAdminOrStaff, requirePermission('edit_system_config'), async (req, res) => {
   try {
     const { section } = req.params;
     // A screen sends back what it was shown, `__savedSecrets` included: not data, and not to be validated or stored.
@@ -115,7 +115,7 @@ router.put('/api/admin/sys-config/:section', requireAuth, requireAdminOrStaff, r
 });
 
 // POST /api/admin/sys-config/:section/reset — reset section to defaults
-router.post('/api/admin/sys-config/:section/reset', requireAuth, requireAdminOrStaff, requirePermission('manage_settings'), async (req, res) => {
+router.post('/api/admin/sys-config/:section/reset', requireAuth, requireAdminOrStaff, requirePermission('edit_system_config'), async (req, res) => {
   try {
     const { section } = req.params;
     if (!SYS_DEFAULTS[section]) return res.status(400).json({ error: 'Unknown section' });

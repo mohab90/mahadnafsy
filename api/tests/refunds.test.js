@@ -212,13 +212,14 @@ test('applyRefundReversal: Paymob refunds stay suspended', async () => {
 test('the paymob payments insert must not swallow duplicate keys', () => {
   const source = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '..', 'lib', 'paymobFinalise.js'), 'utf8');
-  const start = source.indexOf('INSERT INTO payments');
+  const start = source.indexOf('insertPayment(conn, {');
   assert.ok(start > 0, 'the payments insert must exist');
-  const statement = source.slice(start, source.indexOf(';', start));
-  assert.ok(!/ON DUPLICATE KEY/i.test(statement),
+  const statement = source.slice(start, source.indexOf('});', start) + 3);
+  const writer = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'lib', 'paymentRows.js'), 'utf8');
+  assert.ok(!/ON DUPLICATE KEY/i.test(writer),
     'ON DUPLICATE KEY UPDATE here would let postPaymentJournal book the same payment twice');
-  assert.ok(!/INSERT\s+IGNORE/i.test(statement),
-    'INSERT IGNORE here would have the same effect as ON DUPLICATE KEY UPDATE');
+  assert.ok(statement.endsWith('});') && !/onceByReference/.test(statement),
+    'onceByReference (INSERT IGNORE) here would have the same effect as ON DUPLICATE KEY UPDATE');
 });
 
 test('the paymob in-flight guard must work across processes, not just one', () => {

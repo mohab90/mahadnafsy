@@ -128,6 +128,7 @@ export interface ArchiveTabProps {
   salesReps: StaffMember[];
   isSalesOnly: boolean;
   canManageLeads: boolean;
+  canAssignLeads?: boolean;
   onBook: (lead: LeadItem) => void;
   branchOptions: { id: string; label: string }[];
   sources: string[];
@@ -162,7 +163,7 @@ export interface ArchiveTabProps {
 // lead-status-subset: what a lead handed out of the pool comes back from — archived by the cold-lead job, or hidden as not interested — as new
 const BACK_IN_PLAY = ['archived', 'not_interested_hidden'];
 
-export function ArchiveTab({ leads, staffMembers, addLead, updateLead, reloadLeads, notify, courses, bundles, navigate, deleteLead, addSubscriber, updateSubscriber, salesReps, isSalesOnly, canManageLeads, onBook, branchOptions, sources, title = 'محلي قديم — الاستيراد والتعيين الجماعي', defaultSource = 'محلي قديم', tabLabel, customFilter, hideImport = false, panels, matchesFilters, onShowAll }: ArchiveTabProps) {
+export function ArchiveTab({ leads, staffMembers, addLead, updateLead, reloadLeads, notify, courses, bundles, navigate, deleteLead, addSubscriber, updateSubscriber, salesReps, isSalesOnly, canManageLeads, canAssignLeads = canManageLeads, onBook, branchOptions, sources, title = 'محلي قديم — الاستيراد والتعيين الجماعي', defaultSource = 'محلي قديم', tabLabel, customFilter, hideImport = false, panels, matchesFilters, onShowAll }: ArchiveTabProps) {
   // On a phone the distribution panel is folded behind its heading: its five fields stood between the filters and the first lead.
   const isMobile = useIsMobile();
   const [archiveSheet, setArchiveSheet] = useState<ImportSheet | null>(null);
@@ -189,7 +190,7 @@ export function ArchiveTab({ leads, staffMembers, addLead, updateLead, reloadLea
   // panel still gets it only if the viewer holds the desk permission, so the
   // settings screen cannot be used to hand a rep tools they could not open.
   const showImportPanel = showDeskTools && !hideImport && panels?.import !== false;
-  const showDistributePanel = showDeskTools && panels?.distribute !== false;
+  const showDistributePanel = showDeskTools && canAssignLeads && panels?.distribute !== false;
   const showDataPanel = panels?.data !== false;
 
   const importContext = useMemo<LeadImportContext>(() => ({ branchOptions, courses, bundles }), [branchOptions, courses, bundles]);
@@ -725,6 +726,7 @@ export function ArchiveTab({ leads, staffMembers, addLead, updateLead, reloadLea
         salesStaff={salesReps}
         isSalesOnly={isSalesOnly}
         canManageLeads={canManageLeads}
+        canAssignLeads={canAssignLeads}
         onBook={onBook}
         branchOptions={branchOptions}
         sources={sources}

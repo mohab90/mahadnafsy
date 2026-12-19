@@ -38,7 +38,7 @@ const BACK_IN_PLAY = ['archived', 'not_interested_hidden'];
 // Works through at most HANDOUT_CAP leads per request, in short transactions (lib/leadHandout.js); the answer says how many are still
 // waiting (`remaining`) and `skip`, which the next request sends back to carry on past the leads no rep takes.
 // statusFilter, when given, must be an OPEN status: it used to be taken as typed, so «converted» handed customers' leads to reps.
-router.post('/api/admin/leads/bulk-assign', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/leads/bulk-assign', requireAuth, requireAdminOrStaff, requirePermission('assign_leads'), bulkOperationLimiter, async (req, res) => {
   let conn = null;
   let lockName = null;
   try {
@@ -118,7 +118,7 @@ router.post('/api/admin/leads/bulk-assign', requireAuth, requireAdminOrStaff, re
 //
 // What is left means nobody has it: a lead with a sales rep or another officer
 // is skipped unless the desk says to take it over.
-router.post('/api/admin/leads/assign-collection', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/leads/assign-collection', requireAuth, requireAdminOrStaff, requirePermission('assign_leads'), bulkOperationLimiter, async (req, res) => {
   const role = String(req.staffRecord?.role || '').toLowerCase();
   if (isSalesJob(role) || isCollectionJob(role)) return res.status(403).json({ error: 'التوزيع شغل المسئول' });
   const leadIds = [...new Set((Array.isArray(req.body?.leadIds) ? req.body.leadIds : []).map(String).filter(Boolean))];
@@ -216,7 +216,7 @@ router.post('/api/admin/leads/bulk-whatsapp', requireAuth, requireAdminOrStaff, 
 // Nothing else is touched, a converted lead never moves, and every move is on the
 // lead's timeline. Leads outside the caller's own scope are skipped.
 const LOCAL_NEW_SOURCE = 'محلي جديد — منقول';
-router.post('/api/admin/leads/move-to-local-new', requireAuth, requireAdminOrStaff, requirePermission('manage_leads'), bulkOperationLimiter, async (req, res) => {
+router.post('/api/admin/leads/move-to-local-new', requireAuth, requireAdminOrStaff, requirePermission('assign_leads'), bulkOperationLimiter, async (req, res) => {
   try {
     // Desk work, like handing leads out: a rep or a collection officer does not refill the pool.
     const deskRole = String(req.staffRecord?.role || '').toLowerCase();

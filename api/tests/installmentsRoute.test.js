@@ -45,11 +45,11 @@ test('every instalment route needs a signed-in staff member with the right permi
     assert.equal((await run(router, method, path, { as: 'anonymous', params, body: {}, harness: h })).status, 401, `${method} ${path} anonymous`);
     assert.equal((await run(router, method, path, { as: 'client', params, body: {}, harness: h })).status, 403, `${method} ${path} client`);
   }
-  // Reading needs view_financial; writing needs manage_financial, which a viewer lacks.
+  // Reading needs view_financial; writing needs manage_installments (part of manage_financial), which a viewer lacks.
   for (const [method, path, params] of routes.filter(([m]) => m !== 'GET')) {
     const res = await run(router, method, path, { as: VIEWER, params, body: { entries: [{ amount: 1 }], totalAmount: 1 }, harness: h });
     assert.equal(res.status, 403, `${method} ${path} viewer`);
-    assert.match(res.body.error, /manage_financial/);
+    assert.match(res.body.error, /manage_installments/);
   }
   assert.equal(h.calls.length, 0, 'no refusal reached the database');
 });

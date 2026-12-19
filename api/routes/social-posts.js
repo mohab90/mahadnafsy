@@ -36,7 +36,7 @@ function readPost(body) {
   return { value: { message, imageUrl, targets: targets.join(','), at } };
 }
 
-router.get('/api/admin/social-posts', ...guard, async (req, res) => {
+router.get('/api/admin/social-posts', requireAuth, requireAdminOrStaff, requirePermission('publish_posts'), async (req, res) => {
   try {
     const [rows] = await pool.query('SELECT * FROM social_posts WHERE tenant_id=? ORDER BY scheduled_at DESC LIMIT 200', [req.tenantId]);
     res.json({
@@ -48,7 +48,7 @@ router.get('/api/admin/social-posts', ...guard, async (req, res) => {
   } catch (error) { fail(res, error, '[social-posts list]'); }
 });
 
-router.post('/api/admin/social-posts', ...guard, async (req, res) => {
+router.post('/api/admin/social-posts', requireAuth, requireAdminOrStaff, requirePermission('publish_posts'), async (req, res) => {
   try {
     const { value, error } = readPost(req.body);
     if (error) return res.status(400).json({ error });
@@ -62,7 +62,7 @@ router.post('/api/admin/social-posts', ...guard, async (req, res) => {
 
 // «مساعد النشر» (3 Dec 2026, the owner): the AI writes a series from the institute's real courses (lib/socialSeries.js). Nothing is published here: the page
 // shows the drafts, and each one is scheduled through POST /api/admin/social-posts above.
-router.post('/api/admin/social-posts/ai-series', ...guard, aiLimiter, async (req, res) => {
+router.post('/api/admin/social-posts/ai-series', requireAuth, requireAdminOrStaff, requirePermission('publish_posts'), aiLimiter, async (req, res) => {
   try {
     const courseIds = Array.isArray(req.body?.courseIds) ? req.body.courseIds.map(String).slice(0, 20) : [];
     const written = Array.isArray(req.body?.written) ? req.body.written.map(String).slice(0, 30) : [];
@@ -83,7 +83,7 @@ router.post('/api/admin/social-posts/ai-series', ...guard, aiLimiter, async (req
 });
 
 // Only a post that has not started to go out is changed or cancelled.
-router.put('/api/admin/social-posts/:id', ...guard, async (req, res) => {
+router.put('/api/admin/social-posts/:id', requireAuth, requireAdminOrStaff, requirePermission('publish_posts'), async (req, res) => {
   try {
     const { value, error } = readPost(req.body);
     if (error) return res.status(400).json({ error });
@@ -95,7 +95,7 @@ router.put('/api/admin/social-posts/:id', ...guard, async (req, res) => {
   } catch (error) { fail(res, error, '[social-posts edit]'); }
 });
 
-router.post('/api/admin/social-posts/:id/cancel', ...guard, async (req, res) => {
+router.post('/api/admin/social-posts/:id/cancel', requireAuth, requireAdminOrStaff, requirePermission('publish_posts'), async (req, res) => {
   try {
     const [done] = await pool.query("UPDATE social_posts SET status='CANCELLED' WHERE id=? AND tenant_id=? AND status='SCHEDULED'", [req.params.id, req.tenantId]);
     if (!done.affectedRows) return res.status(409).json({ error: 'المنشور ده بدأ نشره أو اتلغى قبل كده' });
@@ -105,7 +105,7 @@ router.post('/api/admin/social-posts/:id/cancel', ...guard, async (req, res) => 
 });
 
 // «إعادة المحاولة»: what Meta refused goes again; what was published, or may have been, does not (lib/socialPublisher.js publish).
-router.post('/api/admin/social-posts/:id/retry', ...guard, async (req, res) => {
+router.post('/api/admin/social-posts/:id/retry', requireAuth, requireAdminOrStaff, requirePermission('publish_posts'), async (req, res) => {
   try {
     const [[post]] = await pool.query("SELECT results FROM social_posts WHERE id=? AND tenant_id=? AND status IN ('FAILED','PARTIAL')", [req.params.id, req.tenantId]);
     if (!post || !Object.values(parse(post.results)).some(result => result.state === 'FAILED')) return res.status(409).json({ error: 'مفيش حاجة اترفضت عشان تتعاد' });

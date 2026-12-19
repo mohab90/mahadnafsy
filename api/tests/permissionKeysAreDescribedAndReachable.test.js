@@ -98,16 +98,21 @@ test('a screen is reached from a box, a box opens something or is read somewhere
 test('an account holding only one box is offered exactly the menu entries that box maps to', { skip }, () => {
   const entries = [...lib.TOP_LEVEL_MENU_ITEMS, ...lib.DASHBOARD_MENU_GROUPS.flatMap(group => group.items)];
   for (const key of KEYS) {
-    const viewer = lib.viewerOf({ isAdmin: false, role: 'other', serverPermissions: [key], canDelete: true, dataScope: 'all' });
+    const viewer = lib.viewerOf({ isAdmin: false, role: key.startsWith('branch_') ? 'daqqi_manager' : 'other', serverPermissions: [key], canDelete: true, dataScope: 'all' });
     const offered = entries.filter(entry => lib.canOpenTab(viewer, entry.key)).map(entry => entry.key).sort();
+    // A branch manager's two boxes are theirs together, whatever the grid says.
+    const held = key.startsWith('branch_') ? ['branch_hr', 'branch_books'] : [key];
     const expected = entries.filter(entry => {
+      if (held.length > 1 && entry.key.startsWith('tagamoa_')) return false;
       // The inbox has its own box since 26 Nov 2026; «واتسابي» is every employee's (29 Nov 2026).
       if (entry.key === 'team_inbox') return key === 'use_team_inbox';
       if (entry.key === 'whatsapp_web') return true;
       // The assistant and the activity log are the administration's whatever box is ticked (3 Dec 2026, admin/lib/access.ts ADMINISTRATION_TABS).
       if (entry.key === 'ask_ai' || entry.key === 'activity' || entry.key === 'admin_reports') return false;
+      // The AI settings are the administration's jobs' (19 Dec 2026, ADMINISTRATION_GRID_KEYS): the box opens nothing for another job.
+      if (key === 'manage_ai_settings') return lib.TAB_PERMISSION_MAP[entry.key] === null;
       const gate = lib.TAB_PERMISSION_MAP[entry.key];
-      return gate === null || (Array.isArray(gate) ? gate : [gate]).includes(key);
+      return gate === null || (Array.isArray(gate) ? gate : [gate]).some(wanted => held.includes(wanted));
     }).map(entry => entry.key).sort();
     assert.deepEqual(offered, expected, `${key}: the menu offered to an account holding only it`);
   }
@@ -186,7 +191,7 @@ test('the list given to a manager hides the five sections and keeps every other 
     ...lib.DASHBOARD_MENU_GROUPS.flatMap(group => group.items.map(item => ({ group: group.key, ...item }))),
   ];
   const viewer = list => lib.viewerOf({ isAdmin: true, role: 'manager', serverPermissions: list, canDelete: true, dataScope: 'all' });
-  const offered = entries.filter(entry => lib.canOpenTab(viewer(HAZEM), entry.key));
+  const offered = entries.filter(entry => lib.canOpenTab(viewer(server.resolvePermissions({ role: 'manager', permissions_json: JSON.stringify(HAZEM) })), entry.key));
   const shown = new Set(offered.map(entry => entry.group));
   const removed = ['daqqi', 'tagamoa', 'marketing', 'site_content', 'settings'];
   for (const gone of removed) assert.ok(!shown.has(gone), `${gone} is still offered`);

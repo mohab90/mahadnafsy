@@ -26,7 +26,7 @@ const PAGE = 100;
 type Filters = { from: string; to: string; branch: string; category: string };
 
 /** May this account give the expenses a box (the same permission the server asks). */
-export function useCanAssignBoxes() { return useAccess().can('manage_financial'); }
+export function useCanAssignBoxes() { return useAccess().can('manage_expenses'); }
 
 /** One page of the expenses with no box under the filters, the boxes to choose from and the expense categories. `error` is a refused or lost listing. */
 export function useExpensesWithoutBox(filters: Filters, page: number) {

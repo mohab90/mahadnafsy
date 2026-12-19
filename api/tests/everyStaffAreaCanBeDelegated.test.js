@@ -83,12 +83,14 @@ test('every permission a route asks for is a permission that exists', () => {
 test('every permission can be handed out from الإعدادات', () => {
   const { PERMISSIONS } = require('../constants/permissions');
   const panel = fs.readFileSync(path.join(__dirname, '..', '..', 'admin', 'constants', 'permissions.ts'), 'utf8');
-  const labels = panel.slice(panel.indexOf('PERMISSION_LABELS'), panel.indexOf('PERMISSION_CATEGORIES'));
-  const categories = panel.slice(panel.indexOf('PERMISSION_CATEGORIES'), panel.indexOf('export const FULL_ACCESS_ROLES'));
+  const labels = panel.slice(panel.indexOf('PERMISSION_LABELS'), panel.indexOf('const BROAD_CATEGORIES'));
+  const categories = panel.slice(panel.indexOf('const BROAD_CATEGORIES'), panel.indexOf('export const FULL_ACCESS_ROLES'));
+  // A part of a broad key is listed and labelled from api/constants/finePermissions.js.
+  const { PARENT_OF } = require('../constants/finePermissions');
   const offered = new Set([...categories.matchAll(/'([a-z_]+)'/g)].map(m => m[1]));
-  const missing = Object.values(PERMISSIONS).filter(p => !offered.has(p));
+  const missing = Object.values(PERMISSIONS).filter(p => !offered.has(PARENT_OF[p] || p));
   assert.deepEqual(missing, [],
     'a permission the grid does not list cannot be given to anybody — the four أداء الفرق ones were added with their screens and never listed');
-  const unlabelled = Object.values(PERMISSIONS).filter(p => !new RegExp(`^\\s{2}${p}:`, 'm').test(labels));
+  const unlabelled = Object.values(PERMISSIONS).filter(p => !PARENT_OF[p] && !new RegExp(`^\\s{2}${p}:`, 'm').test(labels));
   assert.deepEqual(unlabelled, [], 'and one with no Arabic label reads as a key in the grid');
 });

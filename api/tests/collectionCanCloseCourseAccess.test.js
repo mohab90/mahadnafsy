@@ -35,8 +35,8 @@ test('the route is open to the two desks that use it', () => {
   const source = read(ROUTE);
   assert.match(
     source,
-    /router\.post\('\/api\/admin\/subscribers\/:id\/course-access',[^\n]*requirePermission\('manage_subscribers'\)/,
-    'collection and customer service both hold manage_subscribers, and only they and the managers do');
+    /router\.post\('\/api\/admin\/subscribers\/:id\/course-access',[^\n]*requirePermission\('grant_course_access'\)/,
+    'collection and customer service both hold grant_course_access (part of manage_subscribers), and only they and the managers do');
 });
 
 test('the desk can reach it from the client screen', () => {

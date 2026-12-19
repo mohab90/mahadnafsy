@@ -18,12 +18,17 @@ import { canOpenTab, viewerOf } from '../../lib/access';
 import { DASHBOARD_MENU_GROUPS, TOP_LEVEL_MENU_ITEMS, TOP_LEVEL_MENU_ROLE } from '../dashboard/navigation';
 import { placeTopLevel } from '../dashboard/shell/dashboardRules';
 import { ADMIN_ROLE_REASON, applyForcing, forcedState, FORCED_BY_ROLE } from '../../constants/permissionForcing';
+import { expandGrid, gridToSave, isPart, toggleKey } from '../../constants/finePermissions';
 import { describePermission } from '../../constants/permissionDetails';
 import { ROLE_DATA_SCOPE } from '../../constants/permissions';
 import { cairoMonthStart } from '../../../shared/cairoDate';
 import { canPreviewAccounts, previewUrl } from '../../lib/previewMode';
 import { isSalesJob } from '../../constants/permissions';
 import StaffInsuranceBox from './StaffInsuranceBox';
+
+/** The boxes as the account holds them: the saved list or the job's own, a broad permission with its parts, without keys the system no longer has. */
+const shownGrid = (member: StaffMember): string[] =>
+  expandGrid<string>(member.permissions ?? ROLE_DEFAULT_PERMISSIONS[member.role] ?? []).filter(key => key in PERMISSION_LABELS);
 
 /** The pay fields of the form that differ from what the account holds, in the server's names; none when nothing moved. */
 export function payChanges(draft: StaffMember, saved: StaffMember): Record<string, number | string> {
@@ -76,7 +81,7 @@ export default function StaffSettingsPanel({
     // A key the system no longer has (a grid saved before it was removed) is not shown; the job's forced boxes are shown as the account holds them.
     if (staff && (!draft || resyncKey > 0)) setDraft({
       ...staff,
-      permissions: applyForcing(staff.role, (staff.permissions ?? ROLE_DEFAULT_PERMISSIONS[staff.role] ?? []).filter(key => key in PERMISSION_LABELS)) as StaffPermission[],
+      permissions: applyForcing(staff.role, shownGrid(staff)) as StaffPermission[],
     });
     // draft is deliberately not a dependency: including it would re-seed on
     // every keystroke and make the form unusable.
@@ -95,8 +100,8 @@ export default function StaffSettingsPanel({
     // grid was seeded with. Each field travels only if it moved: sending the
     // permission list along with a scope-only edit would freeze the role's
     // current defaults into a personal override nobody asked for.
-    const effectivePerms = applyForcing(staff.role, staff.permissions ?? ROLE_DEFAULT_PERMISSIONS[staff.role] ?? []);
-    const permsToSave = applyForcing(draft.role, draft.permissions || []);
+    const effectivePerms = gridToSave(applyForcing(staff.role, shownGrid(staff)));
+    const permsToSave = gridToSave(applyForcing(draft.role, draft.permissions || []));
     const permsChanged = JSON.stringify([...permsToSave].sort())
       !== JSON.stringify([...effectivePerms].sort());
     const scopeChanged = (draft.dataScope || '') !== (staff.dataScope || '');
@@ -490,6 +495,7 @@ export default function StaffSettingsPanel({
             <div className="p-5 space-y-3">
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <p className="text-[11px] text-gray-500 leading-relaxed flex-1 min-w-[220px]">
+                  كل صلاحية كبيرة تحتها بنودها: علّم الكبيرة وهتاخد كل بنودها، وشيل اللي مش عايزه منها. وتقدر تدي بند واحد بس من غير الكبيرة.
                   تحت كل صلاحية: الشاشات اللي بتفتحها في القائمة، واللي بتسمح بيه، واللي مش داخل فيها، وعدد عمليات الخادم اللي وراها.
                   🔒 يعني الوظيفة هي اللي بتحدد المربع ده مش القائمة.
                 </p>
@@ -551,7 +557,7 @@ export default function StaffSettingsPanel({
                         const detail = describePermission(perm);
                         return (
                           <div key={perm}
-                            className={`rounded-lg border text-xs transition ${
+                            className={`rounded-lg border text-xs transition ${isPart(perm) ? 'ms-5' : 'sm:col-span-2 mt-1'} ${
                               isChecked
                                 ? `${cat.bg} ${cat.border} ${cat.text}`
                                 : 'border-gray-100 text-gray-500 hover:border-gray-200'
@@ -562,7 +568,7 @@ export default function StaffSettingsPanel({
                                 onChange={() => {
                                   setDraft({
                                     ...draft,
-                                    permissions: isChecked ? cur.filter(p => p !== perm) : [...cur, perm],
+                                    permissions: toggleKey(cur, perm),
                                   });
                                 }} />
                               <span className="leading-tight flex-1">{PERMISSION_LABELS[perm]}</span>

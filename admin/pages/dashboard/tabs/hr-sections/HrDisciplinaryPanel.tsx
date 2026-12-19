@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { refetchShown } from '../../../../lib/refetchShown';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
-import { Gavel, Plus, Trash2, Check, ShieldAlert } from 'lucide-react';
+import { Gavel, Plus, Undo2, Check, ShieldAlert } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
 import type { StaffMember } from '../../../../types';
 import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
+import { fmtMoney } from './hrFormat';
+import { sendDeduction } from './sendDeduction';
 
 // The disciplinary API (list / issue / amend / resolve / withdraw) has been
 // live the whole time with nothing in the admin app calling it — while the
@@ -28,6 +30,13 @@ type Record_ = {
   status: string;
   acknowledged_at?: string | null;
   issued_by_name?: string;
+  appeal_note?: string | null;
+  // The record's deduction, when it has one (api/lib/hrDeductions.js). The amount of one given in days comes only to whoever sees salaries.
+  deduction_amount?: number | null;
+  deduction_days?: number | null;
+  deduction_status?: string | null;
+  deduction_month?: number | null;
+  deduction_year?: number | null;
   created_at?: string;
 };
 
@@ -48,14 +57,20 @@ const SEVERITIES: Record<string, { label: string; cls: string }> = {
 };
 const STATUS_LABEL: Record<string, string> = {
   open: 'مفتوحة',
+  acknowledged: 'الموظف اطّلع',
   appealed: 'قيد التظلّم',
   resolved: 'منتهية',
 };
 
+const DEDUCTION_STATUS: Record<string, string> = { PENDING: 'مستني الاعتماد', APPROVED: 'معتمد', REJECTED: 'اتلغى' };
+const deductionText = (record: Record_) => [
+  record.deduction_days ? `${record.deduction_days} يوم` : '', record.deduction_amount ? fmtMoney(record.deduction_amount) : '',
+].filter(Boolean).join(' = ');
+
 const today = () => cairoDateOnly();
 const emptyDraft = () => ({
   staff_id: '', type: 'written_warning', severity: 'medium',
-  title: '', description: '', incident_date: today(), action_taken: '',
+  title: '', description: '', incident_date: today(), action_taken: '', deduct_by: 'none' as 'none' | 'days' | 'amount', deduct_value: '',
 });
 
 export default function HrDisciplinaryPanel({ staff, notify }: { staff: StaffMember[]; notify: Notify }) {
@@ -104,13 +119,20 @@ export default function HrDisciplinaryPanel({ staff, notify }: { staff: StaffMem
   const issue = async () => {
     if (!draft.staff_id) { notify('error', 'اختر الموظف أولاً'); return; }
     if (!draft.title.trim()) { notify('error', 'اكتب عنوان المخالفة'); return; }
+    const { deduct_by: by, deduct_value: value, ...record } = draft;
+    if (by !== 'none' && !(Number(value) > 0)) { notify('error', by === 'days' ? 'اكتب عدد أيام الخصم' : 'اكتب مبلغ الخصم'); return; }
     setBusy('new');
     try {
-      await mysqlAdmin.adminPost('/admin/hr/disciplinary', draft);
+      const saved = await sendDeduction(extra => mysqlAdmin.adminPost<Record_>('/admin/hr/disciplinary', {
+        ...record, ...(by === 'days' ? { deduction_days: Number(value) } : by === 'amount' ? { deduction_amount: Number(value) } : {}), ...extra,
+      }));
+      if (!saved) return;
       setDraft(emptyDraft());
       setShowForm(false);
       await load();
-      notify('success', 'تم تسجيل الإجراء التأديبي وإخطار الموظف');
+      notify('success', !saved.deduction_status ? 'الجزاء اتسجل'
+        : saved.deduction_status === 'APPROVED' ? `الجزاء اتسجل، والخصم هيدخل في مرتب ${saved.deduction_month}/${saved.deduction_year}`
+          : 'الجزاء اتسجل، والخصم مستني اعتماد حد تاني من «اعتمادات المرتبات»');
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'تعذر تسجيل الإجراء');
     } finally { setBusy(''); }
@@ -130,15 +152,16 @@ export default function HrDisciplinaryPanel({ staff, notify }: { staff: StaffMem
     } finally { setBusy(''); }
   };
 
-  const withdraw = async (record: Record_) => {
-    if (!await confirmDialog(`سحب الإجراء التأديبي "${record.title}" الخاص بـ${record.staff_name || ''}؟`)) return;
+  // The record itself is never deleted (the server keeps it as an audit record); what can be taken back is its money, while its month is open.
+  const cancelDeduction = async (record: Record_) => {
+    if (!await confirmDialog(`إلغاء خصم «${record.title}» عن ${record.staff_name || 'الموظف'}؟ الجزاء نفسه هيفضل مسجل.`)) return;
     setBusy(record.id);
     try {
-      await mysqlAdmin.adminDelete(`/admin/hr/disciplinary/${record.id}`);
+      await mysqlAdmin.adminPut(`/admin/hr/disciplinary/${record.id}`, { cancel_deduction: true });
       await load();
-      notify('success', 'تم سحب الإجراء');
+      notify('success', 'الخصم اتلغى');
     } catch (error) {
-      notify('error', error instanceof Error ? error.message : 'تعذر سحب الإجراء');
+      notify('error', error instanceof Error ? error.message : 'تعذر إلغاء الخصم');
     } finally { setBusy(''); }
   };
 
@@ -184,7 +207,18 @@ export default function HrDisciplinaryPanel({ staff, notify }: { staff: StaffMem
           <textarea value={draft.description} onChange={e => setDraft(d => ({ ...d, description: e.target.value }))}
             rows={2} placeholder="تفاصيل الواقعة" className={`${field} resize-none`} />
           <textarea value={draft.action_taken} onChange={e => setDraft(d => ({ ...d, action_taken: e.target.value }))}
-            rows={2} placeholder="الإجراء المتخذ (خصم، إيقاف، تعهد...)" className={`${field} resize-none`} />
+            rows={2} placeholder="الإجراء المتخذ (إيقاف، تعهد...)" className={`${field} resize-none`} />
+          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+            <label className="flex items-center gap-2">خصم من المرتب
+              <select value={draft.deduct_by} onChange={e => setDraft(d => ({ ...d, deduct_by: e.target.value as typeof d.deduct_by }))} className="rounded-xl border border-gray-200 px-3 py-2 text-sm">
+                <option value="none">من غير خصم</option><option value="days">أيام</option><option value="amount">مبلغ (ج.م)</option>
+              </select></label>
+            {draft.deduct_by !== 'none' && (
+              <input type="number" min={0} step={draft.deduct_by === 'days' ? 0.25 : 1} value={draft.deduct_value} aria-label={draft.deduct_by === 'days' ? 'عدد أيام الخصم' : 'مبلغ الخصم'}
+                placeholder={draft.deduct_by === 'days' ? 'عدد الأيام' : 'المبلغ'} onChange={e => setDraft(d => ({ ...d, deduct_value: e.target.value }))} className="w-32 rounded-xl border border-gray-200 px-3 py-2 text-sm" />
+            )}
+            {draft.deduct_by !== 'none' && <span>بينزل على مرتب شهر الواقعة، ولو اتقفل على أول شهر مفتوح. متسجلوش تاني من «خصم جزاء من المدير».</span>}
+          </div>
           <div className="flex gap-2">
             <button disabled={busy === 'new'} onClick={issue}
               className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50">
@@ -226,14 +260,20 @@ export default function HrDisciplinaryPanel({ staff, notify }: { staff: StaffMem
                       <Check size={12} /> إنهاء التظلّم
                     </button>
                   )}
-                  <button disabled={busy === record.id} onClick={() => withdraw(record)}
+                  {['PENDING', 'APPROVED'].includes(record.deduction_status || '') && <button disabled={busy === record.id} onClick={() => cancelDeduction(record)}
                     className="flex items-center gap-1 rounded-lg bg-red-50 px-2 py-1 text-xs font-bold text-red-600 hover:bg-red-100 disabled:opacity-50">
-                    <Trash2 size={12} /> سحب
-                  </button>
+                    <Undo2 size={12} /> إلغاء الخصم
+                  </button>}
                 </div>
                 <p className="mt-1.5 text-sm text-gray-700 font-semibold">{record.title}</p>
                 {record.description && <p className="mt-0.5 text-xs text-gray-500">{record.description}</p>}
                 {record.action_taken && <p className="mt-0.5 text-xs text-rose-700">الإجراء: {record.action_taken}</p>}
+                {record.appeal_note && <p className="mt-1 rounded-lg bg-blue-50 p-2 text-xs text-blue-800">تظلّم الموظف: {record.appeal_note}</p>}
+                {record.deduction_status && (
+                  <p className={`mt-1 text-xs font-bold ${record.deduction_status === 'REJECTED' ? 'text-gray-400 line-through' : 'text-red-700'}`}>
+                    خصم {deductionText(record)} من مرتب {record.deduction_month}/{record.deduction_year} — {DEDUCTION_STATUS[record.deduction_status] || record.deduction_status}
+                  </p>
+                )}
                 <p className="mt-1 text-[10px] text-gray-400">
                   {record.incident_date ? `تاريخ الواقعة ${String(record.incident_date).slice(0, 10)}` : ''}
                   {record.issued_by_name ? ` · بواسطة ${record.issued_by_name}` : ''}
