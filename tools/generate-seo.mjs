@@ -28,6 +28,7 @@ import { writeFileSync, mkdirSync, readFileSync, readdirSync, existsSync } from 
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { readSiteJson } from './siteJson.mjs';
 
 // The rendering is shared with the API, which serves the same pages fresh
 // between releases (api/routes/seo-pages.js) — one copy of the rules.
@@ -46,11 +47,7 @@ const API = (arg('api', process.env.SEO_API_BASE || 'https://www.mahadnafsy.com'
 const DIST = arg('dist', 'client/dist');
 const SITE = (arg('site', 'https://mahadnafsy.com')).replace(/\/$/, '');
 
-async function getJson(path) {
-  const res = await fetch(`${API}${path}`, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`${path} → HTTP ${res.status}`);
-  return res.json();
-}
+const getJson = path => readSiteJson(`${API}${path}`);
 
 function writePage(relUrl, html) {
   const dir = join(DIST, relUrl.replace(/^\//, ''));
