@@ -58,6 +58,10 @@ function conflict(message, code) {
 // «كل الشهادات مسعره … ازاي السيستم يقبل انه يدفع حاجه مجهوله ؟؟ لازم تترفض لازم اي رفع فلوس يكون واضح لإيه» (13 Dec 2026, the owner; QA 5):
 // money is taken for a certificate only against its price — the client's agreed one, the price list's, or one stated on the payment by whoever may set it.
 // A certificate with none used to take «whatever was paid» as its price: an instalment was booked «paid in full» and the next one refused.
+/** Does the price list price this type in any currency («تسعير الشهادات»). A type it prices nowhere (an embassy attestation added with no price) cannot be asked for. */
+const typeIsPriced = (pricingConfig, type) => ['EGP', 'SAR', 'USD'].some(currency => basePriceForCurrency(pricingConfig, type, currency, null) > 0
+  || basePriceForCurrency(pricingConfig, type, currency, 'NON_EGYPTIAN_EGYPT') > 0);
+const UNPRICED_TYPE_MESSAGE = 'الشهادة دي لسه ملهاش سعر — لازم تتسعّر في «تسعير الشهادات» الأول قبل ما تتطلب أو تتدفع.';
 const unpriced = () => conflict('الشهادة دي ملهاش سعر في السيستم — حدد سعرها الأول (تسعير الشهادات أو سعر العميل) وبعدين سجّل الدفعة', 'CERTIFICATE_PRICE_MISSING');
 
 function needed(message, code) {
@@ -130,6 +134,16 @@ async function applyCertificatePayment(payment, db, tenantId, options = {}) {
       throw Object.assign(new Error(ONE_PER_TRACK.body.error), { statusCode: ONE_PER_TRACK.status, code: ONE_PER_TRACK.body.code });
     }
     const courseOrTrack = courseId || bundleId;
+    // One open request per certificate, course and client (18 Dec 2026 live test: «شهادة البورد الأمريكي» twice on one client, 480 and 479 paid): a payment
+    // the desk records for a certificate the client is already waiting on pays that request (pick it in the dialog), it does not open a second one.
+    // (A payment confirmed later by the accounts, routes/core/financepay.js, re-opens only the request it was recorded with, and is not held here.)
+    const [[open]] = !options.requireDetails ? [[null]] : await db.query(
+      `SELECT id, certificate_code, currency FROM certificate_requests
+        WHERE tenant_id=? AND subscriber_id=? AND type=? AND course_id <=> ? AND bundle_id <=> ? AND status IN ('PENDING','PRICED') LIMIT 1`,
+      [tenantId, payment.subscriber_id, requestedType, courseId, bundleId]);
+    if (open) {
+      throw conflict(`العميل عنده طلب مفتوح لنفس الشهادة${open.certificate_code ? ` (${open.certificate_code})` : ''} بانتظار الدفع — سجّل الدفعة عليه بدل ما تفتح طلب تاني${open.currency && String(open.currency).toUpperCase() !== currency ? ` (الطلب ده بالـ${open.currency})` : ''}`, 'CERTIFICATE_REQUEST_OPEN');
+    }
     let details = null;
     const nameEn = certificateName(payment.name_en) || certificateName(client?.name_en);
     if (options.requireDetails) {
@@ -262,8 +276,15 @@ async function decideCertificatePrice(db, tenantId, { requestId = null, subscrib
   const server = converted || certificateDue(pricing, shape, request ? agreed.get(String(request.id)) : 0);
   const sent = Number(stated) > 0 ? Number(stated) : 0;
   const existing = Boolean(request);
+  if (!sent && !server) throw unpriced();
   if (!sent || Math.abs(sent - server) < 0.005) return { price: server || null, own: false, existing };
-  if (!server) return { price: sent, own: false, existing };
+  // No price on the list nor agreed for the client (18 Dec 2026 live test: an embassy attestation with no price showed 600 SAR on a client, from nowhere): a figure
+  // typed in the dialog is this client's price only when an account that may set a client's price typed it, and it is then written as one (setCertificatePrice),
+  // with a line in the client's history. Anyone else is refused: every certificate has a price before it is paid.
+  if (!server) {
+    if (!canSetPrice) throw unpriced();
+    return { price: sent, own: true, existing };
+  }
   if (!canSetPrice) {
     throw Object.assign(new Error('سعر الشهادة اتغير، افتح من جديد'), { statusCode: 409, code: 'PRICE_CHANGED', price: server });
   }
@@ -349,4 +370,4 @@ async function setCertificatePriorPaid(db, { tenantId, requestId, amount, actor 
   return result;
 }
 
-module.exports = { CERT_ROUNDING_TOLERANCE, certificateFeeCovered, certificateFeeLeft, applyCertificatePayment, assertCertificateOrderStillOwed, certificateAsk, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, dokkiForeignPrice, freezeDokkiPrice, payCertificateOrder, setCertificatePriorPaid, setCertificatePrice, syncCertificateRequest };
+module.exports = { typeIsPriced, UNPRICED_TYPE_MESSAGE, CERT_ROUNDING_TOLERANCE, certificateFeeCovered, certificateFeeLeft, applyCertificatePayment, assertCertificateOrderStillOwed, certificateAsk, certificateNameOf, certificatePrice, certificatePricing, decideCertificatePrice, dokkiForeignPrice, freezeDokkiPrice, payCertificateOrder, setCertificatePriorPaid, setCertificatePrice, syncCertificateRequest };

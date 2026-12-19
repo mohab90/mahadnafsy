@@ -595,7 +595,10 @@ router.post('/api/public/checkout-intent', requireAuth, publicLimiter, scalarFie
       );
       if (!certificate) return res.status(404).json({ error: 'Eligible certificate request not found' });
       // What is left of it, not its whole price (1 Dec 2026).
-      expectedAmount = await certificateAsk(conn, { tenantId, requestId: certificate.id }) ?? 0;
+      const ask = await certificateAsk(conn, { tenantId, requestId: certificate.id });
+      // No price anywhere (list, client, request): nothing is taken until one is set (18 Dec 2026 — every certificate has a price before it is paid).
+      if (ask === null) return res.status(409).json({ error: 'الشهادة دي لسه ملهاش سعر — كلمنا على واتساب وهنسعّرها لك الأول.', code: 'CERTIFICATE_PRICE_MISSING' });
+      expectedAmount = ask;
       if (Number(certificate.price) > 0 && expectedAmount === 0) {
         return res.status(409).json({ error: 'الشهادة دي مدفوعة بالكامل أو عليها دفعة بتتراجع.', code: 'CERTIFICATE_NOTHING_OWED' });
       }
