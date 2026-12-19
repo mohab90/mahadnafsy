@@ -241,7 +241,7 @@ export default function FinancialStatementPanel({ branchFilter, onOpen, useData 
               { label: 'المحصّل', value: c.collected, before: p.collected, up: true, sub: `متوسط الدفعة ${egp(c.averageTicket)}` },
               { label: 'المصروفات والمرتجعات', value: c.expenses + c.refunds, before: p.expenses + p.refunds, up: false, sub: `مصروفات ${egp(c.expenses)}` },
               { label: 'نتيجة التشغيل', value: c.operating, before: p.operating, up: true, sub: c.collected ? `هامش ${c.margin.toFixed(1)}%` : '—' },
-              { label: 'مديونيات على العملاء', value: data.receivables.total, before: data.receivables.total, up: false, sub: `${count(data.receivables.clients)} عميل عليه فلوس` },
+              { label: 'مديونيات على العملاء', value: data.receivables.total, before: data.receivables.total, up: false, sub: `${count(data.receivables.clients)} عميل عليه فلوس، متأخر أو لأ (نفس حساب «أرصدة مستحقة»)` },
             ].map((kpi, i) => (
               <div key={kpi.label} className="rounded-2xl border border-gray-200 bg-white p-4">
                 <p className="text-xs font-bold text-gray-500">{kpi.label}</p>
