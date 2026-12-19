@@ -241,14 +241,18 @@ router.get('/api/admin/reconciliation-dashboard', requireAuth, requireAdminOrSta
                ORDER BY p.date DESC LIMIT 100`,
       },
       {
+        // Course money only (lib/clientItems.js isCoursePayment): a certificate, book or carnet paid beside a course carries the course's id and is not a
+        // subscription. And a course the client finished or paused is still theirs: only an active, paused or completed enrolment that was not revoked
+        // counts as one. The check counted both as «دفعة من غير اشتراك» (65 on 17 Dec 2026, live test).
         key: 'paid_without_enrollment', severity: 'critical',
-        sql: `SELECT p.id,p.subscriber_id,p.course_id,p.bundle_id,p.amount,p.date
+        sql: `SELECT p.id,p.subscriber_id,p.course_id,p.bundle_id,p.amount,p.date,p.payment_type
                 FROM payments p
                WHERE p.tenant_id=? AND p.status='paid' AND p.deleted_at IS NULL${paymentBranchSql}
                  AND (p.course_id IS NOT NULL OR p.bundle_id IS NOT NULL)
+                 AND UPPER(COALESCE(p.payment_type, '')) IN ('', 'COURSE', 'BUNDLE', 'OTHER')
                  AND NOT EXISTS (
                    SELECT 1 FROM enrollments e
-                    WHERE e.tenant_id=p.tenant_id AND e.subscriber_id=p.subscriber_id AND e.status='active'
+                    WHERE e.tenant_id=p.tenant_id AND e.subscriber_id=p.subscriber_id AND e.status IN ('active','paused','completed') AND e.revoked_at IS NULL
                        AND (
                          e.course_id=p.course_id
                          OR (p.bundle_id IS NOT NULL AND e.bundle_id=p.bundle_id)
@@ -307,10 +311,13 @@ router.get('/api/admin/reconciliation-dashboard', requireAuth, requireAdminOrSta
                ORDER BY pp.reviewed_at DESC LIMIT 100`,
       },
       {
+        // A payment written before the tenant's payment log began has no entry and can never have one: only those since the log's first entry are a gap
+        // (163 on 17 Dec 2026, live test, most of them older than the log).
         key: 'paid_without_audit', severity: 'critical',
         sql: `SELECT p.id,p.subscriber_id,p.amount,p.currency,p.date
                 FROM payments p
                WHERE p.tenant_id=? AND p.status='paid' AND p.deleted_at IS NULL${paymentBranchSql}
+                 AND p.created_at >= (SELECT MIN(first.created_at) FROM payment_audit_log first WHERE first.tenant_id=p.tenant_id)
                  AND NOT EXISTS (
                    SELECT 1 FROM payment_audit_log pal
                     WHERE pal.tenant_id=p.tenant_id AND pal.payment_id=p.id
