@@ -45,7 +45,7 @@ const { getDaqqiAttendees, presentBySession } = require('../lib/daqqiAttendees')
 const { attachAttendeeMoney } = require('../lib/daqqiAttendeeMoney');
 const { assignToRoundReception, seatSubscriberInRound } = require('../lib/daqqiHousing');
 const { ymd } = require('../lib/helpers');
-const { lectureToday, nextSessionDate, roundHeldLectures, roundFigures } = require('../lib/daqqiLecture');
+const { attendanceAgainstHeld, lectureToday, nextSessionDate, roundHeldLectures, roundFigures } = require('../lib/daqqiLecture');
 const { markRoundAttendance, unmarkRoundAttendance } = require('../lib/daqqiAttendanceMark');
 const { branchIdForBranch } = require('../lib/branches');
 const { inviteToRate } = require('../lib/selfRating');
@@ -1127,10 +1127,9 @@ router.get('/api/admin/daqqi/attendance-report', requireAuth, requireAdminOrStaf
           phone: a.phone,
           bookedAt: ymd(a.booked_at),
           amountPaid: Number(a.amount_paid || 0),
-          attendedLectures: Number(a.attended_lectures || 0),
+          // Against the lectures held so far (lib/daqqiLecture.js attendanceAgainstHeld): never above 100%, absences only of held lectures.
+          ...(({ attended, absent, pct, recordedAbove }) => ({ attendedLectures: attended, absentLectures: absent, attendancePct: pct, recordedAboveHeld: recordedAbove }))(attendanceAgainstHeld(a.attended_lectures, totalSessions)),
           archived: Boolean(Number(a.archived || 0)),
-          absentLectures: totalSessions > 0 ? Math.max(0, totalSessions - Number(a.attended_lectures || 0)) : 0,
-          attendancePct: totalSessions > 0 ? Math.round((Number(a.attended_lectures || 0) / totalSessions) * 100) : null,
         })),
       };
     });
@@ -1184,8 +1183,8 @@ router.get('/api/admin/daqqi/attendance-export', requireAuth, requireAdminOrStaf
         rows.push([r.code, r.instructor_name, r.day_of_week, ymd(r.start_date), r.time_slot, statusAr, total, '—', '', '', '', '', '', '']);
       } else {
         for (const a of atts) {
-          const pct = total > 0 ? Math.round((Number(a.attended_lectures || 0) / total) * 100) : '';
-          rows.push([r.code, r.instructor_name, r.day_of_week, ymd(r.start_date), r.time_slot, statusAr, total, a.name, a.phone, ymd(a.booked_at), Number(a.attended_lectures || 0), total > 0 ? Math.max(0, total - Number(a.attended_lectures || 0)) : 0, pct !== '' ? `${pct}%` : '', Number(a.archived || 0) === 1 ? 'مؤرشف' : 'نشط']);
+          const { attended, absent, pct } = attendanceAgainstHeld(a.attended_lectures, total);
+          rows.push([r.code, r.instructor_name, r.day_of_week, ymd(r.start_date), r.time_slot, statusAr, total, a.name, a.phone, ymd(a.booked_at), attended, absent, pct !== null ? `${pct}%` : '', Number(a.archived || 0) === 1 ? 'مؤرشف' : 'نشط']);
         }
       }
     }

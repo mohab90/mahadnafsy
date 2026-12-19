@@ -334,7 +334,7 @@ export function DaqqiRoundRow({
                                                 {(() => {
                                                   const risk = riskOf({
                                                     latestRating: ratings[a.subscriberId]?.average ?? null,
-                                                    sessions: Math.max(0, ...round.attendees.map(other => other.attendedLectures || 0)),
+                                                    sessions: roundLecture(round), // the lectures held so far, as the server counts them (api/lib/daqqiLecture.js attendanceAgainstHeld)
                                                     attended: a.attendedLectures || 0,
                                                     owed: aPrice > 0 ? aRem : 0,
                                                   });

@@ -8,6 +8,8 @@ import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { isExpiryActive, cairoDateOnly } from '../../../../../shared/cairoDate';
 import { EgyptianPricingCard } from './EgyptianPricingCard';
 import { MAX_DISCOUNT_PERCENT, enrollmentRates, percentLabel } from '../../../../../shared/enrollmentPricing';
+import { MAX_OFFER_DISCOUNT_PERCENT } from '../../../../../shared/siteOffers';
+import { DISCOUNT_RULE_TYPE_LABEL, discountRuleOverCap, discountRuleTarget } from '../../../../lib/discountRuleView';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type PromoCode = { id: string; code: string; discount_type: 'percent' | 'fixed'; discount_value: number; min_order_amount: number; max_uses: number | null; used_count: number; expires_at: string | null; active: number };
@@ -51,7 +53,15 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
     };
     const cancelEdit = () => { setEditingDiscountId(''); setDiscountDraft({ type: 'course', targetId: '', discountPercent: 10, label: '', promoCode: '', active: true, expiresAt: '' }); };
     const saveDiscount = async () => {
-      if (!discountDraft.discountPercent || discountDraft.discountPercent <= 0 || discountDraft.discountPercent > 100) { alert('نسبة الخصم يجب أن تكون بين 1 و 100'); return; }
+      // The owner's cap (50%), as the server holds it (api/lib/discountRulesInput.js); a rule already saved above it may keep its percent unchanged.
+      const stored = discounts.find(d => d.id === editingDiscountId);
+      const keepsOldPercent = stored && Number(stored.discountPercent) === Number(discountDraft.discountPercent);
+      if (!discountDraft.discountPercent || discountDraft.discountPercent <= 0 || (discountDraft.discountPercent > MAX_OFFER_DISCOUNT_PERCENT && !keepsOldPercent)) {
+        notify('error', `نسبة الخصم لازم تكون من 1 لـ ${MAX_OFFER_DISCOUNT_PERCENT}%.`); return;
+      }
+      if (['course', 'bundle', 'therapist_consultation'].includes(discountDraft.type) && !discountDraft.targetId) {
+        notify('error', discountDraft.type === 'course' ? 'اختار الكورس اللي عليه الخصم.' : discountDraft.type === 'bundle' ? 'اختار المسار اللي عليه الخصم.' : 'اختار المستشار اللي عليه الخصم.'); return;
+      }
       setDiscountSaving(true);
       try {
         if (editingDiscountId) {
@@ -61,8 +71,8 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
         }
         cancelEdit();
         notify('success', 'تم حفظ قاعدة الخصم ونشرها للموقع.');
-      } catch {
-        notify('error', 'تعذر حفظ الخصم. لم تتغير الأسعار المنشورة.');
+      } catch (err) {
+        notify('error', `تعذر حفظ الخصم${err instanceof Error && err.message ? `: ${err.message}` : ''}. لم تتغير الأسعار المنشورة.`);
       } finally {
         setDiscountSaving(false);
       }
@@ -73,7 +83,7 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
       catch { notify('error', 'تعذر تحديث الخصم. لم تتغير الأسعار المنشورة.'); }
       finally { setDiscountSaving(false); }
     };
-    const typeLabel: Record<string, string> = { course: 'كورس بعينه', bundle: 'مسار/باقة', all_courses: 'كل الكورسات', therapist_consultation: 'مستشار بعينه', all_consultations: 'كل الاستشارات' };
+    const typeLabel = DISCOUNT_RULE_TYPE_LABEL;
     return (
       <div className="space-y-5 animate-fade-in" dir="rtl">
         {/* Header */}
@@ -181,12 +191,12 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
             )}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">نسبة الخصم %</label>
-              <input type="number" min={1} max={100} value={discountDraft.discountPercent}
+              <input type="number" min={1} max={MAX_OFFER_DISCOUNT_PERCENT} value={discountDraft.discountPercent}
                 onChange={e => setDiscountDraft(p => ({ ...p, discountPercent: Number(e.target.value) }))}
                 className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">كود الكوبون (اختياري)</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">كود الكوبون (اختياري — من غير كود الخصم بيتطبق تلقائي على السعر)</label>
               <input type="text" placeholder="مثال: PSYCH20" value={discountDraft.promoCode || ''}
                 onChange={e => setDiscountDraft(p => ({ ...p, promoCode: e.target.value.toUpperCase() }))}
                 className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400 font-mono" />
@@ -222,7 +232,8 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
 
         {/* Discounts List */}
         <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
-          <h3 className="font-bold text-gray-800 mb-4">قائمة الكوبونات ({discounts.length})</h3>
+          <h3 className="font-bold text-gray-800 mb-1">قواعد الخصم — النظام القديم ({discounts.length})</h3>
+          <p className="text-xs text-gray-500 mb-4">خصم تلقائي على السعر أو كود من غير عدّاد استخدام. الأكواد اللي بتتعد مرات استخدامها في «كوبونات الدفع» تحت — نظامين منفصلين.</p>
           {discounts.length === 0 ? (
             <div className="text-center py-12 text-gray-400">
               <div className="text-5xl mb-3">🎫</div>
@@ -246,15 +257,13 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
                 <tbody>
                   {discounts.map(d => {
                     const isExpired = !!d.expiresAt && !isExpiryActive(d.expiresAt);
-                    const targetName = d.type === 'course' ? (courses.find(c => c.id === d.targetId)?.title || d.targetId) :
-                      d.type === 'bundle' ? (bundles.find(b => b.id === d.targetId)?.title || d.targetId) :
-                      d.type === 'therapist_consultation' ? (therapists.find(t => t.id === d.targetId)?.name || d.targetId) : '';
+                    const target = discountRuleTarget(d, { courses, bundles, therapists });
                     return (
                       <tr key={d.id} className={`border-b border-gray-50 hover:bg-gray-50 transition ${editingDiscountId === d.id ? 'bg-emerald-50' : ''}`}>
-                        <td className="py-3 font-medium text-gray-800">{d.label || '—'}{targetName && <span className="block text-xs text-gray-400">{targetName}</span>}</td>
-                        <td className="py-3"><span className="font-mono bg-gray-100 px-2 py-0.5 rounded text-xs font-bold">{d.promoCode || '—'}</span></td>
-                        <td className="py-3 text-gray-600 text-xs">{typeLabel[d.type] || d.type}</td>
-                        <td className="py-3"><span className="bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded-lg text-sm">{d.discountPercent}%</span></td>
+                        <td className="py-3 font-medium text-gray-800">{d.label || '—'}</td>
+                        <td className="py-3">{d.promoCode ? <span className="font-mono bg-gray-100 px-2 py-0.5 rounded text-xs font-bold">{d.promoCode}</span> : <span className="text-xs text-gray-500">تلقائي</span>}</td>
+                        <td className="py-3 text-gray-600 text-xs">{typeLabel[d.type] || d.type}{target.label && <span className={`block ${target.missing ? 'text-red-600 font-bold' : 'text-gray-800 font-medium'}`}>{target.label}</span>}</td>
+                        <td className="py-3"><span className="bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded-lg text-sm">{d.discountPercent}%</span>{discountRuleOverCap(d) && <span className="block text-[10px] font-bold text-red-600 mt-0.5">فوق أقصى خصم {MAX_OFFER_DISCOUNT_PERCENT}%</span>}</td>
                         <td className="py-3 text-xs text-gray-500">{d.expiresAt || 'بلا تاريخ'}</td>
                         <td className="py-3">
                           {isExpired ? (
@@ -268,7 +277,7 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
                         <td className="py-3">
                           <div className="flex gap-2">
                             <button onClick={() => startEdit(d)} className="px-3 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-xs font-bold transition">تعديل</button>
-                            <button disabled={discountSaving} onClick={() => void mutateDiscount(() => updateDiscount({ ...d, active: !d.active }))}
+                            <button disabled={discountSaving} onClick={async () => { if (await confirmDialog({ message: d.active ? 'توقف الخصم ده؟ السعر في الموقع هيرجع من غيره.' : 'تشغّل الخصم ده؟ هيتطبق على الأسعار في الموقع على طول.', confirmLabel: d.active ? 'وقفه' : 'شغّله', tone: 'normal' })) void mutateDiscount(() => updateDiscount({ ...d, active: !d.active })); }}
                               className={`px-3 py-1 rounded-lg text-xs font-bold transition ${d.active ? 'bg-amber-50 text-amber-700 hover:bg-amber-100' : 'bg-green-50 text-green-700 hover:bg-green-100'}`}>
                               {d.active ? 'وقف' : 'تفعيل'}
                             </button>
@@ -288,7 +297,7 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
         {/* ── New Promo Codes Section (Backend DB) ── */}
         <div className="bg-white border border-purple-200 rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-bold text-gray-800 flex items-center gap-2">🎟️ كوبونات الدفع (مع تتبع الاستخدام)</h3>
+            <h3 className="font-bold text-gray-800 flex items-center gap-2">🎟️ كوبونات الدفع — النظام الجديد (مع تتبع الاستخدام)</h3>
             <button
               onClick={() => setPromoFormOpen(o => !o)}
               className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-bold transition"
@@ -316,7 +325,7 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">قيمة الخصم *</label>
-                  <input type="number" min={1} max={promoForm.discount_type === 'percent' ? 99 : 1000000} value={promoForm.discount_value} onChange={e => setPromoForm(p => ({ ...p, discount_value: Number(e.target.value) }))}
+                  <input type="number" min={1} max={promoForm.discount_type === 'percent' ? MAX_OFFER_DISCOUNT_PERCENT : 1000000} value={promoForm.discount_value} onChange={e => setPromoForm(p => ({ ...p, discount_value: Number(e.target.value) }))}
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400" />
                 </div>
                 <div>
@@ -388,6 +397,7 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
                         </td>
                         <td className="py-3 font-bold text-purple-700">
                           {pc.discount_value}{pc.discount_type === 'percent' ? '%' : ' EGP'}
+                          {pc.discount_type === 'percent' && Number(pc.discount_value) > MAX_OFFER_DISCOUNT_PERCENT && <span className="block text-[10px] text-red-600">فوق أقصى خصم {MAX_OFFER_DISCOUNT_PERCENT}%</span>}
                         </td>
                         <td className="py-3 text-xs text-gray-500">{pc.min_order_amount > 0 ? `${pc.min_order_amount} EGP` : '—'}</td>
                         <td className="py-3 text-xs">
@@ -409,6 +419,7 @@ export function DiscountsView({ notify, policyDrafts, setPolicyDrafts }: Props) 
                           <div className="flex gap-2">
                             <button
                               onClick={async () => {
+                                if (!await confirmDialog({ message: pc.active ? `توقف الكوبون ${pc.code}؟` : `تشغّل الكوبون ${pc.code}؟`, confirmLabel: pc.active ? 'وقفه' : 'شغّله', tone: 'normal' })) return;
                                 try {
                                   await mysqlAdmin.updatePromoCode(pc.id, { active: pc.active ? 0 : 1 } as Record<string, unknown>);
                                   loadPromoCodes();

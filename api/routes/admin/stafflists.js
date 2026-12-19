@@ -88,7 +88,7 @@ router.get('/api/admin/online-performance', requireAuth, requireAdminOrStaff,
                 WHERE tenant_id=? AND branch IN ('ONLINE_EGYPT','ONLINE_SAUDI','ONLINE_ABROAD') AND assigned_sales_id IS NOT NULL
                 GROUP BY assigned_sales_id
              ) sl ON sl.id = st.id
-            WHERE st.tenant_id=? AND st.is_active=1 AND st.deleted_at IS NULL
+            WHERE st.tenant_id=? AND st.is_active=1 AND st.is_test=0 AND st.deleted_at IS NULL
               -- «توزيع العملاء» is the collection's distribution (the owner, 3 Dec 2026: «ليه بيظهر فيها اسماء السيلز ؟؟»): the collection officers only.
               AND LOWER(st.role) IN ('collection', 'sales_collection')
             ORDER BY clients DESC, leads DESC`, [req.tenantId, req.tenantId, req.tenantId]),
@@ -1380,7 +1380,7 @@ router.get('/api/admin/online-team-summary', requireAuth, requireAdminOrStaff, r
     const days = Array.from({ length: 7 }, (_, i) => addDaysToDateOnly(today, i - 6));
     const byDay = new Map(weekly.map(r => [safeDateOnly(r.day), r]));
     // The two teams, named by the server: a role that cannot read the staff list (support, collection…) has an empty list in the browser and saw no team at all.
-    const [teamRows] = await pool.query("SELECT id, name, UPPER(role) AS role FROM staff WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL AND UPPER(role) IN ('COLLECTION', 'SUPPORT') ORDER BY name", [tenantId]);
+    const [teamRows] = await pool.query("SELECT id, name, UPPER(role) AS role FROM staff WHERE tenant_id=? AND is_active=1 AND is_test=0 AND deleted_at IS NULL AND UPPER(role) IN ('COLLECTION', 'SUPPORT') ORDER BY name", [tenantId]);
     for (const officer of teamRows.filter(r => r.role === 'COLLECTION')) row(officer.id).collected = Math.round(officers.get(officer.id) || 0);
     res.json({
       team: { collection: teamRows.filter(r => r.role === 'COLLECTION').map(r => ({ id: r.id, name: r.name })), online: teamRows.filter(r => r.role === 'SUPPORT').map(r => ({ id: r.id, name: r.name })) },

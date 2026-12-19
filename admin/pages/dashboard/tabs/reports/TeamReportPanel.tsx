@@ -1,21 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { mysqlAdmin } from '../../../../lib/mysqlapi';
-import { useAuth } from '../../../../context/AuthContext';
+import { useAccess } from '../../../../hooks/useAccess';
+import { readsTeamReport } from '../../../../lib/teamReportAccess';
 import { TEAM_LABELS, type TeamKey } from './teamReportColumns';
 import { ReportFilterBar, useReportRange } from '../management/reportKit';
 import { TeamReportTable } from './TeamReportTable';
 
-// Who may read each team's report — mirrors TEAM_READERS in
-// api/routes/management-reports.js. The screens it sits on open more widely
+// Who may read each team's report: the server's one rule (lib/teamReportAccess.ts ↔ api/lib/teamReportReaders.js). The screens it sits on open more widely
 // (online_hub to anyone with manage_subscribers), so it shows only for them.
-const READERS: Record<Exclude<TeamKey, 'sales'>, string[]> = {
-  online: ['manage_sales_team', 'view_perf_online'],
-  support: ['manage_sales_team', 'view_perf_cx'],
-  daqqi: ['manage_sales_team', 'view_perf_daqqi'],
-  tagamoa: ['manage_sales_team', 'view_perf_daqqi'],
-};
-
 type Report = { from: string; to: string; rows: Record<string, string | number | null>[]; totals: Record<string, number | null> };
 
 /**
@@ -27,9 +20,8 @@ export function TeamReportPanel({ team, notify }: {
   team: Exclude<TeamKey, 'sales'>;
   notify: (type: 'success' | 'error' | 'info', text: string) => void;
 }) {
-  const { authUser } = useAuth();
-  const permissions = authUser?.permissions;
-  const canRead = permissions === '*' || (Array.isArray(permissions) && READERS[team].some(key => permissions.includes(key)));
+  const { can } = useAccess();
+  const canRead = readsTeamReport(team, can);
   const period = useReportRange();
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);

@@ -50,7 +50,7 @@ async function buildTeamDailyReport({ tenantId, from, to, today, onlyRepId = nul
 
   const [reps] = await db.query(
     `SELECT id, name FROM staff
-      WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL AND UPPER(role)='SALES'
+      WHERE tenant_id=? AND is_active=1 AND is_test=0 AND deleted_at IS NULL AND UPPER(role)='SALES'
       ORDER BY name`,
     [tenantId]
   );

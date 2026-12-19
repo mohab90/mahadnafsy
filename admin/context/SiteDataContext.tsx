@@ -388,7 +388,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setOrders, setJoinUsApplications, setContactMessages, setDaqqiRounds,
     setAutomationWorkflows, setDiscounts, setNotifications, setAdminAiConfigLocal,
     setAiAgentConfigState, setMessagingChannelsState, setFbLeadAdsConfigState,
-    reloadOrders, reloadJoinUsApplications,
+    reloadOrders, reloadJoinUsApplications, refreshLeadStats,
   });
   // ── Community + catalog loader (public, non-admin) ──────────────────────────
   // Admin catalog is loaded by the bootstrap above. Non-admin guests load via MySQL.

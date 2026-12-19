@@ -186,4 +186,18 @@ function nextHeldSession(startDate, postponedWeeks = [], today = cairoToday()) {
   return { date, lecture: Math.max(1, lectureToday(startDate, postponedWeeks, date)) };
 }
 
-module.exports = { roundMarks, lectureToday, nextHeldSession, nextSessionDate, weekMonday, postponedMondays, roundProgress, roundHeldLectures, roundFigures, isHeldSessionDay };
+/**
+ * One client's attendance against the lectures their round has HELD so far (roundHeldLectures) — the one rule for the attendance sheet, its CSV,
+ * «عملاء في خطر» and the absence follow-up. attended_lectures is a count that can carry marks from before the events, an earlier round or a merge,
+ * so it can stand above the held lectures: the sheet read «1 جلسة · 418%» for DBT round 3019 and «غاب 5 من 6» while the round was at its first
+ * lecture (live test, 17 Dec 2026). Attended is capped at held, absences are only of lectures already held, and the share never passes 100%.
+ *   recordedAbove — how many recorded attendances stand above the held lectures (data to check, not shown as attendance)
+ */
+function attendanceAgainstHeld(attendedLectures, heldLectures) {
+  const held = Math.max(0, Math.floor(Number(heldLectures) || 0));
+  const recorded = Math.max(0, Math.floor(Number(attendedLectures) || 0));
+  const attended = Math.min(recorded, held);
+  return { held, attended, absent: held - attended, pct: held > 0 ? Math.round((attended / held) * 100) : null, recordedAbove: recorded - attended };
+}
+
+module.exports = { attendanceAgainstHeld, roundMarks, lectureToday, nextHeldSession, nextSessionDate, weekMonday, postponedMondays, roundProgress, roundHeldLectures, roundFigures, isHeldSessionDay };

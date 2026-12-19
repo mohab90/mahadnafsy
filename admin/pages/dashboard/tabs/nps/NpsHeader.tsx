@@ -9,12 +9,13 @@ export function NpsHeader({ nps, promoters, passives, detractors, total }: { nps
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold flex items-center gap-2"><Star size={22} /> لوحة NPS - رضا العملاء</h2>
-            <p className="text-white/80 text-sm mt-0.5">Net Promoter Score — مؤشر ولاء العملاء</p>
+            <p className="text-white/80 text-sm mt-0.5">مؤشر ولاء العملاء — تقدير من حالة اشتراك اللي اشتركوا في الفترة</p>
+            <p className="text-white/70 text-[11px] mt-0.5">خلّص الكورس = محب · بيتعلم أو موقف = محايد · استرد = ناقد. مش ردود العملاء — دي في صفحة «التقييمات».</p>
           </div>
           <div className="text-center bg-white/20 rounded-2xl px-8 py-3">
             <div className="text-6xl font-black">{nps}</div>
             <div className="text-sm text-white/80 mt-1">مؤشر رضا العملاء</div>
-            <div className="text-xs bg-white/20 rounded-full px-3 py-0.5 mt-1">{look.label}</div>
+            <div className="text-xs bg-white/20 rounded-full px-3 py-0.5 mt-1">{total > 0 ? look.label : 'مفيش بيانات'}</div>
           </div>
         </div>
         <div className="grid grid-cols-3 gap-3 mt-4">

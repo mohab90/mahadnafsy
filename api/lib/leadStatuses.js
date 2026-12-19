@@ -74,7 +74,27 @@ function isInterestedLeadStatus(value) {
   return INTERESTED_LEAD_STATUSES.has(String(value || '').trim().toLowerCase());
 }
 
+/**
+ * Each status in Arabic — the same words as shared/leadStatuses.ts LEAD_STATUS_LABEL_AR (api/tests/leadStatusesReadInArabicEverywhere.test.js keeps
+ * them equal). The system search showed a lead's raw code (no_answer_wa, postpone_month) under its name (live test, 17 Dec 2026).
+ */
+const LEAD_STATUS_LABEL_AR = Object.freeze({
+  new: 'جديد', contacted: 'تم التواصل', interested: 'مهتم', interested_booking: 'مهتم بالحجز', interested_followup: 'مهتم ومتابعة',
+  not_interested: 'مش مهتم', not_interested_hidden: 'مش مهتم ومخفي', no_answer: 'لا يرد', no_answer_wa: 'لا يرد وبعتله واتس',
+  no_answer_nowa: 'لا يرد ومفيش واتس', wrong_number: 'الرقم غلط/مقفول', closed: 'مغلق', converted: 'تحول لمشترك', lost: 'مفقود', won: 'اشترك',
+  unqualified: 'غير مؤهل', disqualified: 'مستبعد', archived: 'مؤرشف', postpone_month: 'هيأجل أكثر من شهر', with_colleague: 'مع زميل آخر', other: 'أخرى',
+});
+
+/** A status in Arabic; never the raw code: an unknown one reads «حالة أخرى», none reads «—». */
+function leadStatusLabel(value) {
+  const key = String(value ?? '').trim().toLowerCase();
+  if (!key) return '—';
+  return LEAD_STATUS_LABEL_AR[key] || 'حالة أخرى';
+}
+
 module.exports = {
+  LEAD_STATUS_LABEL_AR,
+  leadStatusLabel,
   LEAD_STATUSES,
   TERMINAL_LEAD_STATUSES,
   CONVERTED_LEAD_STATUSES,

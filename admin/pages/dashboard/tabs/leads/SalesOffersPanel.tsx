@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cairoDateOnly } from '../../../../../shared/cairoDate';
 import { BadgePercent, Gift, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { adminAuthHeaders } from '../../../../lib/adminAuthHeaders';
+import { confirmDialog } from '../../../../../shared/ui/confirmDialog';
 import { BRANCH_LABELS_AR } from '../../../../constants/branches';
 
 type Notify = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -178,6 +179,8 @@ export default function SalesOffersPanel({
   };
 
   const remove = async (id: string) => {
+    // One tap on the bin took the offer off every salesperson's screen (live test, 17 Dec 2026): asked first.
+    if (!await confirmDialog({ title: 'حذف العرض', message: 'تحذف العرض ده؟ هيختفي من شاشة كل السيلز.', confirmLabel: 'احذف', tone: 'danger' })) return;
     try {
       const r = await fetch(`/api/admin/sales-offers/${id}`, {
         method: 'DELETE', credentials: 'include', headers: adminAuthHeaders(),

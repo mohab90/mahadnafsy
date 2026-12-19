@@ -43,6 +43,8 @@ export default function FaqManagerTab({ notify }: { notify: NotifyFn }) {
     try { await mysqlAdmin.adminDelete(`/admin/faq/${id}`); load(); } catch { notify('error', 'تعذر الحذف'); }
   };
   const togglePublish = async (f: Faq) => {
+    // One tap showed or hid the question on the public site (live test, 17 Dec 2026): asked first.
+    if (!await confirmDialog({ title: f.is_published ? 'إخفاء السؤال' : 'نشر السؤال', message: f.is_published ? `تخفي «${f.question}» من الموقع؟` : `تنشر «${f.question}» على الموقع؟`, confirmLabel: f.is_published ? 'اخفيه' : 'انشره', tone: 'normal' })) return;
     try { await mysqlAdmin.adminPut(`/admin/faq/${f.id}`, { question: f.question, answer: f.answer, category: f.category, sort_order: f.sort_order, is_published: !f.is_published }); load(); }
     catch { notify('error', 'تعذر التحديث'); }
   };
@@ -78,7 +80,7 @@ export default function FaqManagerTab({ notify }: { notify: NotifyFn }) {
                   <div className="font-semibold text-sm text-gray-800">{f.question}</div>
                   <div className="text-xs text-gray-500 line-clamp-2">{f.answer}</div>
                 </div>
-                <button onClick={() => togglePublish(f)} title={f.is_published ? 'منشور — إخفاء' : 'مخفي — نشر'}
+                <button onClick={() => { void togglePublish(f); }} title={f.is_published ? 'منشور — إخفاء' : 'مخفي — نشر'}
                   className={`flex-shrink-0 ${f.is_published ? 'text-emerald-500' : 'text-gray-400'} hover:opacity-70`}>
                   {f.is_published ? <Eye size={15} /> : <EyeOff size={15} />}
                 </button>

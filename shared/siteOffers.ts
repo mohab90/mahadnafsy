@@ -190,3 +190,16 @@ export function offerDiscountText(content: OfferContent): string | null {
   const pct = offerDiscountPercent(content);
   return content['home.offer.discount'] || (pct ? `خصم ${pct}%` : null);
 }
+
+/**
+ * The currencies whose typed offer price takes more than the cap off the course's price (api/lib/offerContentInput.js refuses saving them): the
+ * countdown offer was saved at SAR 999 / USD 290, 70% off (live test, 17 Dec 2026). A blank price, or a currency the course has no price in, is fine.
+ */
+export function offerPricesOverCap(prices: Partial<Record<OfferCurrency, string | number | undefined>>, coursePrice?: Partial<Record<OfferCurrency, number | undefined>> | null): OfferCurrency[] {
+  if (!coursePrice) return [];
+  return (['EGP', 'SAR', 'USD'] as const).filter(currency => {
+    const price = num(prices[currency]);
+    const base = num(coursePrice[currency]);
+    return price > 0 && base > 0 && price < Math.round(base * (1 - MAX_OFFER_DISCOUNT_PERCENT / 100));
+  });
+}

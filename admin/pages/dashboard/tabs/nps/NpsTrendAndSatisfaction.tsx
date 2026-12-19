@@ -28,7 +28,7 @@ export function NpsTrendAndSatisfaction({ trend, satisfaction, promoters, passiv
 
         {/* Satisfaction breakdown */}
         <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm">
-          <h3 className="font-bold text-gray-800 mb-3 flex items-center gap-2"><Star size={16} className="text-amber-500" /> معدل الرضا: {satisfaction}/5</h3>
+          <h3 className="font-bold text-gray-800 mb-3 flex items-center gap-2"><Star size={16} className="text-amber-500" /> معدل الرضا: {satisfaction}/5 <span className="text-[11px] font-normal text-gray-400">(تقدير من حالة الاشتراك)</span></h3>
           <div className="flex items-center gap-2 mb-4">
             {[1,2,3,4,5].map(s => (
               <Star key={s} size={28} fill={s <= satisfaction ? '#f59e0b' : 'none'} color={s <= satisfaction ? '#f59e0b' : '#d1d5db'} />

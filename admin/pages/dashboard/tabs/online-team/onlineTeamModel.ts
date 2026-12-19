@@ -1,3 +1,4 @@
+import { isWorkingStaff } from '../../../../lib/workingStaff';
 // «مركز الأونلاين والتحصيل»: the rules the screen draws from — the teams (the browser's staff list joined with the server's), what each person did in the period, the
 // targets, the way money is written, and the targets' save plan. Pure, so each is tested (api/tests/onlineTeamModelPinned.test.js).
 
@@ -76,12 +77,14 @@ export const overdueAmounts = (byCurrency: Record<string, number> | undefined): 
  * A team: the browser's staff list (empty for the roles that cannot read it, and its role and status spellings vary) joined with the members the server names
  * (18 Nov 2026) — each person once, active ones only.
  */
-export function teamOf<S extends { id: string; role?: string | null; status?: string | null }>(
+export function teamOf<S extends { id: string; role?: string | null; status?: string | null; isTest?: boolean | null }>(
   staffMembers: S[], role: string, named?: { id: string; name: string }[],
 ): S[] {
-  const have = staffMembers.filter(s => String(s.role || '').toLowerCase() === role && (!s.status || String(s.status).toLowerCase() === 'active'));
+  // Never a stopped or test account (lib/workingStaff.ts), whether it came from the staff list or the server's names.
+  const have = staffMembers.filter(s => String(s.role || '').toLowerCase() === role && isWorkingStaff(s));
   const ids = new Set(have.map(s => s.id));
-  return [...have, ...(named || []).filter(member => !ids.has(member.id)).map(member => ({ id: member.id, name: member.name, role, status: 'active' }) as unknown as S)];
+  const leftOut = new Set(staffMembers.filter(s => !isWorkingStaff(s)).map(s => s.id));
+  return [...have, ...(named || []).filter(member => !ids.has(member.id) && !leftOut.has(member.id)).map(member => ({ id: member.id, name: member.name, role, status: 'active' }) as unknown as S)];
 }
 
 /** The two figures a week's chart draws: the day without its year, and the amount. */

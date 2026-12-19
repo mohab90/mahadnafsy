@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Award, CreditCard, LifeBuoy, Search, UserCheck, UserPlus, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -95,6 +96,10 @@ export function GlobalSearch({ className }: { className: string }) {
       <button type="button" onClick={() => setOpen(true)} className={className} title="ابحث في السيستم كله (Ctrl+K)" aria-label="البحث في السيستم">
         <Search size={15} />
       </button>
+      {/* Drawn on <body>, not inside the header: the header bar is sticky with a backdrop blur, which makes it the box a `fixed` child is placed in
+          (and its z-40 the layer the dialog sits on) — the dialog opened squeezed into the bar, under the page, and typing never reached its box
+          (live test, 17 Dec 2026). */}
+      {open && typeof document !== 'undefined' && createPortal(
       <Modal open={open} onClose={close} hideClose layer="top" size="lg" bodyClassName="p-0">
         <div className="flex items-center gap-2 border-b border-gray-100 px-4 py-3">
           <Search size={18} className="text-gray-400" />
@@ -129,7 +134,7 @@ export function GlobalSearch({ className }: { className: string }) {
           })}
         </div>
         <p className="border-t border-gray-100 px-4 py-2 text-[10px] text-gray-400">↑ ↓ للتنقل · Enter للفتح · Esc للإغلاق</p>
-      </Modal>
+      </Modal>, document.body)}
     </>
   );
 }

@@ -6,7 +6,7 @@ import {
   CASH_DISCOUNT, INSTALL_DISCOUNT, INSTALL_FIRST_PCT, MAX_DISCOUNT_PERCENT, enrollmentRates, percentLabel,
 } from '../../../../../shared/enrollmentPricing';
 import {
-  MAX_OFFER_DISCOUNT_PERCENT, OFFER_DEFAULT_HOURS, offerEnabled, offerHours, offerIsOver, offerRemainingMs, popupHasContent, popupImage, popupIsLive, popupVideo, POPUP_THEMES,
+  MAX_OFFER_DISCOUNT_PERCENT, OFFER_DEFAULT_HOURS, offerEnabled, offerPricesOverCap, offerHours, offerIsOver, offerRemainingMs, popupHasContent, popupImage, popupIsLive, popupVideo, POPUP_THEMES,
   type PopupFrequency, type PopupTheme,
 } from '../../../../../shared/siteOffers';
 
@@ -129,16 +129,25 @@ export const SiteOffersPanel: React.FC<{ notify: NotifyFn }> = ({ notify }) => {
       ? 'العداد خلص — العرض اتشال من الموقع'
       : `شغال — فاضل ${Math.floor(remaining / 3600000)} ساعة و${Math.floor((remaining % 3600000) / 60000)} دقيقة`;
   const offerState = !offerEnabled(content) ? 'مقفول' : offerIsOver(content, now) ? 'انتهى' : 'ظاهر في الموقع';
+  // What is already saved over the owner's 50% cap: flagged, not changed — the checkout never charges below the cap anyway (live test, 17 Dec 2026).
+  const savedOverCap = [
+    ...offerPricesOverCap({ EGP: content['offer.price.EGP'], SAR: content['offer.price.SAR'], USD: content['offer.price.USD'] }, offerCourse?.price)
+      .map(cur => `سعر العرض بالـ${cur} (${content[`offer.price.${cur}`]}) خصمه أكبر من ${MAX_OFFER_DISCOUNT_PERCENT}% من سعر الكورس (${offerCourse?.price?.[cur]})`),
+    ...(Number(content['home.offer.discountPercent']) > MAX_OFFER_DISCOUNT_PERCENT ? [`خصم العرض ${content['home.offer.discountPercent']}%`] : []),
+    ...(Number(content['popup.discountPercent']) > MAX_OFFER_DISCOUNT_PERCENT ? [`خصم البوب أب ${content['popup.discountPercent']}%`] : []),
+  ];
 
   const saveOffer = async () => {
     const pct = Number(discount);
     const len = Math.round(Number(hours));
-    if (!Number.isFinite(pct) || pct < 0 || pct >= 100) return notify('error', 'نسبة الخصم لازم تكون من 0 لـ 99.');
+    if (!Number.isFinite(pct) || pct < 0 || pct > MAX_OFFER_DISCOUNT_PERCENT) return notify('error', `نسبة الخصم لازم تكون من 0 لـ ${MAX_OFFER_DISCOUNT_PERCENT}%.`);
     if (!Number.isFinite(len) || len < 1 || len > 24 * 30) return notify('error', 'مدة العرض لازم تكون من 1 ساعة لـ 720 ساعة.');
     for (const cur of ['EGP', 'SAR', 'USD'] as const) {
       if (prices[cur] !== '' && !(Number(prices[cur]) > 0)) return notify('error', `سعر العرض (${cur}) لازم يكون رقم أكبر من صفر أو فاضي.`);
     }
     const selected = courses.find(c => c.id === courseId);
+    const overCap = offerPricesOverCap(prices, selected?.price);
+    if (overCap.length) return notify('error', `سعر العرض (${overCap.join(' / ')}) خصمه أكبر من أقصى خصم ${MAX_OFFER_DISCOUNT_PERCENT}% من سعر الكورس.`);
     const entries: Record<string, string> = {
       'offer.enabled': offerOn ? '1' : '0',
       'offer.courseId': courseId,
@@ -225,7 +234,7 @@ export const SiteOffersPanel: React.FC<{ notify: NotifyFn }> = ({ notify }) => {
   const savePopup = async () => {
     const pct = popup.discountPercent === '' ? 0 : Number(popup.discountPercent);
     const delay = Number(popup.delaySeconds);
-    if (!Number.isFinite(pct) || pct < 0 || pct > 99) return notify('error', 'خصم البوب أب لازم يكون من 0 لـ 99.');
+    if (!Number.isFinite(pct) || pct < 0 || pct > MAX_OFFER_DISCOUNT_PERCENT) return notify('error', `خصم البوب أب لازم يكون من 0 لـ ${MAX_OFFER_DISCOUNT_PERCENT}%.`);
     if (!Number.isFinite(delay) || delay < 0 || delay > 60) return notify('error', 'التأخير قبل الظهور من 0 لـ 60 ثانية.');
     const videoUrl = popup.videoUrl.trim();
     const imageUrl = popup.imageUrl.trim();
@@ -293,6 +302,11 @@ export const SiteOffersPanel: React.FC<{ notify: NotifyFn }> = ({ notify }) => {
           </label>
         </div>
 
+        {savedOverCap.length > 0 && (
+          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+            <b>المحفوظ فوق أقصى خصم ({MAX_OFFER_DISCOUNT_PERCENT}%):</b> {savedOverCap.join(' · ')}. الموقع مش بيخصم أكتر من {MAX_OFFER_DISCOUNT_PERCENT}% — عدّله واحفظ.
+          </div>
+        )}
         <div className="grid gap-2 sm:grid-cols-4 text-xs">
           <div className="rounded-lg bg-white border border-amber-200 p-3"><div className="text-amber-700 font-bold mb-1">حالته في الموقع</div><div className="font-bold text-gray-900">{offerState}</div></div>
           <div className="rounded-lg bg-white border border-amber-200 p-3"><div className="text-amber-700 font-bold mb-1">الكورس</div><div className="font-bold text-gray-900">{offerCourse?.title || 'مش مربوط بكورس'}</div></div>

@@ -26,6 +26,8 @@ type RuntimeUser = {
 
 interface RuntimeState {
   authUser: RuntimeUser;
+  /** The leads' counts (GET /api/admin/leads/stats): asked with the leads list, so «… ليد» on the leads page gets its total (live test, 17 Dec 2026). */
+  refreshLeadStats?: () => Promise<void>;
   isHydratingRef: Ref<boolean>;
   dbContentLoadedRef: Ref<boolean>;
   lastCRMWriteRef: Ref<number>;
@@ -131,7 +133,7 @@ export function useAdminDataRuntime(state: RuntimeState): {
     setOrders, setJoinUsApplications, setContactMessages, setDaqqiRounds,
     setAutomationWorkflows, setDiscounts, setNotifications, setAdminAiConfigLocal,
     setAiAgentConfigState, setMessagingChannelsState, setFbLeadAdsConfigState,
-    reloadOrders, reloadJoinUsApplications,
+    reloadOrders, reloadJoinUsApplications, refreshLeadStats,
   } = state;
 
   // Declared up here because the background poll below reads them: it must be
@@ -266,6 +268,8 @@ export function useAdminDataRuntime(state: RuntimeState): {
       }
       case 'leads': {
         if (fullLeadsRef.current) return fullLeadsRef.current;
+        // The counts ride with the list: nothing else asked for them, and the leads page's total stood at «… ليد» for good.
+        if (permitted('view_leads')) void refreshLeadStats?.();
         const rows = await (permitted('view_leads') ? mysqlAdmin.listLeadsPage(500, 0) : refused('view_leads'));
         if (fullLeadsRef.current) return;
         const leads = normalizeLeads(rows);
@@ -358,7 +362,7 @@ export function useAdminDataRuntime(state: RuntimeState): {
     }
   // The setters and refs are stable; the account is what changes the answer.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authUser]);
+  }, [authUser, refreshLeadStats]);
 
   // The lists a screen reads, each loaded once per sign-in however many screens
   // ask in the same tick. Settled, not all-or-nothing: one list failing still

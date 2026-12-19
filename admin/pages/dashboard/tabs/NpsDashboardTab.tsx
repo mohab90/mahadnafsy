@@ -6,7 +6,7 @@ import { NpsByCourse } from './nps/NpsByCourse';
 import { NpsHeader } from './nps/NpsHeader';
 import { NpsScale } from './nps/NpsScale';
 import { NpsTrendAndSatisfaction } from './nps/NpsTrendAndSatisfaction';
-import { EMPTY_ANSWER, PICKER_COURSES, calcNPS, countOf, courseBreakdown, satisfactionScore, trendBars, type NpsPeriod } from './nps/npsRules';
+import { EMPTY_ANSWER, calcNPS, countOf, courseBreakdown, satisfactionScore, trendBars, type NpsPeriod } from './nps/npsRules';
 import { useNpsSummary } from './nps/useNpsSummary';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -24,6 +24,12 @@ const NpsDashboardTab: React.FC<Props> = () => {
   const nps = calcNPS(split.promoters, split.passives, split.detractors);
   const breakdown = useMemo(() => courseBreakdown(courses, split), [courses, split]);
   const trend = useMemo(() => trendBars(split), [split]);
+  // Every course of the catalogue, the ones with subscribers in the answer first: the first twenty of the catalogue were old short courses and the
+  // diplomas were missing (live test, 17 Dec 2026).
+  const pickerCourses = useMemo(() => {
+    const counted = new Map(split.courses.map(row => [row.courseId, countOf(row)]));
+    return [...courses].sort((a, b) => (counted.get(b.id) || 0) - (counted.get(a.id) || 0));
+  }, [courses, split]);
 
   return (
     <div className="space-y-5" dir="rtl">
@@ -42,10 +48,10 @@ const NpsDashboardTab: React.FC<Props> = () => {
         <select value={selectedCourse} onChange={e => setSelectedCourse(e.target.value)}
           className="border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none">
           <option value="all">كل الكورسات</option>
-          {courses.slice(0, PICKER_COURSES).map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+          {pickerCourses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
         <div className="mr-auto flex items-center gap-2 text-sm text-gray-500">
-          <Users size={14} /> {total.toLocaleString('ar-EG-u-nu-latn')} مشترك محلل
+          <Users size={14} /> {total.toLocaleString('ar-EG-u-nu-latn')} مشترك اشتركوا في الفترة (تقدير من حالة الاشتراك)
         </div>
       </div>
 

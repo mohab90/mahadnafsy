@@ -47,7 +47,7 @@ const byKey = (rows, key = 'rep') => new Map(rows.map(row => [String(row[key] ||
 async function staffInRoles(db, tenantId, roles) {
   const [rows] = await db.query(
     `SELECT id, name, email, UPPER(role) AS role FROM staff
-      WHERE tenant_id=? AND is_active=1 AND deleted_at IS NULL AND UPPER(role) IN (${roles.map(() => '?').join(',')})
+      WHERE tenant_id=? AND is_active=1 AND is_test=0 AND deleted_at IS NULL AND UPPER(role) IN (${roles.map(() => '?').join(',')})
       ORDER BY name`,
     [tenantId, ...roles]
   );

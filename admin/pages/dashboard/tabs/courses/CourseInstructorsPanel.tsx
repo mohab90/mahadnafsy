@@ -32,6 +32,10 @@ export function CourseInstructorsPanel({ activeTab, notify }: Props) {
   const { therapists, staffMembers, consultations, isAdmin, addTherapist, updateTherapist, deleteTherapist } = useSiteData();
   useEnsureSiteLists(['consultations']);
   const [saving, setSaving] = useState(false);
+  // How many lecturers hold each display order: one shared by several leaves their order on the site to chance.
+  const orderCount = new Map<number, number>();
+  for (const row of therapists) orderCount.set(row.sortOrder ?? 99, (orderCount.get(row.sortOrder ?? 99) || 0) + 1);
+  const sharedOrder = (order: number | undefined) => (orderCount.get(order ?? 99) || 0) > 1;
   const therapistImageInputRef = useRef<HTMLInputElement | null>(null);
   const [editingTherapistId, setEditingTherapistId] = useState('');
   const [isTherapistFormOpen, setIsTherapistFormOpen] = useState(false);
@@ -354,7 +358,11 @@ export function CourseInstructorsPanel({ activeTab, notify }: Props) {
                   <p className="font-bold text-gray-800 truncate">{row.name}</p>
                   <p className="text-xs text-gray-500 truncate">{row.title || row.specialty}</p>
                   <div className="flex flex-wrap gap-2 mt-2">
-                    <span className="px-2 py-1 rounded-full text-[11px] font-bold bg-gray-100 text-gray-500">ترتيب: {row.sortOrder ?? 99}</span>
+                    {/* 11 of 13 lecturers shared «ترتيب: 0», so the site's order among them was left to chance (live test, 17 Dec 2026): said, not hidden. */}
+                    <span className={`px-2 py-1 rounded-full text-[11px] font-bold ${sharedOrder(row.sortOrder) ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-500'}`}
+                      title={sharedOrder(row.sortOrder) ? 'نفس الترتيب عند أكتر من محاضر — ترتيبهم في الموقع مش محدد' : undefined}>
+                      ترتيب: {row.sortOrder ?? 99}{sharedOrder(row.sortOrder) ? ' (مكرر)' : ''}
+                    </span>
                     {row.showOnHome && <span className="px-2 py-1 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700">الرئيسية</span>}
                     {row.showOnAbout && <span className="px-2 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">عن المعهد</span>}
                     <span className={`px-2 py-1 rounded-full text-[11px] font-bold ${row.consultationSettings?.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'}`}>
@@ -390,8 +398,8 @@ export function CourseInstructorsPanel({ activeTab, notify }: Props) {
                 <p className="font-bold text-gray-900">{row.experience} سنة</p>
               </div>
               <div className="border border-gray-200 rounded-xl p-3 bg-white">
-                <p className="text-xs text-gray-500">التقييم</p>
-                <p className="font-bold text-gray-900">{row.rating}</p>
+                <p className="text-xs text-gray-500" title="الرقم المكتوب في ملف المحاضر واللي بيظهر في الموقع — مش متوسط تقييمات العملاء">التقييم (مكتوب في الملف)</p>
+                <p className="font-bold text-gray-900">{Number(row.rating) > 0 ? row.rating : <span className="text-xs font-medium text-gray-400">لا يوجد تقييم</span>}</p>
               </div>
               <div className="border border-gray-200 rounded-xl p-3 bg-white">
                 <p className="text-xs text-gray-500">سعر الاستشارة</p>

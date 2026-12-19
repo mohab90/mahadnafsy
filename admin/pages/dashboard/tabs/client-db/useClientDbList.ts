@@ -34,6 +34,8 @@ export function useClientDbList(view: ClientDbView, notify: NotifyFn) {
   const [rowsFailed, setRowsFailed] = useState(false);
   const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY);
   const [summaryFailed, setSummaryFailed] = useState(false);
+  // Until the first summary arrives the counters read «…», not the zeros of EMPTY_SUMMARY (live test, 18 Dec 2026).
+  const [summaryLoaded, setSummaryLoaded] = useState(false);
   // A write on a row (convert, archive) re-reads the page the screen is on; the retry buttons ask again too.
   const [refreshTick, setRefreshTick] = useState(0);
   const [retryTick, setRetryTick] = useState(0);
@@ -46,7 +48,7 @@ export function useClientDbList(view: ClientDbView, notify: NotifyFn) {
     let alive = true;
     // The numbers are the server's and take a few seconds on a big database: a failure is said, kept apart from the last numbers (not turned into zeros), and asked once more.
     const ask = (attempt: number) => mysqlAdmin.adminGet<Summary>('/admin/client-db/summary')
-      .then(result => { if (alive) { setSummary(result); setSummaryFailed(false); } })
+      .then(result => { if (alive) { setSummary(result); setSummaryFailed(false); setSummaryLoaded(true); } })
       .catch(() => { if (!alive) return; if (attempt < 1) setTimeout(() => { if (alive) void ask(attempt + 1); }, 2500); else setSummaryFailed(true); });
     void ask(0);
     return () => { alive = false; };
@@ -71,7 +73,7 @@ export function useClientDbList(view: ClientDbView, notify: NotifyFn) {
 
   return {
     search, setSearch, typeFilter, setTypeFilter, branchFilter, setBranchFilter, courseFilter, setCourseFilter, sort, setSort, page, setPage,
-    rows, total, totalPages: Math.ceil(total / PAGE_SIZE), loadingRows, rowsFailed, summary, summaryFailed,
+    rows, total, totalPages: Math.ceil(total / PAGE_SIZE), loadingRows, rowsFailed, summary, summaryFailed, summaryLoaded,
     refreshPage: () => setRefreshTick(tick => tick + 1),
     retry: () => setRetryTick(tick => tick + 1),
   };

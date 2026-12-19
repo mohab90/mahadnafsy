@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { BarChart3, CalendarDays, Users } from 'lucide-react';
 import { usePhysicalBranch } from '../../../../lib/physicalBranch';
 import { useAccess } from '../../../../hooks/useAccess';
+import { readsTeamReport } from '../../../../lib/teamReportAccess';
 import type { NotifyFn } from '../../../../types';
 import { Card } from '../ManagementHubTab';
 import { useReportRange } from '../management/reportKit';
@@ -29,9 +30,9 @@ export default function DokkiTeamAndReportsTab({ notify }: { notify: NotifyFn })
   const navigate = useNavigate();
   const branch = usePhysicalBranch();
   const { can } = useAccess();
-  // As /api/admin/team-hub/daqqi (and /api/admin/reports/teams before it) answers; the server also checks the branch is the viewer's. The Tagamoa branch is
-  // stopped (the owner, 26 Nov 2026): it has no team report.
-  const readsTeam = branch.filter === 'daqqi' && (can('manage_sales_team') || can('view_perf_daqqi'));
+  // The one rule of /api/admin/team-hub/:branch and /api/admin/reports/teams/:branch (lib/teamReportAccess.ts); the server also checks the branch is the
+  // viewer's. Tagamoa reads the same as Dokki: its statistics page showed the report the team page refused (live test, 17 Dec 2026).
+  const readsTeam = readsTeamReport(branch.filter, can);
   const period = useReportRange();
   const { view, choose } = useReportView(VIEWS);
   const { from, to } = period.dates;
@@ -47,7 +48,7 @@ export default function DokkiTeamAndReportsTab({ notify }: { notify: NotifyFn })
             ? <TeamReport dept={branch.filter} period={period} />
             : <Card title={`فريق ${branch.label}`} icon={<Users size={16} className="text-teal-600" />}><p className="py-3 text-center text-xs text-gray-400">تقرير الفريق مش متاح لحسابك</p></Card>}
           <DokkiLateClients late={late} loading={loading} onOpenClient={id => navigate(`/client/${encodeURIComponent(id)}`)} />
-          {report && <DokkiRotationAndCertificates report={report} onOpenCertificates={() => navigate('/dashboard/cert_requests')} />}
+          {report && <DokkiRotationAndCertificates report={report} onOpenCertificates={branch.key === 'DAQQI' ? () => navigate('/dashboard/cert_requests') : undefined} />}
         </>
       )}
     </ReportPage>

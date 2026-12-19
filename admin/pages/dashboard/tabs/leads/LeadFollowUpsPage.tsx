@@ -7,6 +7,7 @@ import type { ReminderLead } from './useLeadRemindersData';
 import WhatsAppLink from './WhatsAppLink';
 import { cheerOf, useMyTarget } from '../../my-profile/MyTargetCard';
 import { phoneShown, telHref } from '../../../../../shared/phoneDisplay';
+import { leadStatusLabel } from '../../../../../shared/leadStatuses';
 
 /**
  * «المتابعات» — «صفحه المتابعات محتاج يتعملها اعاده تصميم وهيكله وتبقي ابسط
@@ -156,7 +157,7 @@ export function LeadFollowUpsPage({
                     <button type="button" onClick={() => onOpenLead(lead.id)} className="font-bold text-gray-900 hover:text-primary-700">{lead.name || phoneShown(lead.phone)}</button>
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${TONE[config.tone].badge}`}>{dueLabel(group, lead)}</span>
                     <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${LEAD_STATUS_CFG[lead.status as LeadStatus]?.color || 'bg-gray-100 text-gray-500'}`}>
-                      {crmStatusLabels[lead.status] || lead.status}
+                      {crmStatusLabels[lead.status] || leadStatusLabel(lead.status)}
                     </span>
                   </div>
                   <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-gray-500">

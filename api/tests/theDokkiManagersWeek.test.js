@@ -44,8 +44,8 @@ const db = {
     if (/FROM staff WHERE tenant_id = \? AND role = \?/.test(flat)) return [[{ id: 'st-nashwa', name: 'nashwa', phone: '01000000002' }]];
     if (/FROM daqqi_attendees da JOIN daqqi_rounds r/.test(flat)) {
       return [[
-        { round_id: 'r-1', subscriber_id: 's-1', attended_lectures: 3, sessions: 3, name: 'منى', phone: '0101', course_title: 'العلاج المعرفي' },
-        { round_id: 'r-1', subscriber_id: 's-2', attended_lectures: 1, sessions: 3, name: 'نهى', phone: '0102', course_title: 'العلاج المعرفي' },
+        { round_id: 'r-1', subscriber_id: 's-1', attended_lectures: 3, status: 'ACTIVE', start_date: '2026-09-14', postponed_weeks_json: '[]', held_weeks_json: '["2026-09-14","2026-09-21","2026-09-28"]', name: 'منى', phone: '0101', course_title: 'العلاج المعرفي' },
+        { round_id: 'r-1', subscriber_id: 's-2', attended_lectures: 1, status: 'ACTIVE', start_date: '2026-09-14', postponed_weeks_json: '[]', held_weeks_json: '["2026-09-14","2026-09-21","2026-09-28"]', name: 'نهى', phone: '0102', course_title: 'العلاج المعرفي' },
       ]];
     }
     return [[]];

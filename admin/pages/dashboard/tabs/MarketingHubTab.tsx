@@ -10,6 +10,10 @@ import { SiteOffersPanel } from './marketing-hub-sections/SiteOffersPanel';
 import { DailyAdSpendCard } from './marketing-hub-sections/DailyAdSpendCard';
 const AutomationTab = lazy(() => import('./AutomationTab'));
 import { useSiteData } from '../../../context/SiteDataContext';
+import {
+  DISCOUNT_RULE_TYPE_LABEL, discountRuleActive, discountRuleCode, discountRuleOverCap, discountRuleTarget, discountRuleValueLabel,
+} from '../../../lib/discountRuleView';
+import { MAX_OFFER_DISCOUNT_PERCENT } from '../../../../shared/siteOffers';
 import { isTabKey } from '../navigation';
 import { useAccess } from '../../../hooks/useAccess';
 import { ReportPage, TeamReport } from '../../../components/reports/ReportPage';
@@ -80,7 +84,7 @@ const SUB_TABS: { key: SubTab; label: string; icon: LucideIcon; permission: stri
 const OLD_PARAM: Record<string, SubTab> = { discounts: 'offers', segmentation: 'offers' };
 
 const MarketingHubTab: React.FC<Props> = ({ notify }) => {
-  const { discounts } = useSiteData();
+  const { discounts, courses, bundles, therapists } = useSiteData();
   const navigate = useNavigate();
   const { can } = useAccess();
   const sections = useMemo(() => SUB_TABS.filter(tab => can(tab.permission)), [can]);
@@ -92,7 +96,7 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
   const [spendSaved, setSpendSaved] = useState(0);
   const activeSubTab = (sections.find(tab => tab.key === chosen) || sections[0])?.key;
 
-  const activeDiscounts = useMemo(() => discounts.filter(d => d.isActive), [discounts]);
+  const activeDiscounts = useMemo(() => discounts.filter(discountRuleActive), [discounts]);
   const totalDiscountUsage = discounts.reduce((s, d) => s + (d.usageCount || 0), 0);
   const discountAnalytics = useMemo(() => ({
     topUsed: [...discounts].sort((a, b) => (b.usageCount || 0) - (a.usageCount || 0)).slice(0, 5),
@@ -117,7 +121,7 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
             <StatCard label="إجمالي الكوبونات" value={discounts.length} icon={Tag} color="text-rose-600" bg="bg-rose-50" />
             <StatCard label="كوبونات نشطة" value={activeDiscounts.length} icon={CheckCircle} color="text-green-600" bg="bg-green-50" />
             <StatCard label="إجمالي الاستخدامات" value={totalDiscountUsage} icon={Hash} color="text-indigo-600" bg="bg-indigo-50" />
-            <StatCard label="متوقف" value={discounts.filter(d => !d.isActive).length} icon={X} color="text-gray-500" bg="bg-gray-50" />
+            <StatCard label="متوقف" value={discounts.filter(d => !discountRuleActive(d)).length} icon={X} color="text-gray-500" bg="bg-gray-50" />
           </div>
 
           {/* Top used discounts chart */}
@@ -130,9 +134,9 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
                 {discountAnalytics.topUsed.map((d, idx) => (
                   <div key={d.id} className="flex items-center gap-3">
                     <span className="text-sm font-mono text-gray-400 w-4">{idx + 1}.</span>
-                    <span className="font-mono font-bold text-indigo-600 w-28">{d.code}</span>
+                    <span className="font-mono font-bold text-indigo-600 w-28">{discountRuleCode(d) || <span className="font-sans text-xs text-gray-400">تلقائي</span>}</span>
                     <span className="text-xs bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded w-16 text-center">
-                      {d.type === 'percent' ? `${d.value}%` : `${d.value} ج`}
+                      {discountRuleValueLabel(d)}
                     </span>
                     <div className="flex-1">
                       <ProgressBar value={d.usageCount || 0} max={discountAnalytics.topUsed[0]?.usageCount || 1} color="bg-rose-400" height="h-2.5" />
@@ -148,13 +152,18 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
           <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
             <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
               <h3 className="font-bold text-gray-800 flex items-center gap-2">
-                <Tag size={16} className="text-rose-500" /> جميع الخصومات والكوبونات
+                <Tag size={16} className="text-rose-500" /> قواعد الخصم (التسويق ← الخصومات)
               </h3>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-green-600 font-semibold">{activeDiscounts.length} نشط</span>
                 <span className="text-xs text-gray-400">/ {discounts.length} إجمالي</span>
               </div>
             </div>
+            {/* Two kinds of code live side by side: these rules (the older, a tenant setting — automatic or coded, no usage counter) and
+                «كوبونات الدفع» (the promo_codes table, with a usage counter) on الخصومات. Said here so nobody reads this list as all of them. */}
+            <p className="px-4 pt-2 text-[11px] text-gray-500">
+              دي قواعد الخصم (النظام القديم): خصم تلقائي على السعر أو كود من غير عدّاد استخدام. «كوبونات الدفع» اللي ليها عدّاد استخدام نظام تاني في صفحة الخصومات.
+            </p>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 text-gray-500 text-xs">
@@ -173,24 +182,32 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
                     <tr><td colSpan={7} className="p-8 text-center text-gray-400">لا كوبونات مضافة بعد</td></tr>
                   ) : discounts.map(d => {
                     const usagePct = d.usageLimit ? pct(d.usageCount || 0, d.usageLimit) : 0;
+                    const code = discountRuleCode(d);
+                    const target = discountRuleTarget(d, { courses, bundles, therapists });
+                    const active = discountRuleActive(d);
                     return (
-                      <tr key={d.id} className={`hover:bg-gray-50 transition-colors ${!d.isActive ? 'opacity-60' : ''}`}>
+                      <tr key={d.id} className={`hover:bg-gray-50 transition-colors ${!active ? 'opacity-60' : ''}`}>
                         <td className="p-3">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-indigo-600">{d.code}</span>
-                            <button onClick={() => { navigator.clipboard?.writeText(d.code || '').then(() => notify('success', 'تم نسخ الكود'), () => notify('info', d.code || '')); }}
-                              className="text-gray-400 hover:text-gray-600">
-                              <Copy size={12} />
-                            </button>
+                            {code ? (
+                              <>
+                                <span className="font-mono font-bold text-indigo-600">{code}</span>
+                                <button onClick={() => { navigator.clipboard?.writeText(code).then(() => notify('success', 'تم نسخ الكود'), () => notify('info', code)); }}
+                                  className="text-gray-400 hover:text-gray-600">
+                                  <Copy size={12} />
+                                </button>
+                              </>
+                            ) : <span className="text-xs text-gray-500">تلقائي — من غير كود</span>}
                           </div>
+                          {d.label && <span className="block text-xs text-gray-500">{d.label}</span>}
                         </td>
                         <td className="p-3 text-center">
-                          <span className={`text-xs px-2 py-0.5 rounded-full ${d.type === 'percent' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
-                            {d.type === 'percent' ? 'نسبة' : 'مبلغ'}
-                          </span>
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">{DISCOUNT_RULE_TYPE_LABEL[d.type] || d.type}</span>
+                          {target.label && <span className={`block text-xs mt-0.5 ${target.missing ? 'text-red-600 font-bold' : 'text-gray-500'}`}>{target.label}</span>}
                         </td>
                         <td className="p-3 text-center font-semibold">
-                          {d.type === 'percent' ? `${d.value}%` : `${d.value} ج`}
+                          {discountRuleValueLabel(d)}
+                          {discountRuleOverCap(d) && <span className="block text-[10px] font-bold text-red-600">فوق أقصى خصم {MAX_OFFER_DISCOUNT_PERCENT}%</span>}
                         </td>
                         <td className="p-3 text-center font-bold">{d.usageCount ?? 0}</td>
                         <td className="p-3 text-center text-gray-500">{d.usageLimit ?? '∞'}</td>
@@ -203,7 +220,7 @@ const MarketingHubTab: React.FC<Props> = ({ notify }) => {
                           ) : <span className="text-xs text-gray-300">غير محدود</span>}
                         </td>
                         <td className="p-3 text-center">
-                          {d.isActive
+                          {active
                             ? <span className="bg-green-100 text-green-700 text-xs px-2 py-0.5 rounded-full font-medium">نشط</span>
                             : <span className="bg-gray-100 text-gray-500 text-xs px-2 py-0.5 rounded-full">متوقف</span>}
                         </td>

@@ -6,6 +6,7 @@ import type { DaqqiPerformance, DaqqiRound } from '../../../types';
 import { usePhysicalBranch } from '../../../lib/physicalBranch';
 import { roleLabel } from '../../../constants/permissions';
 import { roundLecture } from './daqqi/daqqiScheduleUtils';
+import { isWorkingStaff } from '../../../lib/workingStaff';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 interface Props { notify: NotifyFn; }
@@ -61,10 +62,16 @@ const DaqqiTeamTab: React.FC<Props> = () => {
       : s.role === 'reception_daqqi' || s.role === 'daqqi_manager')),
     [staffMembers, physicalBranch.key]
   );
-  const instructors = useMemo(() =>
-    staffMembers.filter(s => s.role === 'instructor' || s.role === 'trainer'),
-    [staffMembers]
-  );
+  // The trainers: a lecturer has no branch of their own, so Dokki (the institute's branch) lists them all, and another branch only those who teach a round
+  // of it — Tagamoa listed Dokki's seven trainers at 0 (live test, 17 Dec 2026). Test and stopped accounts are no one's trainers.
+  const instructors = useMemo(() => {
+    const teachingHere = new Set<string>([
+      ...daqqiRounds.map(round => String(round.instructorId || '')),
+      ...(perf?.byInstructor || []).filter(row => row.id && (row.rounds || 0) > 0).map(row => String(row.id)),
+    ].filter(Boolean));
+    return staffMembers.filter(s => (s.role === 'instructor' || s.role === 'trainer') && isWorkingStaff(s)
+      && (physicalBranch.key === 'DAQQI' || teachingHere.has(String(s.id))));
+  }, [staffMembers, daqqiRounds, perf, physicalBranch.key]);
 
   const activeRounds = daqqiRounds.filter(r => r.status === 'active');
   const finishedRounds = daqqiRounds.filter(r => r.status === 'finished');
