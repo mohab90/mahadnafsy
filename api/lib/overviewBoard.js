@@ -10,6 +10,7 @@
  */
 
 const { pool, cached } = require('./db');
+const { LIVE_CLIENT } = require('./installmentEntries');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday } = require('./dates');
 const { FOLLOW_UP_OPEN } = require('./leadFollowUps');
 const perfMonitor = require('./performanceMonitor');
@@ -96,7 +97,7 @@ async function collectionPace(tenantId, today) {
 // that size moves by a few percent in a day, and the board is opened all day by several people.
 const backlogs = (tenantId, today) => cached(`overview-board-backlogs:${tenantId}:${today}`, 5 * 60 * 1000, async () => {
   const [[[late]], [[noFollow]]] = await Promise.all([
-    pool.query('SELECT COUNT(*) AS n, COUNT(DISTINCT e.subscriber_id) AS clients FROM installment_entries e WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ?', [tenantId, today]),
+    pool.query(`SELECT COUNT(*) AS n, COUNT(DISTINCT e.subscriber_id) AS clients FROM installment_entries e WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ? AND ${LIVE_CLIENT}`, [tenantId, today]),
     pool.query(`SELECT COUNT(*) AS n FROM leads l WHERE l.tenant_id = ? AND l.deleted_at IS NULL AND ${FOLLOW_UP_OPEN} AND l.next_follow_up_date IS NULL AND l.status IN ('new','contacted','interested')`, [tenantId]),
   ]);
   return { late: { count: num(late.n), clients: num(late.clients) }, noFollow: { count: num(noFollow.n) } };

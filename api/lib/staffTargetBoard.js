@@ -52,7 +52,7 @@ async function monthFigures(tenantId, month, db = pool) {
     db.query(
       `SELECT s.assigned_cs_id AS id, COALESCE(SUM(e.amount), 0) AS due, COALESCE(SUM(CASE WHEN e.paid = 1 THEN e.amount END), 0) AS collected
          FROM installment_entries e JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id
-        WHERE e.tenant_id = ? AND e.due_date >= ? AND e.due_date < ? AND s.assigned_cs_id IS NOT NULL GROUP BY s.assigned_cs_id`,
+        WHERE e.tenant_id = ? AND e.due_date >= ? AND e.due_date < ? AND s.assigned_cs_id IS NOT NULL AND s.deleted_at IS NULL GROUP BY s.assigned_cs_id`,
       [tenantId, b.start, b.end]),
     db.query(
       `SELECT COALESCE(NULLIF(assigned_to_id, ''), assigned_to) AS id, COUNT(*) AS resolved, AVG(csat_score) AS csat FROM support_tickets

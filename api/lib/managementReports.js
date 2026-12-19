@@ -265,7 +265,7 @@ async function branchFigures(db, tenantId, range, allowedFine) {
        FROM installment_entries e
        JOIN installment_plans pl ON pl.id = e.plan_id AND pl.tenant_id = e.tenant_id
        JOIN subscribers s ON s.id = COALESCE(e.subscriber_id, pl.subscriber_id) AND s.tenant_id = e.tenant_id
-      WHERE e.tenant_id = ? AND e.due_date >= ? AND e.due_date < ? AND COALESCE(pl.status, '') <> 'cancelled'${inst.sql}
+      WHERE e.tenant_id = ? AND e.due_date >= ? AND e.due_date < ? AND COALESCE(pl.status, '') <> 'cancelled' AND s.deleted_at IS NULL${inst.sql}
       GROUP BY s.branch`,
     [tenantId, b.from, b.dayAfter, ...inst.params]);
   for (const row of entries) {

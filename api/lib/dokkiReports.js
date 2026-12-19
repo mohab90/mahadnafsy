@@ -70,7 +70,7 @@ async function buildDokkiReport(db, { tenantId, branch = 'DAQQI', period = 'week
             COALESCE(SUM(CASE WHEN e.paid = 0 AND e.due_date < ? THEN e.amount ELSE 0 END), 0) AS overdue_amount,
             COALESCE(SUM(CASE WHEN e.paid = 0 AND e.due_date < ? THEN 1 ELSE 0 END), 0) AS overdue_n
        FROM installment_entries e JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id
-      WHERE e.tenant_id = ? AND e.due_date BETWEEN ? AND ? AND s.branch = ?`, [today, today, tenantId, span.from, span.to, branch]);
+      WHERE e.tenant_id = ? AND e.due_date BETWEEN ? AND ? AND s.branch = ? AND s.deleted_at IS NULL`, [today, today, tenantId, span.from, span.to, branch]);
 
   // Actual: course money received in the period at the branch.
   const [[actual]] = await db.query(

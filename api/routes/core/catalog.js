@@ -38,6 +38,7 @@ const { normalizeQuizDefinition } = require('../../lib/quizValidation');
 const { phoneIdentityClause } = require('../../lib/leadMatching');
 const { certificateImpact, deleteCatalogItem } = require('../../lib/catalogItemDelete');
 const { anonymizeSubscriber } = require('../../lib/privacyService');
+const { closeClientPlans } = require('../../lib/planFollowsMoney');
 const { writeAuditEvent } = require('../../lib/auditTrail');
 
 // ── Initialize extra tables on startup ───────────────────────────────────────
@@ -292,8 +293,11 @@ router.post('/api/admin/subscribers/:id/purge', requireAuth, requireAdminOrStaff
       return res.status(409).json({ error: 'العميل عنده طلب أو إثبات دفع أو استشارة لسه مفتوحين — اقفلهم الأول', code: error.code, obligations: error.obligations });
     }
     const actor = actorName(req);
+    // Nobody is left to owe anything: the open instalments of every plan go, what was paid on them stays (lib/planFollowsMoney.js closeClientPlans). Before, a purged
+    // test customer's four instalments stayed scheduled and would have read as late debt with no name (18 Dec 2026 live test).
+    const closedPlans = await closeClientPlans(conn, { tenantId: req.tenantId, subscriberId: sub.id });
     await conn.query('UPDATE subscribers SET purged_at=NOW(), purged_by=? WHERE id=? AND tenant_id=?', [actor ? String(actor).slice(0, 255) : null, sub.id, req.tenantId]);
-    await logClientEvent(conn, { tenantId: req.tenantId, subscriberId: sub.id, action: 'purged', label: `مسح نهائي — ${reason}`.slice(0, 2000), actor });
+    await logClientEvent(conn, { tenantId: req.tenantId, subscriberId: sub.id, action: 'purged', label: `مسح نهائي — ${reason}${closedPlans.length ? ` · اتقفلت ${closedPlans.length} أقساط مفتوحة` : ''}`.slice(0, 2000), actor });
     await writeAuditEvent({
       action: 'subscriber_purged', entityType: 'subscriber', entityId: sub.id, severity: 'critical',
       metadata: { client_code: sub.client_code || null, reason: reason.slice(0, 500), evidence_hash: result.hash }, req, db: conn,

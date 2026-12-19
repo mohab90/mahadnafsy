@@ -10,6 +10,12 @@ const { entryOutstandingOf, planEntries, tryJsonArr } = require('./installmentMa
 
 const COUNT_CAP = 10000;
 
+/**
+ * The SQL that keeps an instalment (aliased `e`) to a client still on the books: one in the archive or deleted for good owes nothing on a late, due or
+ * ageing list (18 Dec 2026 live test: a purged client's instalments would have read as late debt with no name). Every such query reads it from here.
+ */
+const LIVE_CLIENT = 'EXISTS (SELECT 1 FROM subscribers ls WHERE ls.id = e.subscriber_id AND ls.tenant_id = e.tenant_id AND ls.deleted_at IS NULL)';
+
 /** Rewrites one plan's rows from the plan as it is now. `db` is the pool or the connection of the transaction that wrote the plan. */
 async function syncPlanEntries(db, tenantId, planId) {
   const [[plan]] = await db.query(
@@ -136,4 +142,4 @@ async function createPlan(db, { tenantId, subscriberId, courseId = null, bundleI
   return id;
 }
 
-module.exports = { planScheduleProblem, syncPlanEntries, rebuildInstallmentEntries, dueFromEntries, createPlan };
+module.exports = { LIVE_CLIENT, planScheduleProblem, syncPlanEntries, rebuildInstallmentEntries, dueFromEntries, createPlan };
