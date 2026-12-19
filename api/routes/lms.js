@@ -678,26 +678,8 @@ router.get('/api/admin/attendance', requireAuth, requireAdminOrStaff, requirePer
   } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// POST /api/admin/attendance — log a single attendance record
-router.post('/api/admin/attendance', requireAuth, requireAdminOrStaff, requirePermission('manage_attendance'), async (req, res) => {
-  try {
-    const { staff_id, date, check_in, check_out, status, notes } = req.body;
-    if (!staff_id || !date) return res.status(400).json({ error: 'staff_id and date required' });
-    const [[staff]] = await pool.query('SELECT id FROM staff WHERE id=? AND tenant_id=? AND is_active=1 LIMIT 1', [staff_id, req.tenantId]);
-    if (!staff) return res.status(404).json({ error: 'Staff not found' });
-    const totalHours = (check_in && check_out)
-      ? parseFloat(((new Date(`2000-01-01T${check_out}`) - new Date(`2000-01-01T${check_in}`)) / 3600000).toFixed(2))
-      : null;
-    await pool.query(
-      `INSERT INTO attendance_logs (id, tenant_id, staff_id, date, check_in, check_out, total_hours, status, notes, source)
-       VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL_ENTRY')
-       ON DUPLICATE KEY UPDATE check_in=VALUES(check_in), check_out=VALUES(check_out),
-         total_hours=VALUES(total_hours), status=VALUES(status), notes=VALUES(notes)`,
-      [req.tenantId, staff_id, date, check_in || null, check_out || null, totalHours, status || 'PRESENT', notes || null]
-    );
-    res.status(201).json({ ok: true });
-  } catch (e) { res.status(500).json({ error: 'Internal server error' }); }
-});
+// POST /api/admin/attendance was removed on 19 Dec 2026: no screen called it, and it wrote a day with none of the rules the HR entry has (a closed month, a day to
+// come, a leave's day). A day is recorded through lib/attendanceDays.js.
 
 // GET /api/staff/me/schedule — employee views own schedule
 // ═══════════════════════════════════════════════════════════════════════════

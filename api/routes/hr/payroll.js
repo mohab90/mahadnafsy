@@ -14,7 +14,7 @@ const { toNumbers } = require('../../lib/mappers');
 const { readDeviceSheet } = require('../../lib/attendanceSheet');
 const { importAttendanceMonth } = require('../../lib/attendanceImport');
 const { freeDaysFor, normalizePolicy } = require('../../lib/attendancePolicy');
-const { closedMonthRefusal } = require('../../lib/payrollMonthLock');
+const { attendanceWriter } = require('../../lib/attendanceDays');
 const { departmentOf, lecturerOffPayroll } = require('../../lib/staffDepartment');
 const { leaveBalances } = require('../../lib/leaveBalance');
 const { writeAuditEvent } = require('../../lib/auditTrail');
@@ -30,7 +30,7 @@ const { BOXES_BUSY, acquireBoxLock, payScopeRefusal, releaseBoxLock } = require(
 const { SALARY_ACCOUNT } = require('../../lib/salaryPayout');
 const { clearCarry, writeCarry } = require('../../lib/payrollCarry');
 const { changedSinceCalculationOf, inactiveWithActivityOf, payrollReadiness } = require('../../lib/payrollReadiness');
-const { advanceClash } = require('../../lib/hrDeductions');
+const { advanceClash } = require('../../lib/salaryAdvances');
 
 // Every money column on a payslip, including the aliases this file's SELECTs
 // add. The panel adds four deductions together and totals the column; against
@@ -993,9 +993,8 @@ router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff,
     if (m < 1 || m > 12 || y < 2000 || y > 2100) {
       return res.status(400).json({ error: 'Invalid attendance month or year' });
     }
-    // A month whose payroll is approved or paid is closed (lib/payrollMonthLock.js).
-    const monthClosed = await closedMonthRefusal(pool, req.tenantId, `${y}-${String(m).padStart(2, '0')}-01`);
-    if (monthClosed) return res.status(409).json(monthClosed);
+    const attendance = attendanceWriter(conn, req.tenantId);
+    await attendance.assertOpen(`${y}-${String(m).padStart(2, '0')}-01`);
 
     // Create import batch
     const batchId = require('crypto').randomUUID();
@@ -1145,16 +1144,10 @@ router.post('/api/admin/hr/attendance/import', requireAuth, requireAdminOrStaff,
 
       const status = !checkIn ? 'ABSENT' : lateMins > 0 ? 'LATE' : 'PRESENT';
 
-      await conn.query(`
-        INSERT INTO attendance_logs
-          (tenant_id, staff_id, date, check_in, check_out, total_hours, late_minutes, status, source, import_batch_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'FINGERPRINT_IMPORT', ?)
-        ON DUPLICATE KEY UPDATE
-          check_in=VALUES(check_in), check_out=VALUES(check_out),
-          total_hours=VALUES(total_hours), late_minutes=VALUES(late_minutes),
-          status=VALUES(status), import_batch_id=VALUES(import_batch_id), source=VALUES(source),
-          deduction_days=NULL, permit_used=NULL, review_flag=NULL, overtime_days=NULL
-      `, [req.tenantId, staffId, dateStr, checkIn || null, checkOut || null, totalHours, lateMins, status, batchId]);
+      await attendance.saveDay({
+        staffId, date: dateStr, check_in: checkIn || null, check_out: checkOut || null, total_hours: totalHours, late_minutes: lateMins, status,
+        source: 'FINGERPRINT_IMPORT', import_batch_id: batchId, deduction_days: null, permit_used: null, review_flag: null, overtime_days: null,
+      });
       imported++;
     }
 

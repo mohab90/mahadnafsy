@@ -121,4 +121,33 @@ async function recoverAdvancesOfPaidRun(db, tenantId, runId) {
   return { recovered, settled };
 }
 
-module.exports = { dueAdvances, owedOf, dueBy, installmentOf, owedEgp, allocateAdvances, recoverAdvancesOfPaidRun, AdvancesChangedError };
+const money = value => Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const namesAnAdvance = text => /سلف/.test(String(text || ''));
+
+/**
+ * Payroll takes a disbursed advance by itself, so the same advance typed as a deduction is taken twice. A deduction whose reason names an advance is refused while
+ * one is still owed; one of exactly the instalment's (or the debt's) amount asks first (confirmed = the person said it is something else).
+ * @returns {Promise<null | { error: string, code: string }>}
+ */
+async function advanceClash(db, { tenantId, staffId, month, year, amount, reason, confirmed = false }) {
+  const [rows] = await db.query(
+    `SELECT amount, recovered_amount, installments, currency, deduct_month, deduct_year FROM salary_advances
+      WHERE tenant_id=? AND staff_id=? AND status='DISBURSED' AND deduct_month IS NOT NULL AND deduct_year IS NOT NULL`, [tenantId, staffId]);
+  const owed = rows.filter(row => owedOf(row) > 0);
+  if (!owed.length) return null;
+  if (namesAnAdvance(reason)) {
+    const first = owed[0];
+    return {
+      error: `الموظف ده عليه سلفة باقي منها ${money(owedOf(first))} والمسير بيخصمها لوحده من أول ${first.deduct_month}/${first.deduct_year} — لو اتسجلت خصم كمان هتتخصم مرتين.`,
+      code: 'ADVANCE_DEDUCTED_BY_PAYROLL',
+    };
+  }
+  if (confirmed) return null;
+  const same = owed.find(row => [dueBy(row, Number(year), Number(month)), owedOf(row)].some(value => value > 0 && Math.abs(value - Number(amount)) < 0.01));
+  return same ? {
+    error: `المبلغ ده (${money(amount)}) هو نفس اللي المسير هيخصمه لوحده من سلفة الموظف. لو ده خصم السلفة متسجلوش، ولو خصم تاني أكّد.`,
+    code: 'ADVANCE_SAME_AMOUNT',
+  } : null;
+}
+
+module.exports = { namesAnAdvance, advanceClash, dueAdvances, owedOf, dueBy, installmentOf, owedEgp, allocateAdvances, recoverAdvancesOfPaidRun, AdvancesChangedError };

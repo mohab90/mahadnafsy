@@ -83,3 +83,39 @@ test('the fingerprint upload of a closed month previews and writes nothing; a le
   const reject = await app.call('PUT', '/api/admin/hr/leaves/lv-cm-1/status', { session: hr, body: { status: 'REJECTED', admin_note: 'الشهر اتقفل' } });
   assert.equal(reject.status, 200, 'a leave can still be refused');
 });
+
+test('every other way to the closed month\'s attendance or money is held to the same rule', { skip }, async () => {
+  // Changing a leave's kind changes what its day costs: refused in the closed month, and the leave stays as it was.
+  await pool.query(
+    `INSERT INTO leaves (id, tenant_id, staff_id, type, start_date, end_date, total_days, reason, status)
+     VALUES ('lv-cm-2', ?, 'st-cm-a', 'ANNUAL', '2026-10-21', '2026-10-21', 1, 'x', 'APPROVED')`, [T]);
+  await pool.query("INSERT INTO attendance_logs (id, tenant_id, staff_id, date, status, source, leave_id) VALUES (UUID(), ?, 'st-cm-a', '2026-10-21', 'LEAVE', 'MANUAL_ENTRY', 'lv-cm-2')", [T]);
+  const kind = await app.call('PUT', '/api/admin/hr/leaves/lv-cm-2/type', { session: hr, body: { type: 'UNPAID' } });
+  assert.equal(kind.status, 409, kind.text);
+  assert.equal(kind.body.code, 'PAYROLL_MONTH_CLOSED');
+  assert.equal((await pool.query("SELECT type FROM leaves WHERE id='lv-cm-2' AND tenant_id=?", [T]))[0][0].type, 'ANNUAL');
+  const cancel = await app.call('PUT', '/api/admin/hr/leaves/lv-cm-2/status', { session: hr, body: { status: 'CANCELLED' } });
+  assert.equal(cancel.body.code, 'PAYROLL_MONTH_CLOSED');
+
+  // A leave from an open month to another over a closed one is refused as well: the month in between counts.
+  await pool.query(
+    `INSERT INTO leaves (id, tenant_id, staff_id, type, start_date, end_date, total_days, reason, status)
+     VALUES ('lv-cm-3', ?, 'st-cm-a', 'MATERNITY', '2026-09-20', '2026-11-05', 47, 'x', 'PENDING')`, [T]);
+  assert.equal((await app.call('PUT', '/api/admin/hr/leaves/lv-cm-3/status', { session: hr, body: { status: 'APPROVED' } })).body.code, 'PAYROLL_MONTH_CLOSED');
+
+  // The daily absence job.
+  const { attendanceWriter } = require('../../lib/attendanceDays');
+  await pool.query("INSERT INTO work_schedules (id, tenant_id, staff_id, day_of_week, start_time, end_time, is_off_day) VALUES (UUID(), ?, 'st-cm-a', 3, '11:00', '18:30', 0)", [T]);
+  assert.equal(await attendanceWriter(pool, T).markUnrecordedAbsent('2026-10-14'), 0);
+  assert.equal(await rowOf('2026-10-14'), null);
+  assert.equal(await attendanceWriter(pool, T).markUnrecordedAbsent('2026-11-18'), 1, 'an open month is marked');
+
+  // A commission already paid, taken back on a refund dated in the closed month: the first open month takes it.
+  await pool.query("INSERT INTO crm_commissions (id, tenant_id, staff_id, payment_id, payment_amount, commission_amount, month, year, status) VALUES ('cm-com-1', ?, 'st-cm-a', 'pay-cm-1', 900, 90, 10, 2026, 'PAID')", [T]);
+  const { clawBackPaidCommission } = require('../../lib/refunds');
+  assert.equal(await clawBackPaidCommission(pool, { tenantId: T, paymentId: 'pay-cm-1', share: 1, actor: 'st-cm-hr', refundDate: '2026-10-25' }), 90);
+  const [[claw]] = await pool.query("SELECT for_month AS m, for_year AS y, status FROM employee_bonuses WHERE tenant_id=? AND source='CLAWBACK'", [T]);
+  assert.deepEqual({ ...claw }, { m: 11, y: 2026, status: 'APPROVED' });
+
+  assert.equal((await app.call('POST', '/api/admin/attendance', { session: hr, body: { staff_id: 'st-cm-a', date: '2026-10-15' } })).status, 404, 'the old second door is gone');
+});

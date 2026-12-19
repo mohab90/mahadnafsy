@@ -2,6 +2,7 @@
 
 const { getTenantSetting } = require('./tenantSettings');
 const { cairoToday, addDaysToDateOnly } = require('./dates');
+const { attendanceWriter } = require('./attendanceDays');
 const { holidayDays } = require('./officialHolidays');
 
 /**
@@ -25,20 +26,7 @@ async function markAutoAbsences({ pool, tenantId, date = null }) {
   const day = date || addDaysToDateOnly(cairoToday(), -1);
   // An official holiday is no working day (13 Dec 2026, the owner — lib/officialHolidays.js).
   if ((await holidayDays(pool, { tenantId, from: day, to: day })).has(day)) return { enabled: true, date: day, marked: 0, holiday: true };
-  const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
-  const [result] = await pool.query(
-    `INSERT IGNORE INTO attendance_logs (id, tenant_id, staff_id, date, status, notes, source)
-     SELECT UUID(), s.tenant_id, s.id, ?, 'ABSENT', 'غياب تلقائي — لم يُسجَّل حضور ولا إجازة', 'AUTO_ABSENCE'
-       FROM staff s
-       JOIN work_schedules w ON w.tenant_id=s.tenant_id AND w.staff_id=s.id AND w.day_of_week=? AND w.is_off_day=0
-      WHERE s.tenant_id=? AND s.is_active=1 AND s.deleted_at IS NULL
-        -- One who does not punch in (migration 484) has no attendance to miss: nothing is marked absent for them (19 Dec 2026).
-        AND s.attendance_exempt=0
-        AND DATE(COALESCE(s.joined_at, s.created_at)) <= ?
-        AND NOT EXISTS (SELECT 1 FROM attendance_logs a WHERE a.tenant_id=s.tenant_id AND a.staff_id=s.id AND a.date=?)`,
-    [day, weekday, tenantId, day, day],
-  );
-  return { enabled: true, date: day, marked: result.affectedRows || 0 };
+  return { enabled: true, date: day, marked: await attendanceWriter(pool, tenantId).markUnrecordedAbsent(day) };
 }
 
 module.exports = { markAutoAbsences };

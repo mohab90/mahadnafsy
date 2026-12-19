@@ -515,7 +515,6 @@ router.post('/api/admin/hr/disciplinary', requireAuth, requireAdminOrStaff, requ
         amount: req.body.deduction_amount, days: req.body.deduction_days, reason: `جزاء: ${cleanText(title, 300)}`, source: DISCIPLINARY_SOURCE, id,
         createdBy: req.staffRecord?.id || null, actor: actorIdOf(req), approved: holdsOwnerPowers(req), notAdvance: req.body.notAdvance === true,
       });
-      if (deduction.refusal) { await conn.rollback(); transactionStarted = false; return res.status(deduction.refusal.statusCode).json(deduction.refusal.body); }
     }
     await writeAuditEvent({
       action: 'hr.disciplinary.issued',
@@ -598,8 +597,9 @@ router.put('/api/admin/hr/disciplinary/:recId', requireAuth, requireAdminOrStaff
       const refused = isSelfMutation(req, record.staff_id) ? { statusCode: 409, body: { error: 'لا يجوز إلغاء خصم عليك بنفسك', code: 'HR_SELF_MUTATION' } }
         : current?.status === 'APPROVED' && !holdsOwnerPowers(req) && !hasPermission(req.staffRecord, 'manage_bonuses')
           ? { statusCode: 403, body: { error: 'الخصم اتعتمد — إلغاؤه محتاج صلاحية المكافآت والخصومات', required: 'manage_bonuses' } }
-          : (await cancelDisciplinaryDeduction(conn, { tenantId: req.tenantId, recordId: record.id, actor: actorIdOf(req) })).refusal;
+          : null;
       if (refused) { await conn.rollback(); transactionStarted = false; return res.status(refused.statusCode).json(refused.body); }
+      await cancelDisciplinaryDeduction(conn, { tenantId: req.tenantId, recordId: record.id, actor: actorIdOf(req) });
     }
     if (!sets.length && !cancelDeduction) {
       await conn.rollback();

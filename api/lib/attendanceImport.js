@@ -23,6 +23,7 @@ const { cairoToday } = require('./dates');
 const { getEffectiveHrPolicy } = require('./hrPolicy');
 const { evaluateMonth, freeDaysFor } = require('./attendancePolicy');
 const { clearHolidayAbsences, holidayDays } = require('./officialHolidays');
+const { attendanceWriter } = require('./attendanceDays');
 const { closedMonthRefusal } = require('./payrollMonthLock');
 
 const foldName = value => String(value || '').trim().replace(/\s+/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
@@ -42,7 +43,8 @@ async function importAttendanceMonth(db, { tenantId, month, punches, actorId = n
   if (monthStart > today) throw Object.assign(new Error('الشهر ده لسه ما بدأش'), { statusCode: 400 });
   // A month whose payroll is approved or paid is closed (lib/payrollMonthLock.js): its preview still shows, nothing of it is written.
   const monthClosed = await closedMonthRefusal(db, tenantId, monthStart);
-  if (monthClosed && !dryRun) throw Object.assign(new Error(monthClosed.error), { statusCode: 409, code: monthClosed.code });
+  const attendance = attendanceWriter(db, tenantId, { today });
+  if (!dryRun) await attendance.assertOpen(monthStart);
 
   const [staff] = await db.query(
     `SELECT id, name, biometric_user_no, free_days_per_month, COALESCE(hire_date, joined_at) AS hired
@@ -136,20 +138,12 @@ async function importAttendanceMonth(db, { tenantId, month, punches, actorId = n
     for (const d of r.days) {
       const hours = d.checkIn && d.checkOut
         ? Math.max(0, (toMin(d.checkOut) - toMin(d.checkIn)) / 60) : null;
-      await db.query(
-        `INSERT INTO attendance_logs
-           (id, tenant_id, staff_id, date, check_in, check_out, total_hours, late_minutes, early_leave_minutes,
-            deduction_days, permit_used, punches_json, review_flag, status, source, import_batch_id, overtime_days)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'FINGERPRINT_IMPORT', ?, ?)
-         ON DUPLICATE KEY UPDATE
-           check_in=VALUES(check_in), check_out=VALUES(check_out), total_hours=VALUES(total_hours),
-           late_minutes=VALUES(late_minutes), early_leave_minutes=VALUES(early_leave_minutes),
-           deduction_days=VALUES(deduction_days), permit_used=VALUES(permit_used), punches_json=VALUES(punches_json),
-           review_flag=VALUES(review_flag), status=VALUES(status), source='FINGERPRINT_IMPORT',
-           import_batch_id=VALUES(import_batch_id), overtime_days=VALUES(overtime_days)`,
-        [uuidv4(), tenantId, r.staffId, d.date, d.checkIn, d.checkOut,
-          hours == null ? null : Math.round(hours * 100) / 100, d.lateMinutes, d.earlyLeaveMinutes,
-          d.deductionDays, d.permit, JSON.stringify(d.punches), d.flag, d.status, batchId, d.overtimeDays > 0 ? d.overtimeDays : null]);
+      await attendance.saveDay({
+        staffId: r.staffId, date: d.date, check_in: d.checkIn, check_out: d.checkOut, total_hours: hours == null ? null : Math.round(hours * 100) / 100,
+        late_minutes: d.lateMinutes, early_leave_minutes: d.earlyLeaveMinutes, deduction_days: d.deductionDays, permit_used: d.permit,
+        punches_json: JSON.stringify(d.punches), review_flag: d.flag, status: d.status, source: 'FINGERPRINT_IMPORT', import_batch_id: batchId,
+        overtime_days: d.overtimeDays > 0 ? d.overtimeDays : null,
+      });
       written += 1;
     }
   }

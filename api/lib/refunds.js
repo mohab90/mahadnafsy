@@ -16,6 +16,7 @@
  * (FIN-02) — previously a refund left no trace there, so sales/CRM staff
  * would keep treating a refunded customer as a normal paying convert.
  */
+const { addAdjustment } = require('./salaryAdjustments');
 const { optionalStep } = require('./optionalStep');
 const { logPaymentAudit, postPaymentJournal, toEgp } = require('./finance');
 const { stampPaymentNumber } = require('./receiptNumbers');
@@ -271,13 +272,12 @@ async function clawBackPaidCommission(conn, { tenantId, paymentId, share, actor,
     const left = Math.max(0, Number(row.amount) - await clawedSoFar(conn, { tenantId, kind, row, paymentId }));
     const amount = Math.round(left * part * 100) / 100;
     if (!(amount > 0)) continue;
-    await conn.query(
-      `INSERT INTO employee_bonuses (id, tenant_id, staff_id, type, amount, status, currency, reason, for_month, for_year, created_by, approved_by, approved_at, source, calc_json)
-       VALUES (?,?,?,'deduction',?,'APPROVED',?,?,?,?,?,?,NOW(),'CLAWBACK',?)`,
-      [uuidv4(), tenantId, row.staff_id, amount, ['EGP', 'SAR', 'USD'].includes(row.currency) ? row.currency : 'EGP',
-        `${label} — اترجع ${Math.round(part * 100)}% من الباقي${why}`,
-        month, year, actor || null, actor || null, JSON.stringify({ kind, rowId: row.id, paymentId })],
-    );
+    // Dated in the refund's month, or the first one still open after it: in a closed month no run would ever take it (19 Dec 2026).
+    await addAdjustment(conn, {
+      tenantId, staffId: row.staff_id, type: 'deduction', amount, currency: ['EGP', 'SAR', 'USD'].includes(row.currency) ? row.currency : 'EGP',
+      reason: `${label} — اترجع ${Math.round(part * 100)}% من الباقي${why}`, month, year, createdBy: actor || null, approved: true, actor: actor || null,
+      source: 'CLAWBACK', calc: { kind, rowId: row.id, paymentId },
+    });
     clawed += amount;
   }
   return clawed;

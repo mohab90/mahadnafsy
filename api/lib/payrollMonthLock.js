@@ -2,7 +2,7 @@
 // A month whose payroll run is approved or paid is closed for attendance (19 Dec 2026, the HR review). Its slips were drawn from its
 // attendance: a day changed after that (a manual entry, a fingerprint upload, a leave approved on its days, an official holiday added)
 // changed the attendance screens and the employee's month page and left the slip as it was, with nothing to say they now disagree.
-// The one rule for every writer of attendance_logs. To correct a closed month, the approved run is cancelled first (that refuses
+// Asked by the one writer of attendance_logs (lib/attendanceDays.js) and the one writer of employee_bonuses (lib/salaryAdjustments.js). To correct a closed month, the approved run is cancelled first (that refuses
 // a run with payouts out of a box), corrected, and calculated again. A paid run cannot be reopened (routes/hr/payroll.js transitions):
 // its difference goes into the next month.
 
@@ -36,4 +36,14 @@ async function closedMonthRefusal(db, tenantId, days) {
   return refusalFor([...closed].sort()[0]);
 }
 
-module.exports = { closedMonthsAmong, closedMonthRefusal, refusalFor };
+/** The first month from (month, year) on whose payroll is not approved or paid: money dated in a closed month is never read by a run. */
+async function openMonthFrom(db, tenantId, month, year) {
+  let m = Number(month); let y = Number(year);
+  for (let step = 0; step < 24; step += 1) {
+    if (!(await closedMonthsAmong(db, tenantId, [`${y}-${String(m).padStart(2, '0')}-01`])).size) break;
+    m += 1; if (m > 12) { m = 1; y += 1; }
+  }
+  return { month: m, year: y, moved: m !== Number(month) || y !== Number(year) };
+}
+
+module.exports = { closedMonthsAmong, closedMonthRefusal, openMonthFrom, refusalFor };

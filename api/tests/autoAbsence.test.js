@@ -12,6 +12,7 @@ const { markAutoAbsences } = require('../lib/autoAbsence');
 // The official holidays (lib/officialHolidays.js) are read first: none unless a test names one.
 const fakePool = (holidays = []) => { const calls = []; return { calls, async query(sql, params) {
   if (/FROM official_holidays/.test(sql)) return [holidays];
+  if (/FROM payroll_runs/.test(sql)) return [[]]; // no closed month (lib/payrollMonthLock.js)
   calls.push({ sql, params }); return [{ affectedRows: 3 }];
 } }; };
 

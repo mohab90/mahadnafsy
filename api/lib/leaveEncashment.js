@@ -6,6 +6,7 @@
 // for the month HR chooses. Running it again for the same year updates the rows still pending and never touches an approved or rejected one. The new year's balance is
 // the full entitlement whatever was paid: nothing here carries a day over (lib/leaveBalance.js counts a calendar year only).
 
+const { addAdjustment, removePendingAdjustment, updatePendingAdjustment } = require('./salaryAdjustments');
 const { getEffectiveHrPolicy } = require('./hrPolicy');
 const { leaveBalances } = require('./leaveBalance');
 const { dayPayEgp } = require('./payrollSalary');
@@ -81,20 +82,16 @@ async function saveEncashment(db, { tenantId, year, month, payYear, actorId = nu
         ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [tenantId, row.staffId, SOURCE, String(year)]);
     if (current && current.status !== 'PENDING') { kept.push({ staffId: row.staffId, name: row.name, status: current.status, amount: Number(current.amount), now: row.amount }); continue; }
     if (!(row.amount > 0)) {
-      if (current) { await db.query('DELETE FROM employee_bonuses WHERE id=? AND tenant_id=?', [current.id, tenantId]); cleared.push(row.staffId); }
+      if (current) { await removePendingAdjustment(db, { tenantId, id: current.id }); cleared.push(row.staffId); }
       continue;
     }
     const reason = `بدل رصيد الإجازات سنة ${year}: باقي ${row.remaining} يوم × ${row.dayRate} ج.م (يوم المرتب)`;
-    const calc = JSON.stringify({ year, entitlement: row.entitlement, used: row.used, remaining: row.remaining, dayRate: row.dayRate });
+    const calc = { year, entitlement: row.entitlement, used: row.used, remaining: row.remaining, dayRate: row.dayRate };
     if (current) {
-      await db.query('UPDATE employee_bonuses SET amount=?, reason=?, calc_json=?, for_month=?, for_year=? WHERE id=? AND tenant_id=?',
-        [row.amount, reason, calc, month, payYear, current.id, tenantId]);
+      await updatePendingAdjustment(db, { tenantId, id: current.id, amount: row.amount, reason, calc, month, year: payYear });
       updated.push({ staffId: row.staffId, name: row.name, amount: row.amount });
     } else {
-      await db.query(
-        `INSERT INTO employee_bonuses (staff_id, type, amount, status, currency, reason, for_month, for_year, created_by, tenant_id, source, calc_json)
-         VALUES (?, 'bonus', ?, 'PENDING', 'EGP', ?, ?, ?, ?, ?, ?, ?)`,
-        [row.staffId, row.amount, reason, month, payYear, actorId, tenantId, SOURCE, calc]);
+      await addAdjustment(db, { tenantId, staffId: row.staffId, type: 'bonus', amount: row.amount, reason, month, year: payYear, createdBy: actorId, source: SOURCE, calc });
       written.push({ staffId: row.staffId, name: row.name, amount: row.amount });
     }
   }

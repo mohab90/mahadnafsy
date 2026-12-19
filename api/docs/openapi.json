@@ -102,6 +102,33 @@
         }
       }
     },
+    "/api/admin/accounting-periods/{id}/checklist": {
+      "get": {
+        "tags": [
+          "finance-operations"
+        ],
+        "summary": "GET /api/admin/accounting-periods/:id/checklist",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/api/admin/accounting-periods/{id}/close": {
       "post": {
         "tags": [
@@ -773,31 +800,6 @@
           "lms"
         ],
         "summary": "GET /api/admin/attendance",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "lms"
-        ],
-        "summary": "POST /api/admin/attendance",
         "security": [
           {
             "bearerAuth": []
@@ -1836,7 +1838,7 @@
     "/api/admin/channel-health": {
       "get": {
         "tags": [
-          "saas-admin"
+          "communication-admin"
         ],
         "summary": "GET /api/admin/channel-health",
         "security": [
@@ -2182,6 +2184,33 @@
         }
       }
     },
+    "/api/admin/collection/unpaid-clients": {
+      "get": {
+        "tags": [
+          "collection-distribution"
+        ],
+        "summary": "GET /api/admin/collection/unpaid-clients",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/api/admin/commissions/monthly": {
       "get": {
         "tags": [
@@ -2402,6 +2431,112 @@
           "community"
         ],
         "summary": "DELETE /api/admin/community/posts/:id",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/community/quizzes": {
+      "get": {
+        "tags": [
+          "communityQuizzes"
+        ],
+        "summary": "GET /api/admin/community/quizzes",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "communityQuizzes"
+        ],
+        "summary": "POST /api/admin/community/quizzes",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/community/quizzes/{id}": {
+      "delete": {
+        "tags": [
+          "communityQuizzes"
+        ],
+        "summary": "DELETE /api/admin/community/quizzes/:id",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/community/quizzes/{id}/attempts": {
+      "get": {
+        "tags": [
+          "communityQuizzes"
+        ],
+        "summary": "GET /api/admin/community/quizzes/:id/attempts",
         "security": [
           {
             "bearerAuth": []
@@ -4310,6 +4445,60 @@
         }
       }
     },
+    "/api/admin/daqqi-rounds/{roundId}/collected": {
+      "get": {
+        "tags": [
+          "daqqi-rounds"
+        ],
+        "summary": "GET /api/admin/daqqi-rounds/:roundId/collected",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/daqqi-rounds/{roundId}/continue-check": {
+      "get": {
+        "tags": [
+          "daqqi-rounds"
+        ],
+        "summary": "GET /api/admin/daqqi-rounds/:roundId/continue-check",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/api/admin/daqqi-rounds/{roundId}/ratings": {
       "post": {
         "tags": [
@@ -4609,60 +4798,6 @@
           "dokkiReports"
         ],
         "summary": "GET /api/admin/daqqi/weekly-report",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/api/admin/db-backup/list": {
-      "get": {
-        "tags": [
-          "saas-admin"
-        ],
-        "summary": "GET /api/admin/db-backup/list",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/api/admin/db-backup/run": {
-      "post": {
-        "tags": [
-          "saas-admin"
-        ],
-        "summary": "POST /api/admin/db-backup/run",
         "security": [
           {
             "bearerAuth": []
@@ -6945,6 +7080,60 @@
         }
       }
     },
+    "/api/admin/imported-shipments/{id}": {
+      "patch": {
+        "tags": [
+          "certificates"
+        ],
+        "summary": "PATCH /api/admin/imported-shipments/:id",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/imported-shipments/clients": {
+      "get": {
+        "tags": [
+          "certificates"
+        ],
+        "summary": "GET /api/admin/imported-shipments/clients",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/api/admin/inbox": {
       "get": {
         "tags": [
@@ -7158,6 +7347,31 @@
       }
     },
     "/api/admin/installment-plans/{planId}/entries/{index}": {
+      "put": {
+        "tags": [
+          "installments"
+        ],
+        "summary": "PUT /api/admin/installment-plans/:planId/entries/:index",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      },
       "delete": {
         "tags": [
           "installments"
@@ -8497,6 +8711,33 @@
           "campaigns"
         ],
         "summary": "POST /api/admin/marketing/consent",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/media/course-images": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "POST /api/admin/media/course-images",
         "security": [
           {
             "bearerAuth": []
@@ -10120,6 +10361,87 @@
         }
       }
     },
+    "/api/admin/payments/{id}/inquiries": {
+      "get": {
+        "tags": [
+          "payment-corrections"
+        ],
+        "summary": "GET /api/admin/payments/:id/inquiries",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/payments/{id}/inquiry": {
+      "post": {
+        "tags": [
+          "payment-corrections"
+        ],
+        "summary": "POST /api/admin/payments/:id/inquiry",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/payments/{id}/saved": {
+      "get": {
+        "tags": [
+          "subscriber-payments"
+        ],
+        "summary": "GET /api/admin/payments/:id/saved",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/api/admin/payments/bulk-stub": {
       "post": {
         "tags": [
@@ -10261,6 +10583,33 @@
           "subscriber-payments"
         ],
         "summary": "GET /api/admin/payments/transaction-reference",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/permissions-review": {
+      "get": {
+        "tags": [
+          "permissions-review"
+        ],
+        "summary": "GET /api/admin/permissions-review",
         "security": [
           {
             "bearerAuth": []
@@ -11082,224 +11431,39 @@
         }
       }
     },
+    "/api/admin/reports/whatsapp/preview": {
+      "post": {
+        "tags": [
+          "management-reports"
+        ],
+        "summary": "POST /api/admin/reports/whatsapp/preview",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/api/admin/reports/whatsapp/send-now": {
       "post": {
         "tags": [
           "management-reports"
         ],
         "summary": "POST /api/admin/reports/whatsapp/send-now",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/api/admin/saas/feature-flags": {
-      "get": {
-        "tags": [
-          "saas-admin"
-        ],
-        "summary": "GET /api/admin/saas/feature-flags",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "saas-admin"
-        ],
-        "summary": "POST /api/admin/saas/feature-flags",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/api/admin/saas/plans": {
-      "get": {
-        "tags": [
-          "saas-admin"
-        ],
-        "summary": "GET /api/admin/saas/plans",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/api/admin/saas/plans/{id}": {
-      "patch": {
-        "tags": [
-          "saas-admin"
-        ],
-        "summary": "PATCH /api/admin/saas/plans/:id",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/api/admin/saas/status": {
-      "get": {
-        "tags": [
-          "saas-admin"
-        ],
-        "summary": "GET /api/admin/saas/status",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/api/admin/saas/tenants": {
-      "get": {
-        "tags": [
-          "saas-admin"
-        ],
-        "summary": "GET /api/admin/saas/tenants",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "saas-admin"
-        ],
-        "summary": "POST /api/admin/saas/tenants",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/api/admin/saas/tenants/{id}": {
-      "patch": {
-        "tags": [
-          "saas-admin"
-        ],
-        "summary": "PATCH /api/admin/saas/tenants/:id",
         "security": [
           {
             "bearerAuth": []
@@ -11743,6 +11907,139 @@
         }
       }
     },
+    "/api/admin/shipment-batches": {
+      "get": {
+        "tags": [
+          "certificates"
+        ],
+        "summary": "GET /api/admin/shipment-batches",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "certificates"
+        ],
+        "summary": "POST /api/admin/shipment-batches",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/shipment-batches/{id}": {
+      "patch": {
+        "tags": [
+          "certificates"
+        ],
+        "summary": "PATCH /api/admin/shipment-batches/:id",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/shipment-batches/{id}/items": {
+      "post": {
+        "tags": [
+          "certificates"
+        ],
+        "summary": "POST /api/admin/shipment-batches/:id/items",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/shipment-batches/{id}/waybill": {
+      "post": {
+        "tags": [
+          "certificates"
+        ],
+        "summary": "POST /api/admin/shipment-batches/:id/waybill",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/api/admin/site-price": {
       "get": {
         "tags": [
@@ -12088,6 +12385,33 @@
         }
       }
     },
+    "/api/admin/social-posts/ai-series": {
+      "post": {
+        "tags": [
+          "social-posts"
+        ],
+        "summary": "POST /api/admin/social-posts/ai-series",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/api/admin/staff": {
       "post": {
         "tags": [
@@ -12331,6 +12655,33 @@
           "subscriber-payments"
         ],
         "summary": "POST /api/admin/subscriber-payments",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/subscriber-payments/receipt": {
+      "post": {
+        "tags": [
+          "subscriber-payments"
+        ],
+        "summary": "POST /api/admin/subscriber-payments/receipt",
         "security": [
           {
             "bearerAuth": []
@@ -13576,6 +13927,33 @@
         }
       }
     },
+    "/api/admin/team-inbox/threads/{id}/department": {
+      "post": {
+        "tags": [
+          "team-inbox"
+        ],
+        "summary": "POST /api/admin/team-inbox/threads/:id/department",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/api/admin/team-inbox/threads/{id}/labels": {
       "post": {
         "tags": [
@@ -13738,89 +14116,12 @@
         }
       }
     },
-    "/api/admin/tenant-domain": {
+    "/api/admin/team-inbox/unified": {
       "get": {
         "tags": [
-          "tenant-domains"
+          "team-inbox"
         ],
-        "summary": "GET /api/admin/tenant-domain",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "tenant-domains"
-        ],
-        "summary": "PUT /api/admin/tenant-domain",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "tenant-domains"
-        ],
-        "summary": "DELETE /api/admin/tenant-domain",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/api/admin/tenant-domain/verify": {
-      "post": {
-        "tags": [
-          "tenant-domains"
-        ],
-        "summary": "POST /api/admin/tenant-domain/verify",
+        "summary": "GET /api/admin/team-inbox/unified",
         "security": [
           {
             "bearerAuth": []
@@ -14089,6 +14390,33 @@
           "support"
         ],
         "summary": "POST /api/admin/tickets/:id/escalate",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/admin/tickets/{id}/link-client": {
+      "put": {
+        "tags": [
+          "support"
+        ],
+        "summary": "PUT /api/admin/tickets/:id/link-client",
         "security": [
           {
             "bearerAuth": []
@@ -15285,6 +15613,38 @@
           "community"
         ],
         "summary": "POST /api/community/posts/:id/like",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/community/quizzes/{slug}": {
+      "get": {
+        "tags": [
+          "communityQuizzes"
+        ],
+        "summary": "GET /api/community/quizzes/:slug",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/community/quizzes/{slug}/attempts": {
+      "post": {
+        "tags": [
+          "communityQuizzes"
+        ],
+        "summary": "POST /api/community/quizzes/:slug/attempts",
         "responses": {
           "200": {
             "description": "OK"
@@ -17819,6 +18179,22 @@
           "whatsapp-web-crm"
         ],
         "summary": "DELETE /api/staff/whatsapp-web/campaigns/:batchId",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/api/staff/whatsapp-web/changes": {
+      "get": {
+        "tags": [
+          "whatsapp-web"
+        ],
+        "summary": "GET /api/staff/whatsapp-web/changes",
         "responses": {
           "200": {
             "description": "OK"

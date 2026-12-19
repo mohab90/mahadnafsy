@@ -8,7 +8,7 @@ const { STRUCTURE_FOR_MONTH_ON, structureParams } = require('./payrollSalary');
 const { LECTURER_ROLES, lecturerOffPayroll } = require('./staffDepartment');
 const { getEffectiveHrPolicy } = require('./hrPolicy');
 const { cairoYearMonth } = require('./dates');
-const { namesAnAdvance } = require('./hrDeductions');
+const { namesAnAdvance } = require('./salaryAdvances');
 const { dueAdvances, owedOf } = require('./salaryAdvances');
 
 const monthStartOf = (year, month) => `${year}-${String(month).padStart(2, '0')}-01`;

@@ -32,7 +32,8 @@ function hrError(res, error, message = 'HR route failed') {
   if (error && String(error.code || '').startsWith('FINANCIAL_SCOPE')) {
     return res.status(error.status || 403).json({ error: 'البيانات دي مش متاحة لنطاق البيانات بتاعك', code: error.code });
   }
-  logger.error(message, error?.message || error);
+  // A refusal by one of the system's rules is an answer, not a fault.
+  if (!error?.refusalBody) logger.error(message, error?.message || error);
   return sendWriteError(res, error);
 }
 

@@ -9,7 +9,8 @@ const { writeAuditEvent } = require('../../lib/auditTrail');
 const { toNumbers } = require('../../lib/mappers');
 const { cairoToday, cairoYearMonth } = require('../../lib/dates');
 const { notifyBranchManagers } = require('../../lib/branchHr');
-const { DISCIPLINARY_SOURCE, advanceClash, createDeduction, openMonthFrom } = require('../../lib/hrDeductions');
+const { createDeduction } = require('../../lib/hrDeductions');
+const { addAdjustment, removePendingAdjustment, reviewAdjustment } = require('../../lib/salaryAdjustments');
 const { leaveBalanceOf } = require('../../lib/leaveBalance');
 const { holdsOwnerPowers } = require('../../middleware/auth');
 const { isSelfMutation } = require('../../lib/hrSelfMutation');
@@ -286,20 +287,12 @@ router.post('/api/admin/hr/employees/:staffId/bonuses', requireAuth, requireAdmi
     const now = cairoYearMonth();
     const forMonth = hasMonth ? Number(for_month) : now.month;
     const forYear = hasYear ? Number(for_year) : now.year;
-    if (type === 'deduction') {
-      const clash = await advanceClash(pool, { tenantId: req.tenantId, staffId: req.params.staffId, month: forMonth, year: forYear, amount, reason, confirmed: req.body.notAdvance === true });
-      if (clash) return res.status(409).json(clash);
-    }
-    const id = uuidv4();
-    const [created] = await pool.query(
-      `INSERT INTO employee_bonuses
-        (id,tenant_id,staff_id,type,amount,currency,reason,for_month,for_year,created_by,status)
-       SELECT ?,?,?,?,?,?,?,?,?,?,'PENDING'
-       FROM staff WHERE tenant_id=? AND id=? AND deleted_at IS NULL`,
-      [id, req.tenantId, req.params.staffId, type||'bonus', amount, String(currency || 'EGP').toUpperCase(), reason||null, forMonth, forYear, req.staffRecord?.id||null,
-       req.tenantId, req.params.staffId]
-    );
-    if (!created.affectedRows) return res.status(404).json({ error: 'Staff record not found' });
+    const [[staff]] = await pool.query('SELECT id FROM staff WHERE tenant_id=? AND id=? AND deleted_at IS NULL LIMIT 1', [req.tenantId, req.params.staffId]);
+    if (!staff) return res.status(404).json({ error: 'Staff record not found' });
+    const { id } = await addAdjustment(pool, {
+      tenantId: req.tenantId, staffId: staff.id, type: type || 'bonus', amount, currency: String(currency || 'EGP').toUpperCase(), reason: reason || null,
+      month: forMonth, year: forYear, createdBy: req.staffRecord?.id || null, notAdvance: req.body.notAdvance === true,
+    });
     const [[row]] = await pool.query(
       `SELECT id,staff_id,type,amount,status,currency,reason,for_month,for_year,created_by,created_at
        FROM employee_bonuses WHERE tenant_id=? AND id=?`, [req.tenantId, id]
@@ -331,7 +324,6 @@ router.post('/api/admin/hr/month-penalties', requireAuth, requireAdminOrStaff, r
       tenantId: req.tenantId, staffId, ...period, amount: req.body?.amount, days: req.body?.days, reason, source: 'MANAGER_PENALTY',
       createdBy: req.staffRecord?.id || null, actor: req.staffRecord?.id || req.user?.uid || null, approved, notAdvance: req.body?.notAdvance === true,
     });
-    if (written.refusal) return res.status(written.refusal.statusCode).json(written.refusal.body);
     const { id, amount } = written;
     await writeAuditEvent({
       action: 'hr.manager_penalty.created', entityType: 'employee_bonus', entityId: id, severity: 'warning',
@@ -370,18 +362,9 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
       await conn.rollback(); transactionStarted = false;
       return res.status(409).json({ error: 'فصل المهام يمنع صاحب البند أو منشئه من اعتماده', code: 'BONUS_SOD' });
     }
-    if (status === 'APPROVED' && bonus.type === 'deduction') {
-      // Its amount was asked about when it was typed; one that says it is an advance is refused here as well (it may predate the advance).
-      const clash = await advanceClash(conn, { tenantId: req.tenantId, staffId: bonus.staff_id, month: bonus.for_month, year: bonus.for_year, amount: bonus.amount, reason: bonus.reason, confirmed: true });
-      const [[appealed]] = bonus.source === DISCIPLINARY_SOURCE
-        ? await conn.query("SELECT 1 AS hit FROM disciplinary_records WHERE id=? AND tenant_id=? AND status='appealed'", [bonus.id, req.tenantId]) : [[]];
-      const refusal = clash || (appealed ? { error: 'الموظف متظلّم من الجزاء ده — اقفل التظلّم الأول وبعدين اعتمد الخصم', code: 'DISCIPLINARY_APPEALED' } : null);
-      if (refusal) { await conn.rollback(); transactionStarted = false; return res.status(409).json(refusal); }
-    }
-    await conn.query(
-      'UPDATE employee_bonuses SET status=?,approved_by=?,approved_at=NOW() WHERE tenant_id=? AND id=?',
-      [status, actor, req.tenantId, bonus.id]
-    );
+    // The advance, the appeal and the open month are the writer's to check (lib/salaryAdjustments.js). A month whose run is already approved or paid will not
+    // pick this up (15 Nov 2026), and it waited for good (QA 43): it moves to the first open month, and the answer says which.
+    const { movedTo } = await reviewAdjustment(conn, { tenantId: req.tenantId, row: bonus, status, actor });
     await writeAuditEvent({
       action: `hr.compensation_adjustment.${status.toLowerCase()}`,
       entityType: 'employee_bonus',
@@ -391,16 +374,6 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
       req,
       db: conn,
     });
-    // A month whose run is already approved or paid will not pick this up (15 Nov 2026), and it waited for good (QA 43): it moves to the first month after it
-    // whose run is not closed yet, and the answer says which.
-    let movedTo = null;
-    if (status === 'APPROVED') {
-      const { month, year, moved } = await openMonthFrom(conn, req.tenantId, bonus.for_month, bonus.for_year);
-      if (moved) {
-        await conn.query('UPDATE employee_bonuses SET for_month=?, for_year=? WHERE tenant_id=? AND id=?', [month, year, req.tenantId, bonus.id]);
-        movedTo = { month, year };
-      }
-    }
     await conn.commit();
     transactionStarted = false;
     res.json({ ok: true, status, ...(movedTo ? { movedTo, warning: `مسير شهر ${bonus.for_month}/${bonus.for_year} اتعتمد قبل كده، فالبند ده اتنقل لمسير ${movedTo.month}/${movedTo.year}`, code: 'PAYROLL_ALREADY_CLOSED' } : {}) });
@@ -413,11 +386,8 @@ router.put('/api/admin/hr/bonuses/:id/status', requireAuth, requireAdminOrStaff,
 
 router.delete('/api/admin/hr/bonuses/:id', requireAuth, requireAdminOrStaff, requirePermission('manage_bonuses'), async (req, res) => {
   try {
-    const [deleted] = await pool.query(
-      "DELETE FROM employee_bonuses WHERE tenant_id=? AND id=? AND staff_id<>? AND status='PENDING'",
-      [req.tenantId, req.params.id, req.staffRecord?.id || '']
-    );
-    if (!deleted.affectedRows) return res.status(404).json({ error: 'Bonus record not found' });
+    const removed = await removePendingAdjustment(pool, { tenantId: req.tenantId, id: req.params.id, exceptStaffId: req.staffRecord?.id || null });
+    if (!removed) return res.status(404).json({ error: 'Bonus record not found' });
     res.json({ ok: true });
   } catch (e) { hrError(res, e); }
 });
