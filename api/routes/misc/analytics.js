@@ -95,10 +95,12 @@ const shapeEvent = (row, siblings) => ({
   reason_label: reasonLabel(row.failure_reason),
 });
 
-// GET /api/admin/security/accounts?q=&filter=&limit= — the accounts, with how they have been signing in.
+// GET /api/admin/security/accounts?q=&filter=&limit=&offset= — the accounts, with how they have been signing in, a page at a time; `matching` is how many
+// match the search and the filter (the list said «200 حساب» under a header of 2,209 with no way past the first 200 — 17 Dec 2026 live test).
 router.get('/api/admin/security/accounts', requireAuth, requireAdmin, async (req, res) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit || '200', 10) || 200, 1), 500);
+    const offset = Math.max(parseInt(req.query.offset || '0', 10) || 0, 0);
     const q = String(req.query.q || '').trim();
     const filter = String(req.query.filter || '').trim();
 
@@ -130,10 +132,12 @@ router.get('/api/admin/security/accounts', requireAuth, requireAdmin, async (req
          FROM users u
          LEFT JOIN subscribers s ON s.tenant_id = u.tenant_id AND s.firebase_uid = u.id
         WHERE ${where}
-        ORDER BY u.last_login IS NULL, u.last_login DESC
-        LIMIT ?`,
-      [...params, limit]
+        ORDER BY u.last_login IS NULL, u.last_login DESC, u.id
+        LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
     );
+    const [[{ matching }]] = await pool.query(
+      `SELECT COUNT(*) AS matching FROM users u LEFT JOIN subscribers s ON s.tenant_id = u.tenant_id AND s.firebase_uid = u.id WHERE ${where}`, params);
 
     // What the log says about exactly these accounts: how many times each got in (the users column is
     // only bumped by the two sign-in routes and misses everything older than it), failures this week,
@@ -196,7 +200,7 @@ router.get('/api/admin/security/accounts', requireAuth, requireAdmin, async (req
          FROM users WHERE tenant_id = ?`,
       [req.tenantId]
     );
-    res.json({ rows: out, stats });
+    res.json({ rows: out, stats, matching: Number(matching) || 0, limit, offset });
   } catch (e) { logger.error('[route]', e.message); res.status(500).json({ error: 'Internal server error' }); }
 });
 
