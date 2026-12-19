@@ -31,3 +31,19 @@ test('the staff home and the lead lists fall back to the label, not the code', (
     assert.match(read(file), /\|\| leadStatusLabel\((lead|row)\.status\)/, file);
   }
 });
+
+test('the API holds the same Arabic, and the system search shows it under a lead', () => {
+  const shared = read('shared/leadStatuses.ts');
+  const block = shared.slice(shared.indexOf('export const LEAD_STATUS_LABEL_AR'), shared.indexOf('};', shared.indexOf('export const LEAD_STATUS_LABEL_AR')));
+  const pairs = Object.fromEntries([...block.matchAll(/([a-z_]+): '([^']+)'/g)].map(m => [m[1], m[2]]));
+  assert.deepEqual(pairs, { ...statuses.LEAD_STATUS_LABEL_AR });
+  assert.equal(statuses.leadStatusLabel('postpone_month'), 'هيأجل أكثر من شهر');
+  assert.equal(statuses.leadStatusLabel('xyz'), 'حالة أخرى');
+  assert.match(read('api/lib/systemSearch.js'), /row\.status && leadStatusLabel\(row\.status\)/);
+});
+
+test('the system search dialog is drawn on <body>, out of the sticky blurred header that boxed it in', () => {
+  const search = read('admin/pages/dashboard/GlobalSearch.tsx');
+  assert.match(search, /createPortal\(\s*<Modal open=\{open\}/);
+  assert.match(search, /<\/Modal>, document\.body\)\}/);
+});

@@ -16,6 +16,7 @@ const { ITEM_JOINS, ITEM_NAME_SQL } = require('./certificateData');
 const { hasPermission } = require('../constants/permissions');
 const { financialScopeClause, resolveFinancialScope } = require('./financialScope');
 const { leadScope } = require('./leadAccess');
+const { leadStatusLabel } = require('./leadStatuses');
 const { identitySpellings } = require('./phoneNumber');
 const { getMfaPolicy, policyRequiresStaff } = require('./mfaPolicy');
 const { SEARCH_MIN_CHARS, foldText, foldedSql, searchNumber } = require('./searchText');
@@ -122,7 +123,7 @@ async function searchSystem(req, rawQuery, db = pool) {
       [tenantId, ...match.params, ...range.params]);
     return rows.map(row => ({
       id: row.id, title: row.name || row.phone || '—',
-      subtitle: [row.client_code, row.phone, row.status].filter(Boolean).join(' · '),
+      subtitle: [row.client_code, row.phone, row.status && leadStatusLabel(row.status)].filter(Boolean).join(' · '),
       branch: row.branch || null, open: { client: row.client_code || row.id },
     }));
   };
