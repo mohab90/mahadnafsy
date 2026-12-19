@@ -16,6 +16,7 @@
 // has closed, so the hour cannot be earlier than 19:00.
 
 const { pool } = require('./db');
+const { LIVE_CLIENT } = require('./installmentEntries');
 const { cairoClock, cairoToday } = require('./dates');
 const { getTenantSetting } = require('./tenantSettings');
 const { buildDailyIncomeReport, DAY_ENDS_AT_HOUR } = require('./dailyIncomeReport');
@@ -115,7 +116,7 @@ async function extrasOf({ tenantId, report, parts }, db = pool) {
     extras.refunds = { requested: Number(row?.requested) || 0, refunded: Number(row?.refunded) || 0, money: Number(row?.money) || 0, waiting: Number(row?.waiting) || 0 };
   }
   if (want.has('late')) {
-    const [[row]] = await db.query('SELECT COUNT(*) AS n, COUNT(DISTINCT subscriber_id) AS clients FROM installment_entries WHERE tenant_id=? AND paid=0 AND due_date < ?', [tenantId, report.date]);
+    const [[row]] = await db.query(`SELECT COUNT(*) AS n, COUNT(DISTINCT e.subscriber_id) AS clients FROM installment_entries e WHERE e.tenant_id=? AND e.paid=0 AND e.due_date < ? AND ${LIVE_CLIENT}`, [tenantId, report.date]);
     extras.late = { count: Number(row?.n) || 0, clients: Number(row?.clients) || 0 };
   }
   return extras;

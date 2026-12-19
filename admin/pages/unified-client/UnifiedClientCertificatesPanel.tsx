@@ -4,9 +4,13 @@ import { Award, Ban, Download, Eye, PencilLine, Printer, RotateCcw, Trash2 } fro
 import { CertDataModal, type CertDataRow } from '../dashboard/tabs/CertDataModal';
 import { CertificateItem, CertificatePending } from './CertificateItem';
 import { CertificatePriorPaid } from './CertificatePriorPaid';
+import { clientCertificateCount } from './clientDerived';
+import { MaskedId } from '../../components/MaskedId';
 import type { Course, ExtraCertificateRequest, SubscriberCertificate, SubscriberItem } from '../../types';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { cairoStamp } from '../../../shared/cairoDate';
+import { confirmDialog } from '../../../shared/ui/confirmDialog';
+import { mysqlAdmin } from '../../lib/mysqlapi';
 
 interface UnifiedClientCertificatesPanelProps {
   subscriber: SubscriberItem;
@@ -19,6 +23,9 @@ interface UnifiedClientCertificatesPanelProps {
   onDeleteCertificate: (certificateId: string) => void;
   notify?: (type: 'success' | 'error' | 'info', text: string) => void;
   onCertificateDataSaved?: () => void | Promise<void>;
+  /** The managers' delete of a request (routes/certificates.js DELETE /admin/certificate-requests/:id, managers only, a paid one refused there). 18 Dec 2026
+   *  live test: a request left «بانتظار الدفع» for a course the client no longer held had no way off the client's file. */
+  canDeleteRequests?: boolean;
 }
 
 function extraStatusClass(status?: string) {
@@ -47,7 +54,8 @@ function nationalityLabel(nationality?: string) {
   if (nationality === 'non_egyptian_egypt') return '👤 غير مصري مقيم في مصر';
   if (nationality === 'saudi_resident') return '🇸🇦 مقيم في السعودية';
   if (nationality) return '✈️ دولي';
-  return '';
+  // Never set: said so, not left blank or taken for one (18 Dec 2026 live test).
+  return 'الجنسية: غير محدد';
 }
 
 export function UnifiedClientCertificatesPanel({
@@ -61,11 +69,31 @@ export function UnifiedClientCertificatesPanel({
   onDeleteCertificate,
   notify = () => {},
   onCertificateDataSaved = () => {},
+  canDeleteRequests = false,
 }: UnifiedClientCertificatesPanelProps) {
   const certCatalog = useCertificateCatalog();
   // «زر تعديل لبيانات شهاده العميل» for customer service and collection: the
   // name printed on it, the English name and the national ID (PUT …/client-data).
   const [editing, setEditing] = useState<CertDataRow | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const deleteRequest = async (request: ExtraCertificateRequest) => {
+    const paid = Number(request.paidAmount) > 0;
+    if (!await confirmDialog({
+      title: 'مسح طلب الشهادة',
+      message: `مسح «${certCatalog.label(request.type, request.customName)}» من ملف العميل؟${paid ? '\nعليها فلوس — السيستم هيرفض المسح، اعمل استرداد أو انقل الدفعة الأول.' : ''}`,
+      confirmLabel: 'امسح الطلب',
+    })) return;
+    setDeleting(request.id);
+    try {
+      await mysqlAdmin.deleteCertificateRequest(request.id);
+      notify('success', 'اتمسح طلب الشهادة');
+      await onCertificateDataSaved();
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'تعذر مسح الطلب');
+    } finally {
+      setDeleting(null);
+    }
+  };
   return (
     <div id="section-certificates" className="space-y-3">
       <div className="flex items-center gap-3 mb-4">
@@ -74,7 +102,7 @@ export function UnifiedClientCertificatesPanel({
           <Award size={14} className="text-amber-500" /> الشهادات
         </h3>
         <span className="text-[11px] font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-          {certificates.length + extraRequests.length}
+          {clientCertificateCount(certificates, extraRequests)}
         </span>
       </div>
 
@@ -147,7 +175,9 @@ export function UnifiedClientCertificatesPanel({
         <>
           <p className="font-bold text-gray-700 text-sm mt-4">الشهادات الإضافية ({extraRequests.length})</p>
           {extraRequests.map((request) => {
-            const remaining = (request.price || 0) - (request.paidAmount || 0);
+            // A currency rounding leftover of one unit or less is not owed (api/lib/certificatePayments.js certificateFeeCovered): 579 of 580 reads paid.
+            const short = (request.price || 0) - (request.paidAmount || 0);
+            const remaining = short <= 1 ? 0 : short;
             return (
               <div key={request.id} className={`border rounded-xl p-4 ${extraStatusClass(request.status)}`}>
                 <div className="flex justify-between items-start gap-2">
@@ -167,9 +197,15 @@ export function UnifiedClientCertificatesPanel({
                     <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${extraStatusBadge(request.status)}`}>
                       {extraStatusLabel(request.status)}
                     </span>
+                    {canDeleteRequests && request.status !== 'issued' && (
+                      <button type="button" disabled={deleting === request.id} onClick={() => void deleteRequest(request)}
+                        className="flex items-center gap-1 rounded-lg border border-red-300 bg-white px-2 py-0.5 text-[11px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                        <Trash2 size={11} /> مسح الطلب
+                      </button>
+                    )}
                   </div>
                 </div>
-                <p className="mt-1 text-xs text-gray-700">الاسم على الشهادة: <b>{request.nameAr || '—'}</b>{request.nameEn ? <span dir="ltr" className="mr-2 text-gray-500">{request.nameEn}</span> : <span className="mr-2 text-amber-600">بدون اسم إنجليزي</span>}</p>
+                <p className="mt-1 text-xs text-gray-700">الاسم على الشهادة: <b>{request.nameAr || '—'}</b>{request.nameEn ? <><span className="text-gray-300"> · </span><span dir="ltr" className="text-gray-500">{request.nameEn}</span></> : <span className="mr-2 text-amber-600">بدون اسم إنجليزي</span>}</p>
                 <p className="text-xs text-gray-400 mt-1">طُلبت في {cairoStamp(request.requestedAt) || request.requestedAt}</p>
                 <CertificatePending request={request} />
                 {request.price && request.price > 0 && (
@@ -181,8 +217,8 @@ export function UnifiedClientCertificatesPanel({
                   </div>
                 )}
                 <CertificatePriorPaid subscriberId={subscriber.id} requestId={request.id} priorPaid={request.priorPaid} currency={request.currency} notify={notify} onSaved={onCertificateDataSaved} />
-                {nationalityLabel(request.nationality) && <p className="text-xs text-gray-500 mt-0.5">{nationalityLabel(request.nationality)}</p>}
-                {request.idNumber && <p className="text-xs font-mono text-gray-600 mt-0.5">🪪 {request.idNumber}</p>}
+                <p className="text-xs text-gray-500 mt-0.5">{nationalityLabel(request.nationality)}</p>
+                {request.idNumber && <p className="text-xs text-gray-600 mt-0.5">🪪 <MaskedId value={request.idNumber} canReveal={canDeleteRequests} /></p>}
               </div>
             );
           })}

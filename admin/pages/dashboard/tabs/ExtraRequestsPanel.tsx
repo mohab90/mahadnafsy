@@ -21,6 +21,17 @@ type NotifyFn = (type: 'success' | 'error' | 'info', message: string) => void;
 type Stage = ExtraRequestRow['stage'];
 
 const KIND_LABEL: Record<ExtraRequestRow['kind'], string> = { carnet: 'كارنيه', book: 'كتاب', attestation: 'توثيق إضافي' };
+/**
+ * Where a request belongs, as the list says it: a branch for Dokki or Tagamoa, else the online market its money was paid in — a client who paid in riyals is the Saudi
+ * online one whatever branch the payment row carries (18 Dec 2026 live test: 200 ر.س under «أونلاين محلي (مصر)»).
+ */
+export function extraBranchLabel(row: { branch?: string | null; currency: string }): string {
+  const key = row.branch ? normBranchKey(row.branch) : '';
+  if (key === 'DAQQI' || key === 'TAGAMOA') return branchLabels[key] || row.branch || '';
+  if (row.currency === 'SAR') return branchLabels.ONLINE_SAUDI || 'أونلاين سعودي';
+  if (row.currency === 'USD') return branchLabels.ONLINE_ABROAD || 'أونلاين دولي';
+  return key ? branchLabels[key] || row.branch || 'أونلاين' : 'أونلاين';
+}
 const currencyMark = (currency: string) => (currency === 'SAR' ? 'ر.س' : currency === 'USD' ? '$' : 'ج');
 const STAGES: Record<Stage, { label: string; cls: string }> = {
   new: { label: 'طلب جديد', cls: 'bg-amber-100 text-amber-800' },
@@ -164,7 +175,7 @@ export default function ExtraRequestsPanel({ notify }: { notify: NotifyFn }) {
                       <div className="flex flex-wrap items-center gap-1 text-[10px]">
                         {row.subscriberPhone && <a href={telHref(row.subscriberPhone)} dir="ltr" className="font-bold text-blue-600 hover:underline">{phoneShown(row.subscriberPhone)}</a>}
                         {row.clientCode && <span className="rounded bg-gray-100 px-1.5 font-bold text-gray-500" dir="ltr">{row.clientCode}</span>}
-                        <span className="rounded bg-teal-50 px-1.5 font-bold text-teal-700">{row.branch ? branchLabels[normBranchKey(row.branch)] || row.branch : 'أونلاين'}</span>
+                        <span className="rounded bg-teal-50 px-1.5 font-bold text-teal-700">{extraBranchLabel(row)}</span>
                       </div>
                     </div>
                     <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${STAGES[row.stage].cls}`} data-testid="extra-stage">{row.kind === 'book' && row.stage === 'at_branch' ? 'في الفرع' : STAGES[row.stage].label}</span>

@@ -50,3 +50,9 @@ export const clientLinkOf = (origin: string, pathname: string, code: string): st
 export function heroFigures(args: { isSub: boolean; subPaid: number; leadPaidEGP: number; enrolledCourseCount: number; hasLeadCourse: boolean }) {
   return { paid: args.isSub ? args.subPaid : args.leadPaidEGP, courses: args.isSub ? args.enrolledCourseCount : (args.hasLeadCourse ? 1 : 0) };
 }
+
+/** How many certificates a client's file holds: their course certificates and every certificate request, whatever its stage — the one count the side card and the
+ *  certificates tab show (18 Dec 2026 live test: the side card counted issued requests only and read 0 beside a request the tab listed). */
+export function clientCertificateCount(certificates: readonly unknown[], extraRequests: readonly unknown[]): number {
+  return certificates.length + extraRequests.length;
+}

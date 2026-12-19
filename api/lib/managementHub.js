@@ -17,6 +17,7 @@ const { WAITING_PAYMENT_SQL, waitingReview, waitingReviewText } = require('./wai
  */
 
 const { pool, cached } = require('./db');
+const { LIVE_CLIENT } = require('./installmentEntries');
 const { certificateTabCounts } = require('./certificateTabs');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday, sqlCairoWall } = require('./dates');
 const { branchIdForBranch, BRANCH_LABELS_AR } = require('./branches');
@@ -267,7 +268,7 @@ async function collection(tenantId, r, branches) {
   const dueQuery = () => pool.query(
     `SELECT COALESCE(SUM(g.n), 0) AS n, COALESCE(SUM(g.amount), 0) AS amount, COALESCE(SUM(g.paid_amount), 0) AS paid_amount, COALESCE(SUM(g.paid_n), 0) AS paid_n FROM (
         SELECT e.subscriber_id AS id, COUNT(*) AS n, SUM(e.amount) AS amount, SUM(CASE WHEN e.paid = 1 THEN e.amount ELSE 0 END) AS paid_amount, SUM(e.paid = 1) AS paid_n
-          FROM installment_entries e WHERE e.tenant_id = ? AND e.due_date >= ? AND e.due_date <= ? GROUP BY e.subscriber_id) g
+          FROM installment_entries e WHERE e.tenant_id = ? AND e.due_date >= ? AND e.due_date <= ? AND ${LIVE_CLIENT} GROUP BY e.subscriber_id) g
         ${branches ? `JOIN subscribers s ON s.id = g.id AND s.tenant_id = ? WHERE COALESCE(s.branch, 'OTHER') IN (${inList(branches)})` : ''}`,
     branches ? [tenantId, r.from, r.to, tenantId, ...branches] : [tenantId, r.from, r.to]);
   const [[[due]], overdue] = await Promise.all([dueQuery(), backlog()]);

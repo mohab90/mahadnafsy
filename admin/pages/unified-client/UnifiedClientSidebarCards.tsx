@@ -1,5 +1,6 @@
 import { leadSourceLabel } from '../../../shared/leadSourceLabel';
 import { itemTitle } from '../../lib/itemTitle';
+import { overdueOutstanding, planProgress } from '../../lib/installmentProgress';
 import { Activity, Award, BookOpen, CalendarDays, CheckCircle, Clock, Copy, CreditCard, DollarSign, Edit2, MessageSquare, Phone, Tag } from 'lucide-react';
 
 import type { BranchType, Bundle, CommunicationRecord, Course, ExtraCertificateRequest, InstallmentPlan, LeadItem, SubscriberCertificate, SubscriberItem, UserSessionData } from '../../types';
@@ -8,6 +9,7 @@ import { moneyItemsOf, moneyLineTitle } from '../../lib/agreedPrice';
 import { branchLabels, clientStanding, normBranchKey, statusLabels } from './constants';
 import { useCertificateCatalog } from '../../lib/certificateCatalog';
 import { CertificateItem } from './CertificateItem';
+import { clientCertificateCount } from './clientDerived';
 import { toDialable } from '../../../shared/links/whatsappLink';
 import { normalizeInterestLevel } from '../dashboard/tabs/leadUtils';
 import { CAIRO_TIME_ZONE, cairoDay } from '../../../shared/cairoDate';
@@ -217,16 +219,17 @@ export function UnifiedClientSidebarInstallmentsCard({
       </button>
       <div className="space-y-1.5">
         {plans.map(plan => {
-          const unpaid = plan.entries.filter(e => !e.paidAt);
-          const paid = plan.entries.filter(e => e.paidAt);
-          const nextDue = unpaid.sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+          // Parts of an instalment count as paid (lib/installmentProgress.ts), and the next one shows what it still asks for.
+          const progress = planProgress(plan);
+          const nextDue = progress.next;
           const isOverdue = nextDue && nextDue.dueDate < todayStr;
+          const unit = plan.currency === 'SAR' ? '\u0631.\u0633' : plan.currency === 'USD' ? '$' : '\u062c.\u0645';
           return (
             <div key={plan.id} className={`rounded-xl px-3 py-2.5 border ${isOverdue ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-100'}`}>
               <p className="font-semibold text-xs text-gray-800 truncate mb-1">{itemTitle(plan.courseId, plan.courseTitle, courses)}</p>
               <div className="flex items-center justify-between flex-wrap gap-1">
-                <span className="text-[10px] text-emerald-700 font-bold">{paid.length}/{plan.entries.length} {'\u0642\u0633\u0637'}</span>
-                {nextDue && <span className={`text-[10px] font-bold ${isOverdue ? 'text-red-600' : 'text-amber-600'}`}>{isOverdue ? '\u0645\u062a\u0623\u062e\u0631' : '\u0642\u0627\u062f\u0645'} {nextDue.dueDate} - {nextDue.amount.toLocaleString('ar-EG-u-nu-latn')} {'\u062c.\u0645'}</span>}
+                <span className="text-[10px] text-emerald-700 font-bold">{progress.paidCount}/{progress.count} قسط · اتدفع {progress.paid.toLocaleString('ar-EG-u-nu-latn')} من {progress.total.toLocaleString('ar-EG-u-nu-latn')}</span>
+                {nextDue && <span className={`text-[10px] font-bold ${isOverdue ? 'text-red-600' : 'text-amber-600'}`}>{isOverdue ? 'متأخر' : 'قادم'} {nextDue.dueDate} - {nextDue.outstanding.toLocaleString('ar-EG-u-nu-latn')} {unit}{nextDue.partial > 0 ? ` (اتدفع منه ${nextDue.partial.toLocaleString('ar-EG-u-nu-latn')})` : ''}</span>}
                 {!nextDue && <span className="text-[10px] text-emerald-600 font-bold">{'\u062a\u0645 \u0627\u0644\u0633\u062f\u0627\u062f'}</span>}
               </div>
             </div>
@@ -255,7 +258,7 @@ export function UnifiedClientSidebarCertificatesCard({
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
       <p className="text-xs font-extrabold text-gray-700 flex items-center gap-1.5 mb-3">
         <Award size={13} className="text-amber-500" /> {'\u0627\u0644\u0634\u0647\u0627\u062f\u0627\u062a'}
-        <span className="mr-auto text-[10px] font-normal text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full">{certificates.length + extraRequests.filter(r => r.status === 'issued').length}</span>
+        <span className="mr-auto text-[10px] font-normal text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full">{clientCertificateCount(certificates, extraRequests)}</span>
       </p>
       <div className="space-y-1.5">
         {certificates.map(cert => {
@@ -407,10 +410,7 @@ export function UnifiedClientSidebarActivityCard({
   const totalLectures = subscriber.enrolledCourseIds.reduce((acc, cId) => acc + getCourseLectures(cId).length, 0);
   const completedLectures = Object.values(subscriber.lectureProgress || {}).filter((p) => (p as number) > 0).length;
   const completionPct = totalLectures > 0 ? Math.round((completedLectures / totalLectures) * 100) : null;
-  const overdueAmount = installmentPlans
-    .filter(plan => plan.currency === settlementCurrency)
-    .flatMap(p => p.entries.filter(e => !e.paidAt && e.dueDate < todayStr))
-    .reduce((sum, entry) => sum + entry.amount, 0);
+  const overdueAmount = overdueOutstanding(installmentPlans.filter(plan => plan.currency === settlementCurrency), todayStr);
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">

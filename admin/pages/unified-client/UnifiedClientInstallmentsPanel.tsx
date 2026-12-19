@@ -1,8 +1,12 @@
 import { itemTitle } from '../../lib/itemTitle';
 import { AlertCircle, CalendarDays, CheckCircle2, Clock } from 'lucide-react';
 import type { Course, InstallmentPlan } from '../../types';
+import { entryOutstanding, entryPaid, planProgress } from '../../lib/installmentProgress';
+import { useClientMoney, type MoneyItem } from '../../lib/clientMoney';
 
 interface Props {
+  /** The client: the course's own figures (price, paid with the booking, left) come from the server's one rule (GET /admin/clients/:id/money). */
+  subscriberId?: string;
   plans: InstallmentPlan[];
   courses: Course[];
   todayStr: string;
@@ -14,7 +18,11 @@ interface Props {
 const currencyLabel = (currency: InstallmentPlan['currency']) =>
   currency === 'SAR' ? 'ر.س' : currency === 'USD' ? '$' : 'ج.م';
 
+const itemKeyOf = (plan: InstallmentPlan) => String(plan.courseId || '');
+const num = (value: number) => value.toLocaleString('ar-EG-u-nu-latn');
+
 export function UnifiedClientInstallmentsPanel({
+  subscriberId,
   plans,
   courses,
   todayStr,
@@ -22,6 +30,9 @@ export function UnifiedClientInstallmentsPanel({
   overdueCount,
   soonCount,
 }: Props) {
+  const { money } = useClientMoney(subscriberId);
+  const lineOf = (plan: InstallmentPlan): MoneyItem | undefined =>
+    money?.items.find(item => item.item === itemKeyOf(plan) && String(item.currency).toUpperCase() === String(plan.currency).toUpperCase());
   return (
     <div id="section-installments" className="border-t-2 border-gray-100 pt-6 space-y-4">
       <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -54,10 +65,12 @@ export function UnifiedClientInstallmentsPanel({
         </div>
       ) : plans.map(plan => {
         const title = itemTitle(plan.courseId, plan.courseTitle, courses);
-        const paid = plan.entries.filter(entry => entry.paidAt)
-          .reduce((sum, entry) => sum + (entry.paidAmount || entry.amount), 0);
-        const percent = plan.totalAmount > 0 ? Math.min(100, Math.round((paid / plan.totalAmount) * 100)) : 0;
+        // Parts of an instalment count (lib/installmentProgress.ts): a 100 paid on a 1,000 instalment reads 100, not 0.
+        const progress = planProgress(plan);
+        const percent = progress.total > 0 ? Math.min(100, Math.round((progress.paid / progress.total) * 100)) : 0;
         const label = currencyLabel(plan.currency);
+        const line = lineOf(plan);
+        const coursePaid = line ? line.paid + line.priorPaid : null;
         return (
           <article key={plan.id} className="border border-purple-100 rounded-2xl overflow-hidden shadow-sm">
             <div className="bg-purple-50 px-4 py-3">
@@ -66,8 +79,14 @@ export function UnifiedClientInstallmentsPanel({
                 <span className="text-xs font-bold text-purple-700">{percent}%</span>
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                {paid.toLocaleString('ar-EG-u-nu-latn')} {label} من {plan.totalAmount.toLocaleString('ar-EG-u-nu-latn')} {label}
+                الخطة: اتدفع {num(progress.paid)} {label} من {num(progress.total)} {label} · الباقي {num(progress.remaining)} {label}
               </p>
+              {line && coursePaid != null && (
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  الكورس كله: سعره {num(line.agreed)} {label} · اتدفع {num(coursePaid)} (الحجز والأقساط) · الباقي {num(line.remaining)} {label}
+                  <span className="text-gray-400"> — الخطة بتبدأ من اللي كان باقي بعد الحجز</span>
+                </p>
+              )}
             </div>
             <div className="p-4 space-y-2">
               {plan.entries.map((entry, index) => {
@@ -79,11 +98,14 @@ export function UnifiedClientInstallmentsPanel({
                       ? <CheckCircle2 size={15} className="text-green-600" />
                       : <Clock size={15} className={overdue ? 'text-red-600' : 'text-amber-600'} />}
                     <div className="flex-1">
-                      <p className="text-sm font-bold text-gray-800">القسط {index + 1}: {entry.amount.toLocaleString('ar-EG-u-nu-latn')} {label}</p>
-                      <p className="text-[11px] text-gray-500">{entry.paidAt ? `دُفع في ${entry.paidAt}` : `يستحق في ${entry.dueDate}`}</p>
+                      <p className="text-sm font-bold text-gray-800">القسط {index + 1}: {num(entry.amount)} {label}</p>
+                      <p className="text-[11px] text-gray-500">
+                        {entry.paidAt ? `دُفع في ${entry.paidAt}` : `يستحق في ${entry.dueDate}`}
+                        {!entry.paidAt && entryPaid(entry) > 0 ? ` · اتدفع منه ${num(entryPaid(entry))} والباقي ${num(entryOutstanding(entry))}` : ''}
+                      </p>
                     </div>
                     <span className={`text-[10px] font-bold ${entry.paidAt ? 'text-green-700' : overdue ? 'text-red-700' : 'text-gray-500'}`}>
-                      {entry.paidAt ? 'مدفوع' : overdue ? 'متأخر' : 'مجدول'}
+                      {entry.paidAt ? 'مدفوع' : overdue ? 'متأخر' : entryPaid(entry) > 0 ? 'مدفوع جزء' : 'مجدول'}
                     </span>
                   </div>
                 );

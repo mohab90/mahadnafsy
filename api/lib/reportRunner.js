@@ -10,6 +10,8 @@
  */
 
 const { pool, cached } = require('./db');
+const { LIVE_CLIENT } = require('./installmentEntries');
+const { entryOutstandingOf } = require('./installmentMath');
 const { addDaysToDateOnly, cairoDayStartUtc, cairoToday } = require('./dates');
 const { buildManagementReport } = require('./managementReport');
 const { buildPerformance } = require('./performanceBoard');
@@ -121,7 +123,7 @@ async function instalmentAgeing(tenantId, range) {
   const today = range.to;
   const buckets = [['1–7 أيام', 1, 7], ['8–30 يوم', 8, 30], ['31–90 يوم', 31, 90], ['أكتر من 90 يوم', 91, 100000]];
   const sums = buckets.map(([, from, to]) => `SUM(DATEDIFF(?, e.due_date) BETWEEN ${from} AND ${to}) AS b${from}`).join(', ');
-  const [[row]] = await pool.query(`SELECT ${sums}, COUNT(DISTINCT e.subscriber_id) AS clients FROM installment_entries e WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ?`, [...buckets.map(() => today), tenantId, today]);
+  const [[row]] = await pool.query(`SELECT ${sums}, COUNT(DISTINCT e.subscriber_id) AS clients FROM installment_entries e WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ? AND ${LIVE_CLIENT}`, [...buckets.map(() => today), tenantId, today]);
   return {
     columns: [col('label', 'مدة التأخير'), col('count', 'عدد الأقساط', 'number')],
     rows: buckets.map(([label, from]) => ({ label, count: num(row[`b${from}`]) })),
@@ -157,10 +159,18 @@ async function paymentsDetailed(tenantId, range, where = '', label = '') {
       col('rep', 'السيلز'), col('by', 'سجّلها'), col('status', 'الحالة')],
     ...capped(rows.map(row => ({
       date: day(row.date), receipt: row.income_no || '', code: row.client_code || '', name: row.name || '', phone: row.phone || '', type: TYPE[String(row.payment_type || '').toUpperCase()] || row.payment_type || '',
-      item: row.item || '', kind: num(row.is_installment) ? 'قسط' : 'حجز', amount: `${num(row.amount)} ${row.currency || 'EGP'}`, egp: Math.round(num(row.egp)), method: row.payment_method || '',
+      item: row.item || '', kind: paymentKindWord(row), amount: `${num(row.amount)} ${row.currency || 'EGP'}`, egp: Math.round(num(row.egp)), method: row.payment_method || '',
       transfer: row.transaction_id || '', branch: BRANCH[row.branch] || row.branch || '', rep: row.rep || '', by: row.staff_name || '', status: PAYMENT_STATUS[row.status || 'paid'] || row.status,
     })), label ? [label] : []),
   };
+}
+
+/** «حجز / قسط» is a course's or a track's; a certificate says «شهادة» or «قسط شهادة», anything else nothing (18 Dec 2026: a certificate payment read «حجز»). */
+function paymentKindWord(row) {
+  const type = String(row.payment_type || '').toUpperCase();
+  if (type === 'CERTIFICATE') return num(row.is_installment) ? 'قسط شهادة' : 'شهادة';
+  if (!type || ['COURSE', 'BUNDLE', 'OTHER'].includes(type)) return num(row.is_installment) ? 'قسط' : 'حجز';
+  return '—';
 }
 
 const REFUND_STATUS = { PENDING: 'مستني', ESCALATED: 'اتصعّد للإدارة', APPROVED: 'اتوافق عليه', REFUNDED: 'اترد', REJECTED: 'اترفض', REFUND_APPROVED_KEPT: 'اتوافق والعميل كمّل' };
@@ -185,14 +195,17 @@ async function refundsDetailed(tenantId, range) {
 // The instalments that are due and unpaid on the last day of the period, each with the client and who collects from them.
 async function lateInstalments(tenantId, range) {
   const [rows] = await pool.query(
-    `SELECT e.due_date, e.amount, e.seq, p.currency, p.title, s.client_code, s.name, s.phone, s.branch, s.assigned_cs_name, DATEDIFF(?, e.due_date) AS late
-       FROM installment_entries e JOIN installment_plans p ON p.id = e.plan_id AND p.tenant_id = e.tenant_id LEFT JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id
-      WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ? ORDER BY e.due_date LIMIT ${ROW_CAP + 1}`, [range.to, tenantId, range.to]);
+    // A client in the archive or deleted for good owes nothing on these lists (18 Dec 2026 live test: a purged client's instalments read as late debt with no
+    // name); an instalment paid in part shows what it still asks for (lib/installmentMath.js entryOutstandingOf).
+    `SELECT e.due_date, e.amount, e.seq, p.currency, p.title, p.paid_amounts, s.client_code, s.name, s.phone, s.branch, s.assigned_cs_name, DATEDIFF(?, e.due_date) AS late
+       FROM installment_entries e JOIN installment_plans p ON p.id = e.plan_id AND p.tenant_id = e.tenant_id
+       JOIN subscribers s ON s.id = e.subscriber_id AND s.tenant_id = e.tenant_id AND s.deleted_at IS NULL
+      WHERE e.tenant_id = ? AND e.paid = 0 AND e.due_date < ? AND COALESCE(p.status, '') <> 'cancelled' ORDER BY e.due_date LIMIT ${ROW_CAP + 1}`, [range.to, tenantId, range.to]);
   return {
     columns: [col('due', 'ميعاد القسط'), col('late', 'متأخر (يوم)', 'number'), col('code', 'كود العميل'), col('name', 'العميل'), col('phone', 'التليفون'), col('branch', 'الفرع'),
       col('plan', 'الخطة'), col('seq', 'رقم القسط', 'number'), col('amount', 'المبلغ'), col('collector', 'مسؤول التحصيل')],
     ...capped(rows.map(row => ({ due: day(row.due_date), late: num(row.late), code: row.client_code || '', name: row.name || '', phone: row.phone || '', branch: BRANCH[row.branch] || row.branch || '',
-      plan: row.title || '', seq: num(row.seq), amount: `${num(row.amount)} ${row.currency || 'EGP'}`, collector: row.assigned_cs_name || '' })), [], 'الأقدم تأخيراً الأول.'),
+      plan: row.title || '', seq: num(row.seq) + 1, amount: `${entryOutstandingOf(row.amount, row.seq, row.paid_amounts)} ${row.currency || 'EGP'}`, collector: row.assigned_cs_name || '' })), [], 'الأقدم تأخيراً الأول.'),
   };
 }
 

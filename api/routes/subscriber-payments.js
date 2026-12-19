@@ -824,7 +824,7 @@ async function recordPayment(req, input = {}) {
         // and saves again with sameDayTwinConfirmed. An approval (the request was the desk's question already) and a correction skip it.
         if (subscriber_id && !approvingRequest && !correction && payment.sameDayTwinConfirmed !== true) {
           const [[near]] = await conn.query(
-            `SELECT id, payment_method, transaction_id, receipt_no, staff_name, status FROM payments
+            `SELECT id, payment_method, transaction_id, receipt_no, income_no, staff_name, status FROM payments
               WHERE tenant_id = ? AND deleted_at IS NULL AND subscriber_id = ?
                 AND amount = ? AND currency = ? AND DATE(\`date\`) = DATE(?)
                 AND status IN ('paid', 'pending')
@@ -837,13 +837,17 @@ async function recordPayment(req, input = {}) {
             [paymentTenantId, subscriber_id, paymentAmount, paymentCurrency, resolvedDate,
               safeType, courseId || null, bundleId || null, certType, suppliedCertificateRequestId, suppliedCertificateRequestId]);
           if (near) {
-            const how = [near.payment_method, near.transaction_id ? `رقم العملية ${near.transaction_id}` : '', near.receipt_no ? `إيصال ${near.receipt_no}` : '',
+            // The number the client's payments list shows («إيصال رقم» = the income receipt, lib/clientView.js incomeNo): the warning named the branch's own
+            // paper receipt (receipt_no) as «إيصال 717» while the list said «إيصال رقم 2553» for the same payment (18 Dec 2026 live test).
+            const how = [near.payment_method, near.transaction_id ? `رقم العملية ${near.transaction_id}` : '',
+              near.income_no ? `إيصال رقم ${near.income_no}` : (near.status === 'pending' ? 'لسه مستنية الاعتماد' : ''),
+              near.receipt_no && String(near.receipt_no) !== String(near.income_no || '') ? `دفتر الفرع ${near.receipt_no}` : '',
               near.staff_name ? `سجّلها ${near.staff_name}` : ''].filter(Boolean).join('، ');
             const twinError = new Error(`فيه دفعة بنفس المبلغ لنفس العميل على نفس البند في نفس اليوم${how ? ` (${how})` : ''}. لو دي دفعة تانية فعلًا أكّد وهتتسجل، ولو هي نفس الدفعة متسجلهاش تاني.`);
             twinError.statusCode = 409;
             twinError.code = 'SAME_DAY_TWIN';
             twinError.existing = { id: near.id, paymentMethod: near.payment_method || null, transactionId: near.transaction_id || null,
-              receiptNo: near.receipt_no || null, staffName: near.staff_name || null, status: near.status };
+              receiptNo: near.receipt_no || null, incomeNo: near.income_no != null ? Number(near.income_no) : null, staffName: near.staff_name || null, status: near.status };
             throw twinError;
           }
         }

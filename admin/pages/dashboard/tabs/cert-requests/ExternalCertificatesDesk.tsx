@@ -193,7 +193,7 @@ export default function ExternalCertificatesDesk(props: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 font-bold text-gray-900"><Star size={18} className="text-amber-500" /> {current.label}</h3>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">{paging.total.toLocaleString('ar-EG-u-nu-latn')} طلب</span>
+          <span className="text-sm text-gray-500">{desk.loaded ? `${paging.total.toLocaleString('ar-EG-u-nu-latn')} طلب` : 'جاري التحميل…'}</span>
           {tab === 'shipping' && (
             <button type="button" onClick={() => setCompanySheet(open => !open)} aria-pressed={companySheet}
               className="flex items-center gap-1 rounded-lg border border-cyan-200 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-800 hover:bg-cyan-100"><Truck size={12} /> شيت شركة الشحن</button>

@@ -16,7 +16,9 @@ import { moneyItemsOf, isCoursePayment } from '../../lib/agreedPrice';
 import { certificateRequestFields } from '../../components/payment-modal/certificateDetails';
 import { DEFAULT_CERT_TYPES } from '../../lib/certificateCatalog';
 // The note names the type in words («شهادة المعهد», not «institute»); a type the institute added keeps its own key. No hook: the page is drawn outside the site data too.
-const certificateTypeWords = (type: string) => DEFAULT_CERT_TYPES.find(item => item.key === String(type).toLowerCase())?.label || type;
+/** The certificate's name for the payment's note: one of the built-in types' names. A type the catalogue keys by a code adds nothing — the payment carries the
+ *  type and its request, which name it (18 Dec 2026 live test: « | 022» was appended to the staff's note). */
+const certificateTypeWords = (type: string) => DEFAULT_CERT_TYPES.find(item => item.key === String(type).toLowerCase())?.label;
 
 interface Params {
   lead?: LeadItem;

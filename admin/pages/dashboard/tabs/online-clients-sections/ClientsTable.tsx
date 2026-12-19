@@ -40,6 +40,7 @@ import { followUpOf, statusOfDate } from '../../../../lib/clientFollowUp';
 import { whatsAppBubbleMounted } from '../../../../lib/whatsappBubbleBus';
 import { LazySelect } from '../../../../components/LazySelect';
 import { isCollectionJob } from '../../../../constants/permissions';
+import { entryOutstanding } from '../../../../lib/installmentProgress';
 
 type NotifyFn = (type: 'success' | 'error' | 'info', text: string) => void;
 type HousingInfo = { roundId: string; roundCode: string; receptionId: string; receptionName: string };
@@ -136,7 +137,7 @@ export function ClientsTable({
               expected: item.expected, paid: item.paid, pending: item.pending, remaining: item.remaining, cur: item.currency,
             }));
             const instPlans = row.installmentPlans || [];
-            const nextInst = instPlans.flatMap(p => (p.entries||[]).filter(e=>!e.paidAt).map(e=>({dueDate:e.dueDate,amount:e.amount,currency:p.currency,note:e.note||p.courseTitle||''}))).sort((a,b)=>a.dueDate.localeCompare(b.dueDate))[0] || null;
+            const nextInst = instPlans.flatMap(p => (p.entries||[]).filter(e=>!e.paidAt && entryOutstanding(e) > 0).map(e=>({dueDate:e.dueDate,amount:entryOutstanding(e),currency:p.currency,note:e.note||p.courseTitle||''}))).sort((a,b)=>a.dueDate.localeCompare(b.dueDate))[0] || null;
             const instOverdue = !!(nextInst && nextInst.dueDate < todayOnlineStr);
             const instToday  = !!(nextInst && nextInst.dueDate === todayOnlineStr);
             const instSoon   = !!(nextInst && !instOverdue && !instToday && nextInst.dueDate <= in3daysOnlineStr);
@@ -459,7 +460,7 @@ export function ClientsTable({
                   {vc.value && <td className="px-2 py-2 border border-gray-200 text-center text-[11px] font-bold text-gray-700">
                     {cr.expected > 0 ? (
                       cr.paid > cr.expected ? (
-                        <span className="text-amber-700" title={`المسجَّل ${cr.expected.toLocaleString('ar-EG-u-nu-latn')} أقل من المحصَّل ${cr.paid.toLocaleString('ar-EG-u-nu-latn')} — راجع قيمة الاشتراك`}>
+                        <span className="text-amber-700" title={`المسجَّل ${cr.expected.toLocaleString('ar-EG-u-nu-latn')} أقل من المحصَّل ${cr.paid.toLocaleString('ar-EG-u-nu-latn')} — لو الزيادة فلوس زيادة من العميل فهي رصيده (200 أو أكتر)، ولو السعر نفسه غلط صححه من ملف العميل (تعديل السعر للمدير)`}>
                           {cr.expected.toLocaleString('ar-EG-u-nu-latn')} {currFmt(cr.cur)} <span className="text-[10px]">⚠</span>
                         </span>
                       ) : `${cr.expected.toLocaleString('ar-EG-u-nu-latn')} ${currFmt(cr.cur)}`

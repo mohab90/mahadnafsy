@@ -15,7 +15,7 @@ const { getTenantSetting } = require('../lib/tenantSettings');
 const { basePriceForCurrency, certificateDue, certificateSource, certificateTypeCodes, resolveCertificatePrice } = require('../lib/certificatePricing');
 const { certificatePrices } = require('../lib/itemMoney');
 const { courseShareFor } = require('../lib/certificateCourseShare');
-const { certificateNameOf, certificatePrice, dokkiForeignPrice, freezeDokkiPrice, setCertificatePrice, setCertificatePriorPaid, syncCertificateRequest } = require('../lib/certificatePayments');
+const { typeIsPriced, UNPRICED_TYPE_MESSAGE, certificateFeeCovered, certificateFeeLeft, certificateNameOf, certificatePrice, dokkiForeignPrice, freezeDokkiPrice, setCertificatePrice, setCertificatePriorPaid, syncCertificateRequest } = require('../lib/certificatePayments');
 const { trackOfCourse, trackRequestOf } = require('../lib/trackCertificates');
 const { withFreshCode } = require('../lib/certificateCodes');
 const { requireAuth, requireAdmin, requireAdminOrStaff, requirePermission } = require('../middleware/auth');
@@ -79,6 +79,8 @@ const CERT_TRANSITIONS = new Map([
 const CERT_MANAGERS = new Set(['admin', 'manager', 'online_manager', 'daqqi_manager', 'tagamoa_manager', 'sales_collection_manager']);
 // The price list's figure for a request's type in its currency (as the payment dialog reads it).
 const systemPriceOfRow = (pricing, row) => basePriceForCurrency(pricing, row.type, row.currency || 'EGP', row.nationality) || 0;
+// The two types a request may be opened for with no price on the list: «أخرى» (named on the request, priced on it) and the institute's own certificate.
+const OPEN_UNPRICED_TYPES = new Set(['OTHER', 'INSTITUTE']);
 const isCertManager = req => Boolean(req.isSuperAdmin || CERT_MANAGERS.has(String(req.staffRecord?.role || '').toLowerCase()));
 
 // «عمود اسمه جهه التحصيل»: the box the money went into. Set on the request, or
@@ -100,8 +102,8 @@ function collectionPartyOf(row) {
 // payment, a part of it included, used to count as paid in full.
 const priceDue = (request, systemPrice, own = 0) => (Number(own) > 0 ? Number(own) : Number(systemPrice) > 0 ? Number(systemPrice) : Number(request.price) || 0);
 const fullyPaid = (request, systemPrice, own = 0) => {
-  const due = priceDue(request, systemPrice, own);
-  return due > 0 && Number(request.paid_amount) >= due;
+  // a currency rounding leftover of at most one unit does not hold a certificate back (lib/certificatePayments.js certificateFeeCovered)
+  return certificateFeeCovered(Number(request.paid_amount) || 0, priceDue(request, systemPrice, own));
 };
 
 // ── The review of certificate prices and what was paid on them ───────────────
@@ -681,10 +683,10 @@ router.get('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff, 
         paid,
         pending: Number(row.pending_amount) || 0,
         priorPaid: Number(row.prior_amount) || 0,
-        remaining: due > 0 ? Math.max(0, due - paid) : null,
-        complete: due > 0 && paid >= due,
-        // The certificate's own fee, apart from the course: ✓ when the whole of it is in.
-        feePaid: due > 0 && paid >= due,
+        remaining: due > 0 ? Math.max(0, certificateFeeLeft(paid, due)) : null,
+        complete: certificateFeeCovered(paid, due),
+        // The certificate's own fee, apart from the course: ✓ when the whole of it is in (a rounding leftover of one unit aside).
+        feePaid: certificateFeeCovered(paid, due),
         // The course's share: { met, percent, paid, price } (null beyond the newest 300, or when the request has no course to measure).
         coursePaid: shares.has(String(row.id)) && shares.get(String(row.id)).known ? shares.get(String(row.id)) : null,
         // The name the certificate will carry when none was typed: the client's, if it is three names or more.
@@ -984,6 +986,9 @@ router.post('/api/admin/certificate-requests', requireAuth, requireAdminOrStaff,
     if (!subscriberId || !courseId) return res.status(400).json({ error: 'subscriberId and courseId are required' });
     const pricingConfig = await loadPricing(req.tenantId);
     if (!certificateTypeCodes(pricingConfig).has(type)) return res.status(400).json({ error: 'Invalid certificate type' });
+    // A type the price list prices nowhere (18 Dec 2026: the embassy attestations had no price and could be sold at any figure) is not asked for until it is priced;
+    // «أخرى» and the institute's own certificate stay open, priced by a manager on the request before any money is taken (lib/certificatePayments.js decideCertificatePrice).
+    if (!OPEN_UNPRICED_TYPES.has(type) && !(Number(b.price) > 0) && !typeIsPriced(pricingConfig, type)) return res.status(409).json({ error: UNPRICED_TYPE_MESSAGE, code: 'CERTIFICATE_TYPE_UNPRICED' });
     if (nationality && !CERT_NATS.includes(nationality)) return res.status(400).json({ error: 'Invalid nationality' });
     // A request an employee opens (a sales rep, a collection officer, the Dokki desk) carries the client's name in English and the course's start and end dates (23 Nov 2026):
     // the English name typed here, else the one already on the client's file.
@@ -1159,7 +1164,7 @@ router.patch('/api/admin/certificate-requests/:id',
     // was paid in full when it got there: a later rise in the price list must
     // not lock its delivery steps — or a note saved on it.
     const paidAtItsPrice = POST_PAYMENT_STATUSES.has(currentStatus)
-      && Number(request.price) > 0 && Number(request.paid_amount) >= Number(request.price);
+      && certificateFeeCovered(Number(request.paid_amount) || 0, Number(request.price) || 0);
     if (POST_PAYMENT_STATUSES.has(normalizedStatus) && !paidAtItsPrice && !fullyPaid(request, systemPrice, agreedPrice)) {
         await conn.rollback();
         conn.release();
@@ -1423,6 +1428,7 @@ router.post('/api/me/certificate-request', requireAuth, async (req, res) => {
     const type = certificateTypeCodes(pricingConfig).has(String(b.type || '').toUpperCase()) ? String(b.type).toUpperCase() : 'OTHER';
     const nationality = CERT_NATS.includes(String(b.nationality || '').toUpperCase()) ? String(b.nationality).toUpperCase() : null;
     if (!b.courseId) return res.status(400).json({ error: 'courseId required' });
+    if (!OPEN_UNPRICED_TYPES.has(type) && !typeIsPriced(pricingConfig, type)) return res.status(409).json({ error: 'certificate_type_unpriced', message: UNPRICED_TYPE_MESSAGE });
     const track = await trackOfCourse(pool, { tenantId, subscriberId: sub.id, courseId: b.courseId });
     const eligible = await certificateEligible(pool, { tenantId, subscriberId: sub.id, courseId: b.courseId, track });
     if (!eligible) return res.status(409).json({ error: 'certificate_not_eligible', message: 'يجب دفع وإتمام الكورس أولاً' });

@@ -223,6 +223,33 @@ async function closeItemPlans(db, { tenantId, subscriberId, courseId = null, bun
     `SELECT id, currency, total_amount, installments_count, installment_amounts, due_dates, paid_dates, paid_amounts, payment_ids
        FROM installment_plans WHERE tenant_id=? AND subscriber_id=? AND course_id <=> ? AND bundle_id <=> ? AND status IN ('active', 'overdue') FOR UPDATE`,
     [tenantId, subscriberId, bundleId ? null : courseId, bundleId || null]);
+  return closePlans(db, { tenantId, plans, today });
+}
+
+/**
+ * Every open plan of the client, whatever its item: a customer deleted for good (routes/core/catalog.js purge) owes nothing any more (18 Dec 2026 live test: a purged
+ * test customer's four instalments stayed scheduled and would have read as late debt with no name). Kept as closeItemPlans keeps them: what was paid stays,
+ * the open instalments go, the plan is 'cancelled'.
+ */
+async function closeClientPlans(db, { tenantId, subscriberId, today }) {
+  const [plans] = await db.query(
+    `SELECT id, currency, total_amount, installments_count, installment_amounts, due_dates, paid_dates, paid_amounts, payment_ids
+       FROM installment_plans WHERE tenant_id=? AND subscriber_id=? AND status IN ('active', 'overdue') FOR UPDATE`,
+    [tenantId, subscriberId]);
+  return closePlans(db, { tenantId, plans, today });
+}
+
+/** These open plans, by id (tools/close-orphan-instalment-plans.cjs): closed as closeItemPlans closes them. */
+async function closePlansById(db, { tenantId, planIds, today }) {
+  if (!planIds || !planIds.length) return [];
+  const [plans] = await db.query(
+    `SELECT id, currency, total_amount, installments_count, installment_amounts, due_dates, paid_dates, paid_amounts, payment_ids
+       FROM installment_plans WHERE tenant_id=? AND id IN (${planIds.map(() => '?').join(',')}) AND status IN ('active', 'overdue') FOR UPDATE`,
+    [tenantId, ...planIds]);
+  return closePlans(db, { tenantId, plans, today });
+}
+
+async function closePlans(db, { tenantId, plans, today }) {
   const { cairoToday } = require('./dates');
   const { syncPlanEntries } = require('./installmentEntries');
   const closed = [];
@@ -260,4 +287,4 @@ async function plansFollowPayment(db, { tenantId, subscriberId, courseId = null,
   return payment => module.exports.planFollowsMoney(db, { ...item, before, payment });
 }
 
-module.exports = { closeItemPlans, followMoney, shapeOf, columnsOf, itemRemaining, planFollowsMoney, plansFollowPayment };
+module.exports = { closeClientPlans, closePlansById, closeItemPlans, followMoney, shapeOf, columnsOf, itemRemaining, planFollowsMoney, plansFollowPayment };
