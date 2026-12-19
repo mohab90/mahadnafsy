@@ -236,7 +236,9 @@ export function usePaymentModalModel({
   const _effPx = tierBooking
     ? (_clientPx > 0 ? _clientPx : _agreedPx > 0 ? _agreedPx : tierPx ?? 0)
     : (_customExp > 0 ? _customExp : (_discPct > 0 && _basePx > 0 ? Math.round(_basePx * (1 - _discPct / 100)) : _basePx));
-  const _hasDiscount = tierBooking ? Boolean(tierPct || (d.useDiscount && chosenTier?.discountPrice != null)) : (_effPx > 0 && _sysPx > 0 && _effPx < _sysPx);
+  // A discount is on a course's price: a certificate's price set beside its course's catalogue price read «(بعد الخصم)» with no discount (18 Dec 2026 live test).
+  const _hasDiscount = d.paymentType !== 'course' ? false
+    : tierBooking ? Boolean(tierPct || (d.useDiscount && chosenTier?.discountPrice != null)) : (_effPx > 0 && _sysPx > 0 && _effPx < _sysPx);
   const _amtPaid = Number(d.amount) || 0;
   // The price the site shows for this course, for cash and for instalments, proposed to the desk. «السعر الرسمي السيستم طبعا» (4 Dec 2026): the reference is
   // the system's price, so only a price below it asks for a reason (belowOfficial), never a price that differs from the site's.

@@ -159,10 +159,18 @@ async function paymentsDetailed(tenantId, range, where = '', label = '') {
       col('rep', 'السيلز'), col('by', 'سجّلها'), col('status', 'الحالة')],
     ...capped(rows.map(row => ({
       date: day(row.date), receipt: row.income_no || '', code: row.client_code || '', name: row.name || '', phone: row.phone || '', type: TYPE[String(row.payment_type || '').toUpperCase()] || row.payment_type || '',
-      item: row.item || '', kind: num(row.is_installment) ? 'قسط' : 'حجز', amount: `${num(row.amount)} ${row.currency || 'EGP'}`, egp: Math.round(num(row.egp)), method: row.payment_method || '',
+      item: row.item || '', kind: paymentKindWord(row), amount: `${num(row.amount)} ${row.currency || 'EGP'}`, egp: Math.round(num(row.egp)), method: row.payment_method || '',
       transfer: row.transaction_id || '', branch: BRANCH[row.branch] || row.branch || '', rep: row.rep || '', by: row.staff_name || '', status: PAYMENT_STATUS[row.status || 'paid'] || row.status,
     })), label ? [label] : []),
   };
+}
+
+/** «حجز / قسط» is a course's or a track's; a certificate says «شهادة» or «قسط شهادة», anything else nothing (18 Dec 2026: a certificate payment read «حجز»). */
+function paymentKindWord(row) {
+  const type = String(row.payment_type || '').toUpperCase();
+  if (type === 'CERTIFICATE') return num(row.is_installment) ? 'قسط شهادة' : 'شهادة';
+  if (!type || ['COURSE', 'BUNDLE', 'OTHER'].includes(type)) return num(row.is_installment) ? 'قسط' : 'حجز';
+  return '—';
 }
 
 const REFUND_STATUS = { PENDING: 'مستني', ESCALATED: 'اتصعّد للإدارة', APPROVED: 'اتوافق عليه', REFUNDED: 'اترد', REJECTED: 'اترفض', REFUND_APPROVED_KEPT: 'اتوافق والعميل كمّل' };

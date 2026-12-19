@@ -60,6 +60,7 @@ type UnifiedClientSubscriberPaymentsPanelProps = {
 };
 
 // The payment's number in the institute's series; one waiting for approval is numbered when it is approved.
+const coursePayment = (p: PaymentHistoryEntry) => ['', 'course', 'bundle'].includes(String(p.paymentType || '').toLowerCase());
 const receiptLabel = (p: PaymentHistoryEntry) => (p.disbursementNo ? `صرف رقم ${p.disbursementNo}` : p.incomeNo ? `إيصال رقم ${p.incomeNo}` : p.status === 'pending' ? 'الرقم بعد الاعتماد' : '');
 
 /** Money counts only once confirmed; a request awaiting approval, a failure or a refund is listed but marked. */
@@ -220,8 +221,9 @@ export function UnifiedClientSubscriberPaymentsPanel({
                     {!isConfirmed(p) && <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${STATUS_BADGE[p.status || '']?.cls || 'bg-gray-100 text-gray-600'}`}>{STATUS_BADGE[p.status || '']?.label || p.status}</span>}
                     <span className={`font-extrabold text-base ${isConfirmed(p) ? 'text-emerald-700' : 'text-amber-700'}`}>{Number(p.amount).toLocaleString('ar-EG-u-nu-latn')} {p.currency === 'EGP' ? 'ج.م' : p.currency === 'SAR' ? 'ر.س' : '$'}</span>
                     {p.paymentType && <span className="text-[10px] font-bold bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">{ptLabels[p.paymentType] || p.paymentType}</span>}
-                    {p.isInstallment === true && <span className="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">💳 قسط</span>}
-                    {p.isInstallment === false && <span className="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">🆕 حجز</span>}
+                    {/* «حجز» / «قسط» is a course's or a track's: a certificate payment carries its own label (18 Dec 2026: one read «🆕 حجز»). */}
+                    {coursePayment(p) && p.isInstallment === true && <span className="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">💳 قسط</span>}
+                    {coursePayment(p) && p.isInstallment === false && <span className="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">🆕 حجز</span>}
                     {receiptLabel(p) && <span className="text-[11px] font-extrabold bg-gray-800 text-white px-2 py-0.5 rounded-full">{receiptLabel(p)}</span>}
                   </div>
                   {(paymentItem(p) || p.courseId || p.bundleId) && <p className="text-xs text-gray-500 truncate">{paymentItem(p) || itemTitle(p.courseId || p.bundleId, null, courses, bundles)}</p>}
